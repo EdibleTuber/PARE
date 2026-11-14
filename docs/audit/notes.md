@@ -96,6 +96,26 @@ inference-server audit. This file is the handoff state for a fresh session.
   - p6: `--p6-files`/`--p6-name` subsets (p6a: pare/config.py + agent_core
     config + .env.example + workers.yaml; p6b: deploy/** + bench units +
     user unit + drop-in), per-subset summaries merged by hand.
+- 22:18: re-run results — BOTH p5 PASSES COMPLETE at 32k:
+  - `p5_claims__pare_agent`: 250 kept, 103 rejected
+  - `p5_claims__pare_tui_app`: 154 kept, 96 rejected
+  - `p6_config_surface`: FAILED again at 32k (91,719 chars at cap) — the
+    12-file surface exceeds it, PAL's original p6 failure mode.
+  - NOTE for synthesis: the large p5 reject counts (103/96) likely contain
+    field-per-line fragments — run `recover_fragments.py` on these two
+    passes first; also check for multi-line-docstring p5 quotes in the
+    rejects (PAL's promote_synthesis class, verify by hand).
+- ~22:25: p6 SPLIT launched detached (bash wrapper pid 237826, && chain so
+  if p6a exits non-zero p6b is SKIPPED — watcher fires early, re-run the
+  missing subset alone):
+  - `p6a_code` = pare/config.py + workers.yaml + .env.example + agent_core
+    config (venv)
+  - `p6b_units_deploy` = deploy/{arcticbase/README.md,
+    arcticbase/docker-compose.override.yml, polkit/50-pare-poweroff.rules,
+    systemd/pare-daemon.service} + bench/systemd/{kiosk,status}.service +
+    installed user unit + manager-token drop-in
+  Log: `/tmp/opencode/pare-audit-p6.log`, ends with `P6 SPLIT RUNS COMPLETE`.
+  Summaries are per-subset — merge by hand at synthesis.
 
 ## Inventory quality
 
