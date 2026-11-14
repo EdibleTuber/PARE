@@ -72,12 +72,30 @@ inference-server audit. This file is the handoff state for a fresh session.
 ## Run log
 
 - 2026-11-14: tooling landed; probe OK; full run launched detached
-  (setsid nohup stdbuf), pid 225081 at launch. 216 passes expected:
-  43 substantive files × 5 + p6. Log: `/tmp/opencode/pare-audit-run.log`
-  (kept/rejected lines are the `name: N kept, M rejected` lines).
-  Output: `docs/audit/qwen/out/`.
+  (setsid nohup stdbuf), pid 225081 at launch. 211 passes:
+  42 substantive files × 5 + p6 (12-file p6 surface).
+  Log: `/tmp/opencode/pare-audit-run.log` (kept/rejected lines are the
+  `name: N kept, M rejected` lines). Output: `docs/audit/qwen/out/`.
   NOTE for future status checks: `pgrep -f run_inventory` self-matches the
   probing shell; check the log mtime or `ps -o etime -p <pid>` instead.
+- 21:40: full run COMPLETE. 208/211 passes kept; 3 FAILED, all
+  `finish_reason=length` at the 16k token cap — the claim-dense p5 files and
+  p6, exactly PAL's failure mode:
+  - `p5_claims__pare_agent` (57,539 chars at cap; agent.py 919 lines)
+  - `p5_claims__pare_tui_app` (57,492 chars at cap; tui/app.py 944 lines)
+  - `p6_config_surface` (46,832 chars at cap; 12 files, ~31k chars input)
+- ~21:55: re-run launched detached (pid 235220), `--passes p5_claims
+  p6_config_surface --files agent.py app.py --max-tokens 32768` (PAL used a
+  32k cap for its claim-dense p5 and for p6 subsets). Log:
+  `/tmp/opencode/pare-audit-rerun.log`.
+  FALLBACKS if a pass still hits the 32k cap:
+  - p5: split the file by line range — a wrapper in /tmp importing
+    run_inventory and rendering halves, output names
+    `p5_claims__pare_agent.1/.2` etc. NEVER split by editing the repo
+    tree: the daemon runs in-place from it.
+  - p6: `--p6-files`/`--p6-name` subsets (p6a: pare/config.py + agent_core
+    config + .env.example + workers.yaml; p6b: deploy/** + bench units +
+    user unit + drop-in), per-subset summaries merged by hand.
 
 ## Inventory quality
 
