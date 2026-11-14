@@ -116,12 +116,93 @@ inference-server audit. This file is the handoff state for a fresh session.
     installed user unit + manager-token drop-in
   Log: `/tmp/opencode/pare-audit-p6.log`, ends with `P6 SPLIT RUNS COMPLETE`.
   Summaries are per-subset — merge by hand at synthesis.
+- 22:26: p6 split results:
+  - `p6b_units_deploy`: CLEAN — 15 kept (9 occurrences + 6 summaries), 0 rejected,
+    across 6 of the 8 files (deploy/arcticbase/README.md, polkit rule have no env
+    keys — expected).
+  - `p6a_code`: DEGENERATE — 1650 field-per-line fragments (all not_json) + 39
+    bare JSON strings that slipped through the gate: `check_object` returns
+    "summary" for ANY parsed JSON lacking line/quote, so bare strings pass
+    (GATE LOOPHOLE — record in findings Inventory quality).
+  - RECOVERY: wrote `/tmp/opencode/recover_p6.py` (generic p6 fragment
+    recovery: builds the source map for the named files; appends keep AND
+    summary rows — unlike recover_fragments.py which drops summaries and
+    can't map p6 pass names). Result: 1650 fragments -> 185 objects
+    (179 keep + 6 summary), 0 gate failures.
+  - p6a coverage after recovery:
+    - agent_core/config.py: 160 rows — COMPLETE and itself a FINDING:
+      lines 94/95/97 are the generic dynamic reader
+      (`env_name = f"{prefix}{f.name.upper()}"`); the model cited it for all
+      23 PARE_* keys (role read_by_code). agent_core reads every PARE_* key
+      by prefix+field name, not explicit os.getenv calls.
+    - .env.example: 16 keys — file has 15 `^KEY` lines; ONE discrepancy to
+      resolve at synthesis (dup row or missed line).
+    - pare/config.py: only 3 rows (PARE_MODEL l30, PARE_APK_RE_AGENTS_URL
+      l32, PARE_ARCTICBASE_URL l48) — UNDERCOVERED.
+    - workers.yaml: ZERO rows — MISSED entirely (the trust anchor!).
+  - CLEANUP INCIDENT (my error): an inline python script truncated
+    p6a_code.jsonl while cleaning the 39 bare strings (opened 'w' before the
+    read loop). Rebuilt from the untouched .rejects by re-running the
+    recovery (idempotent, dedups). The 39 bare-string lines were lost in the
+    process — they contained only file paths and literal config values (zero
+    lead value; raw model output is not archived by runner design).
+  - p6a_code.jsonl now = 185 dict rows only.
+- ~22:50: `p6c_gapfill` launched (pid 239438): workers.yaml + pare/config.py
+  only, 32k cap. Log `/tmp/opencode/pare-audit-p6c.log`.
+  Fallback if it fragments:
+  `/tmp/opencode/recover_p6.py p6c_gapfill /mnt/secondary/projects/PARE/workers.yaml /mnt/secondary/projects/PARE/pare/config.py`
+- NOTE: `out/p6_config_surface.FAILED` (44 bytes, mtime 22:17) is STALE —
+  leftover from the failed 32k full-surface run; superseded by
+  p6a_code + p6b_units_deploy (+ p6c_gapfill). Renamed to
+  `p6_config_surface.FAILED-superseded` — no .FAILED files remain.
+- 22:43: p6c_gapfill landed: 14 kept (pare/config.py now FULLY covered:
+  7 keys — PARE_MODEL, PARE_APK_RE_AGENTS_URL, PARE_ENABLE_APK_RE_AGENTS,
+  PARE_WORKERS_YAML_PATH, PARE_AUDIT_DIR, PARE_PROJECT_MARKER,
+  PARE_ARCTICBASE_URL — + 7 summaries), 7 rejected (all CORRECT gate
+  behavior: model cited `return _load_base_config(...)` at L52; it is L53).
+  workers.yaml: ZERO rows AGAIN — and this time it's verified CORRECT:
+  grep shows workers.yaml contains no $KEY/${KEY} env references at all,
+  and the p6 prompt only counts env-style keys. The YAML's structural keys
+  (risk floors, pins, timeout floors) are out of p6's key definition —
+  verify the trust anchor BY HAND at synthesis (it is the anchor; the
+  reader-side contract is in p1–p5 leads over agent.py / commands/worker.py).
+- Open points RESOLVED:
+  - .env.example 16 rows = 15 live keys + 1 COMMENTED key
+    (L12 `# PARE_SOCKET_PATH=/run/user/1000/pare.sock`), legitimately
+    quoted. No dups.
+  - p6c rejects all off-by-one line cites, correctly rejected.
+- DE-DUP NOTE for synthesis: pare/config.py rows exist in BOTH p6a_code
+  (3 rows) and p6c_gapfill (7 rows, superset, different quote styling).
+  Treat p6c as authoritative for pare/config.py.
+- INVENTORY COMPLETE. Final verified state (426 .jsonl files = 213 data +
+  213 rejects):
+  - per-file: 210 outputs present; 89 none-rows; 1489 kept leads
+  - p6: p6a_code 185 (recovered) + p6b_units_deploy 15 + p6c_gapfill 14
+    = 214 rows
+  - grand total: 1703 rows
+  - egpu slot is now FREE.
+- p5 reject check: p5_claims__pare_agent and p5_claims__pare_tui_app have NO
+  not_json rejects — all 103/96 rejects are quote_mismatch (multi-line
+  docstring quotes failing the single-line substring gate). Manual review
+  class at synthesis (rejects files are the evidence).
 
 ## Inventory quality
 
-(TBD at synthesis — expect the known artifacts: field-per-line fragments →
-`recover_fragments.py`; multi-line docstring p5 quotes rejected by the quote
-gate; p6 summary objects sometimes malformed → `derive_summaries.py`.)
+- 3 cap failures at 16k (2 p5 + p6 full); p5 re-runs clean at 32k; p6 split
+  into p6a/p6b/p6c subsets at 32k (see run log).
+- p6a_code degenerated into 1650 field-per-line fragments → recovered 185
+  objects (179 keep + 6 summary) via `/tmp/opencode/recover_p6.py` (0 gate
+  failures). p5 reject files contain NO not_json fragments (checked) — the
+  103/96 p5 rejects are all quote_mismatch on multi-line docstring quotes
+  (single-line substring gate can't match them) — review those rejects by
+  hand at synthesis, they may hold real leads (PAL's promote_synthesis class).
+- GATE LOOPHOLE found: `check_object` returns "summary" for ANY parsed JSON
+  lacking line/quote, so bare JSON strings pass as kept rows (39 in p6a,
+  lost in cleanup — see run log). Consider patching run_inventory.check_object
+  to reject non-dicts if wave 2/3 reuse the runner.
+- p6 summaries are partial by product design of the degenerate runs;
+  `derive_summaries.py` (or a hand roll-up from occurrence rows) rebuilds
+  per-key rollups at synthesis. p6c is authoritative for pare/config.py.
 
 ## Synthesis steps (for the fresh session)
 
