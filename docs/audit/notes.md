@@ -1,0 +1,161 @@
+# PARE audit — working ledger
+
+Mirrors the PAL audit (`/mnt/secondary/projects/PAL/docs/audit/notes.md`) and the
+inference-server audit. This file is the handoff state for a fresh session.
+
+## Scope and inputs
+
+- **Wave 1 (this audit):** the PARE repo. Audited code: `pare/` + `bench/` +
+  `scripts/` Python (stubs <10 lines skipped); the shell scripts
+  (`bench_deploy.sh`, `bench_doctor.sh`) are covered by hand in the S/drift
+  synthesis phase — the inventory passes are Python-specific.
+- Repo HEAD at audit start: `959f247` (Merge PR #86, agent_core 1.13.0 bump).
+  `git status` at start: clean except 4 untracked leftovers:
+  `mutants-task-3-and-1.yaml`, `mutations-task-5.yaml`, `test-write.txt`,
+  `docs/superpowers/plans/2026-10-06-artifact-wiring-p4.md` (mutation-test
+  residue from prior fix rounds — same class as PAL's untracked searxng units;
+  record whether they are still load-bearing before the findings are written).
+- **Deploy is in-place.** The daemon runs from the repo tree:
+  user unit `/home/edible/.config/systemd/user/pare-daemon.service`
+  (`WorkingDirectory=/mnt/secondary/projects/PARE`,
+  `ExecStart=.../.venv/bin/python -m pare`), with a HOST-ONLY drop-in
+  `pare-daemon.service.d/manager-token.conf`
+  (`EnvironmentFile=/home/edible/.config/llama/token.env`) that is not in the
+  repo — D-candidate. Repo-vs-deployed-tree drift therefore reduces to
+  unit/drop-in + live process environment.
+- Live daemon at audit start: pid 1560, started before this audit.
+  **Check its start time vs HEAD at synthesis**: if it predates recent
+  commits, the live process is not `959f247`.
+- agent_core 1.13.0 pinned AND installed in the repo venv (matches at start).
+  agent_core is followed into as chain-context (PAL pattern), NOT inventoried —
+  it has its own audit (wave 3).
+- Inventory model: `Qwen3.6-35B-A3B-UD-IQ4_NL_XL` on the egpu slot
+  (`127.0.0.1:11434`, manager token `~/.config/llama/manager-token`), same
+  choice as PAL — keeps the orchestrating session's slot free.
+- **Workers (wave 2, same order):** `pare-worker-kit` (shared contract package,
+  4.8k lines) → `pare-static-mcp` (2.1k) → `pare-mitm-mcp` (2.1k) →
+  `pare-frida-mcp` (2.8k) → `pare-hardware-mcp` (11.5k). All check out on this
+  host under `/mnt/secondary/projects/`. PARE-side contracts (workers.yaml
+  pins, timeouts, TUI `mcp_console.py`, smoke scripts) ARE in wave 1 scope.
+- **Wave 3:** agent_core as its own audit (it is now the core machinery of
+  both agents and has never been audited).
+- **Known dead code (operator-confirmed, do not audit):** `apk_re_agents` —
+  the 8 commented-out `workers.yaml` entries, the
+  `/mnt/secondary/apk-re-agents` repo, and
+  `tests/test_apk_re_agents_client.py` are traces of it. Removal is a
+  post-audit cleanup candidate (X/W check: confirm the commented block still
+  matches reality, nothing references the workers anymore).
+- Known context, do not re-file: the agent_core discovery-cascade bug that
+  disabled the apk_re_agents HTTP workers (workers.yaml NOTE 2026-05-30) is an
+  agent_core issue, moot while the entries stay commented; the hardware
+  `risk_overrides` pins are FORWARD-DECLARED and reported unchecked by
+  `test_risk_overrides_coverage.py` because the hardware contract package is
+  not in the venv (workers.yaml says installing it + adding the map entry is
+  the point) — surface in findings as a known gap, not a fresh finding.
+
+## Tooling
+
+- `docs/audit/qwen/` — copied from PAL (`run_inventory.py` adapted:
+  `code_files()` = pare/ + bench/ + scripts/; `config_files()` = pare/config.py
+  + workers.yaml + .env.example + agent_core config from repo venv + deploy/**
+  + bench units + installed user unit incl. drop-in; output names
+  `<full_pass_name>__<slash_escaped_path>`), prompts verbatim (they are
+  project-agnostic), `recover_fragments.py` + `derive_summaries.py` verbatim.
+- p6 input surface measured ~30.8k chars (PAL's failed run was 93k) — one p6
+  run should fit the 16k output cap; if it does not, re-run as subsets with
+  `--p6-files`/`--p6-name` at 32k like PAL did.
+- Live daemon env (`/proc/<pid>/environ`) is NOT a p6 input (NUL blob); the
+  live-env drift check is by hand at synthesis.
+- Probe 2026-11-14: `p1 --files config.py` OK (`{"none": true}`, verified
+  plausible — no timeout/wait identifiers in the file).
+
+## Run log
+
+- 2026-11-14: tooling landed; probe OK; full run launched detached
+  (setsid nohup stdbuf), pid 225081 at launch. 216 passes expected:
+  43 substantive files × 5 + p6. Log: `/tmp/opencode/pare-audit-run.log`
+  (kept/rejected lines are the `name: N kept, M rejected` lines).
+  Output: `docs/audit/qwen/out/`.
+  NOTE for future status checks: `pgrep -f run_inventory` self-matches the
+  probing shell; check the log mtime or `ps -o etime -p <pid>` instead.
+
+## Inventory quality
+
+(TBD at synthesis — expect the known artifacts: field-per-line fragments →
+`recover_fragments.py`; multi-line docstring p5 quotes rejected by the quote
+gate; p6 summary objects sometimes malformed → `derive_summaries.py`.)
+
+## Synthesis steps (for the fresh session)
+
+1. Inventory complete check: no `.FAILED` files (re-run any that failed,
+   p6 subsets at 32k cap if it is p6). Record repo HEAD + `git status` and
+   the live daemon's start time vs HEAD here.
+   Mechanical quote check of kept leads (scratch script, as in PAL step 1).
+2. Per-file verification: dispatch `reviewer-egpu` one source file at a time,
+   foreground, never while another model request is in flight (egpu slot is
+   busy with nothing else during synthesis — the inventory is done by then).
+   Template: `docs/audit/brief_template.md` (adapted from PAL's; fill the
+   ESTABLISHED CONTEXT as adjudications accumulate). Split rule: one file per
+   dispatch, split when >~70 leads. Re-adjudicate confirmed findings with own
+   ranged reads; spot-check ~3–6 ruled-out leads per file.
+   PARE-specific established-context candidates to seed (verify first):
+   - daemon (agent_core) spawns one task per message; handler exceptions are
+     caught in the agent_core daemon's `_run_handler`; SPAWNED tasks are not
+     covered by that catch (same pattern as PAL A1/A4 — verify against the
+     installed agent_core 1.13.0, not memory).
+   - `RiskAwareToolPool` gates high/critical only; `critical` never
+     session-approves (risk_pool.py in the venv — cite lines).
+   - capture store: `resolve_capture_db` walk-up stops before $HOME;
+     `CaptureStoreManager` advisory lock; "Store != Substitute".
+   - workers.yaml is the trust anchor: WorkerSpec extra="forbid" → unknown key
+     aborts the whole file (test_workers_yaml_format_comment.py pins the
+     comment block).
+3. Ordering walks (state writer/reader, as slot-state was in
+   inference-server / the proposal flow in PAL):
+   - `pare/agent.py` handle_chat round loop × RiskAwareToolPool approval flow
+     (approval event wait, critical-tier path, unbounded wait sites).
+   - worker load/unload → tool registration/deregistration → prompt prefix
+     change (commands/worker.py + agent register_tools).
+   - capture store: manager open/lock + walk-up resolution
+     (capture_store.py + agent_core capture).
+   - TUI daemon auto-spawn vs connect (tui/daemon_lifecycle.py).
+4. Tests section: run the suite in the repo venv
+   (`/mnt/secondary/projects/PARE/.venv/bin/python -m pytest`) — 655 tests
+   collected at audit start; coverage with branches; note the 4 `*_live`
+   test files (arcticbase_client, health_arcticbase, heartbeat,
+   publish_finding) that hit real services and whether they ran.
+5. Drift checks:
+   - repo `deploy/systemd/pare-daemon.service` vs installed user unit
+     (byte-compare; the manager-token drop-in is host-only — documented in
+     the unit? if not, D finding) + drop-in env file existence/permissions
+     (token file — S, check it is not world-readable).
+   - live daemon environment (`/proc/<pid>/environ`) vs unit + code
+     expectations (PARE_* keys from pare/config.py; PARE_ARCTICBASE_URL
+     tailnet-pinned; manager token present).
+   - agent_core pin (pyproject v1.13.0) vs venv install (1.13.0 at start).
+   - workers.yaml pins vs worker contracts (test_risk_overrides_coverage.py
+     semantics; hardware section forward-declared/unchecked — known gap).
+   - bench units (`bench/systemd/`) live on the Pi (100.97.133.126) — NOT
+     host-checkable from here; "Not yet covered" unless a networked check is
+     added.
+6. Docs vs code: README.md, WORKERS.md, ARCHITECTURE.md, QUICKSTART.md,
+   DEPLOY.md, docs/tui-quickstart.md, docs/frida-quickstart.md,
+   docs/mitm-quickstart.md, bench/*.md, deploy/arcticbase/README.md,
+   .env.example vs pare/config.py, the workers.yaml header comment vs
+   WorkerSpec (already pinned by test, spot-check).
+7. X (security) surface to walk deliberately: UART write pane
+   (tui/panes/uart.py writes bytes to a physical device), mitm
+   traffic-mutation tools (inject_request critical; delete_rule/clear_rules
+   mutate at low — is that right?), artifact drive sentinel + artifact_root
+   lexical validation, polkit poweroff rule, capture-store path resolution
+   ($HOME boundary), audit-log dir location/permissions.
+8. Write `docs/audit/findings.md` in the PAL format (Status header, A/O/Q/D/
+   S/W/X/I tables, Ruled out, Inventory quality, Tests, Not yet covered,
+   Checklist). Commit.
+9. Out of scope here: fix rounds (PAL's fix_brief pattern + mutation
+   testing), wave 2 (worker repos), wave 3 (agent_core), apk_re_agents
+   removal (operator cleanup call).
+
+## Fix rounds log
+
+(none yet)
