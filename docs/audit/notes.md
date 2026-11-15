@@ -325,21 +325,48 @@ inference-server audit. This file is the handoff state for a fresh session.
   p6_config_surface.FAILED was this bug's fossil) — invariants I1/I2/I3
   tested (I3: no pass name is a dotless prefix of another — confirmed
   pairwise over all 213 names and against real Path.glob behavior).
-- Evidence citations are UNVALIDATED by the gate (it checks the main
-  quote only; evidence_line/evidence_quote are carried but never checked).
-  Sweep of all 481 recovered rows (2026-11-15): 481/481 main quotes
-  re-verified OK; 342 rows carry a checkable evidence citation, of which
-  4 (3 distinct cites, all p5; 1.2% of cited rows) are inaccurate —
-  off-by-one (p5_claims__scripts_check_arcticbase_md_escaping:
-  evidence_line 146, text is on 147 — the one the hand-check found),
-  quote-style normalization (p5_claims__pare_commands_mitm ×2 rows: b'' vs
-  actual b"" on the same line 35), and one paraphrased multi-line
-  signature (p5_claims__pare_tui_sources_mcp_console: "def __init__("
-  signature folded onto one line). If evidence cites get quoted
-  downstream, validate them the way main quotes are validated.
+- Evidence citations are UNVALIDATED by the gate (it checks the main quote
+  only; evidence_line/evidence_quote are carried but never checked). The 481
+  recovered rows' MAIN quotes re-verified OK in round 1 (the gate checks
+  those); the figure below is about the UNCHECKED evidence citations, at FULL
+  scope, stopped at the command (2026-11-15) — do not re-record a literal
+  here, it rots on the next recovery:
+  `.venv/bin/python docs/audit/qwen/evcheck.py docs/audit/qwen/out`
+  Predicate: row parses to a dict, evidence_line is an int, evidence_quote is
+  a non-empty str, file names a readable file. Inaccurate iff the quote is not
+  on its cited line. Result: 961 rows carry a checkable evidence citation, of
+  which 14 are inaccurate (1.5% of cited rows), split into two classes that
+  need different handling at synthesis: 10 off_by_one (the quote sits on an
+  adjacent line — the lead is probably sound, the cite is shifted; fix the
+  line number) and 4 nowhere (the quote is on neither the cited nor an
+  adjacent line — paraphrase / quote-style normalization, or possibly
+  invented evidence; check these by hand). The 4 nowhere:
+  p5_claims__pare_commands_mitm ×2 (evidence_line 35; b'' vs actual b""),
+  p5_claims__pare_tui_app (evidence_line 404; mangled
+  `with VerticalScroll(id="live-scroll":`), p5_claims__pare_tui_sources_mcp_
+  console (evidence_line 77; a multi-line `def __init__(` signature folded
+  onto one line). CORRECTED 2026-11-15 (was: "342 rows carry a checkable
+  evidence citation, of which 4 (3 distinct cites, all p5; 1.2%) are
+  inaccurate"): that figure was measured on the 481 RECOVERED rows only and
+  written up as an inventory-wide rate — a subset generalization. The 10 the
+  recovered-sweep missed cluster in passes that never fragmented and so were
+  never recovered: p5_claims__pare_agent (6: evidence_line 164, 120 ×2, 544
+  ×3), p5_claims__pare_tui_app (2: 506, 404), p5_claims__pare_commands_health
+  (1: 134), p5_claims__bench_status_server (1: 361). If evidence cites get
+  quoted downstream, validate them the way main quotes are validated.
 - p6 summaries are partial by product design of the degenerate runs;
   `derive_summaries.py` (or a hand roll-up from occurrence rows) rebuilds
   per-key rollups at synthesis. p6c is authoritative for pare/config.py.
+- STANDING RULE (waves 2 and 3): any coverage, accuracy or completeness
+  figure recorded in this ledger must state its denominator and the command
+  that produced it. A figure measured on a subset is labelled with that
+  subset and never written as a property of the inventory. Both ledger
+  errors found so far are this one failure: the p5 `not_json` check sampled
+  the two re-run-at-32k passes and generalized to all passes; the
+  evidence-citation sweep sampled the 481 recovered rows and generalized to
+  the whole inventory. Both times the sample was the convenient set, and
+  both times the write-up dropped the scope. The rule is worth more than
+  either corrected number.
 
 ## Synthesis steps (for the fresh session)
 
@@ -379,8 +406,15 @@ inference-server audit. This file is the handoff state for a fresh session.
      (capture_store.py + agent_core capture).
    - TUI daemon auto-spawn vs connect (tui/daemon_lifecycle.py).
 4. Tests section: run the suite in the repo venv
-   (`/mnt/secondary/projects/PARE/.venv/bin/python -m pytest`) — 655 tests
-   collected at audit start; coverage with branches; note the 4 `*_live`
+   (`/mnt/secondary/projects/PARE/.venv/bin/python -m pytest`). Collection
+   count is STOPPED — cite the command, not a literal that rots: at audit
+   start a bare `pytest` collected 655 (testpaths was ["tests"]); this round
+   added docs/audit/qwen to testpaths so the gate's regression tests
+   (docs/audit/qwen/test_run_inventory.py) are in the suite instead of
+   silently never running — the file held 12 tests at that point, which is
+   why collection moved by +12, and this round added 3 more (it now holds
+   15). Re-run `pytest --collect-only -q` to read the current number; do not
+   re-record a magic number here. Coverage with branches; note the 4 `*_live`
    test files (arcticbase_client, health_arcticbase, heartbeat,
    publish_finding) that hit real services and whether they ran.
 5. Drift checks:
