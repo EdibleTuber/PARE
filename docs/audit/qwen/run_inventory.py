@@ -118,21 +118,34 @@ def check_object(obj: object, sources: dict[str, list[str]], default_file: str |
     """Verify one parsed record against the cited source line.
 
     Returns (kind, obj) with kind in {"keep", "summary", "reject"}.
-    obj is whatever json.loads returned: a dict is a candidate record, any
-    other JSON value (bare string, list, number, null, boolean) is rejected
-    as not_object — a kept row is always a dict. Used by verify() and by
-    recover_fragments.py so the recovered rows go through exactly the same
-    gate as the live ones.
+
+    Totality: this returns for every value json.loads can produce and never
+    raises. A non-dict is rejected as not_object (a kept row is always a
+    dict). A dict without line/quote is a summary row. A dict whose quote or
+    file carries an unusable type is a reject, not a crash: quote not a str
+    is bad_quote_type, file not a str (or null) is bad_file_type. A dict
+    whose fields are well-typed but whose quote is not on its cited line is
+    quote_mismatch. The reject reasons — not_object, bad_quote_type,
+    bad_file_type, quote_mismatch — are all distinct and classifiable in the
+    .rejects.jsonl files (census.py groups by reason).
+
+    Used by verify() and by recover_fragments.py / recover_p6.py so the
+    recovered rows go through exactly the same gate as the live ones.
     """
     if not isinstance(obj, dict):
         return "reject", {"reason": "not_object", "raw": obj}
     if "line" not in obj or "quote" not in obj:
         return "summary", obj  # summary / none rows carry no citation
     fname = obj.get("file", default_file)
+    q = obj["quote"]
+    if not isinstance(q, str):
+        return "reject", {"reason": "bad_quote_type", **obj}
+    if not isinstance(fname, (str, type(None))):
+        return "reject", {"reason": "bad_file_type", **obj}
     lines = sources.get(fname)
     n = obj["line"]
     ok = (lines is not None and isinstance(n, int) and 1 <= n <= len(lines)
-          and obj["quote"].strip() and obj["quote"].strip() in lines[n - 1])
+          and q.strip() and q.strip() in lines[n - 1])
     if not ok:
         return "reject", {"reason": "quote_mismatch", **obj}
     if default_file:

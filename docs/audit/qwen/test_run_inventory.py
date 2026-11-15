@@ -9,6 +9,9 @@ intended behaviour for every shape:
 - a non-dict JSON value is rejected as not_object — a kept row is always a
   dict — and the reject row must stay JSON-serializable for write()
 - a dict without line/quote is a summary row (none-markers, per-key rollups)
+- a dict whose line/quote/file carry an unusable type is a reject, not a
+  crash: quote not a str -> bad_quote_type, file not a str/null ->
+  bad_file_type — and the reject row must stay JSON-serializable for write()
 - a dict whose quote sits on its cited source line is kept
 
 Run: .venv/bin/python -m pytest docs/audit/qwen/test_run_inventory.py
@@ -68,6 +71,38 @@ def test_dict_without_line_or_quote_is_summary():
     kind, row = check_object({"none": True}, SOURCES, DEFAULT_FILE)
     assert kind == "summary"
     assert row == {"none": True}
+
+
+# --- bad field types: reject, never crash ------------------------------------
+#
+# check_object must be total: it returns for every value json.loads can
+# produce and never raises. A dict whose quote/file has an unusable type is a
+# reject (a model that emits a key with no value emits {"quote": null}, and
+# run_pass catches only Incomplete, so one such row would otherwise abort the
+# whole remaining run). The reject reasons stay distinct from quote_mismatch
+# and not_object so the .rejects.jsonl files remain classifiable.
+
+def _assert_bad_field_type_reject(obj, expected_reason):
+    kind, row = check_object(obj, SOURCES, DEFAULT_FILE)
+    assert kind == "reject"
+    assert row["reason"] == expected_reason
+    assert row["reason"] not in ("quote_mismatch", "not_object")
+    # the reject row is handed to write(), which json.dumps it: it must stay
+    # serializable for every input shape (round-1 invariant)
+    assert json.loads(json.dumps(row)) == row
+
+
+def test_dict_with_int_quote_is_rejected_bad_quote_type():
+    _assert_bad_field_type_reject({"line": 1, "quote": 42}, "bad_quote_type")
+
+
+def test_dict_with_null_quote_is_rejected_bad_quote_type():
+    _assert_bad_field_type_reject({"line": 1, "quote": None}, "bad_quote_type")
+
+
+def test_dict_with_list_file_is_rejected_bad_file_type():
+    _assert_bad_field_type_reject({"line": 1, "quote": "x", "file": ["a.py"]},
+                                  "bad_file_type")
 
 
 # --- run_pass: prior output must survive a failed run ------------------------

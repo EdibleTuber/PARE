@@ -32,4 +32,9 @@ allow-direct-references = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-testpaths = ["tests"]
+# docs/audit/qwen holds the gate's regression tests (test_run_inventory.py).
+# It is added to testpaths (not the whole docs tree) so the guard stays in the
+# project suite: a normal `pytest` run collects and runs it. The directory has
+# no __init__.py, so pytest's prepend import mode puts it on sys.path and
+# `from run_inventory import ...` resolves.
+testpaths = ["tests", "docs/audit/qwen"]
