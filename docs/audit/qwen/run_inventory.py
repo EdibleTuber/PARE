@@ -114,13 +114,18 @@ def ask(url: str, model: str, token: str | None, prompt: str, max_tokens: int, t
     return text
 
 
-def check_object(obj: dict, sources: dict[str, list[str]], default_file: str | None):
+def check_object(obj: object, sources: dict[str, list[str]], default_file: str | None):
     """Verify one parsed record against the cited source line.
 
     Returns (kind, obj) with kind in {"keep", "summary", "reject"}.
-    Used by verify() and by recover_fragments.py so the recovered rows go
-    through exactly the same gate as the live ones.
+    obj is whatever json.loads returned: a dict is a candidate record, any
+    other JSON value (bare string, list, number, null, boolean) is rejected
+    as not_object — a kept row is always a dict. Used by verify() and by
+    recover_fragments.py so the recovered rows go through exactly the same
+    gate as the live ones.
     """
+    if not isinstance(obj, dict):
+        return "reject", {"reason": "not_object", "raw": obj}
     if "line" not in obj or "quote" not in obj:
         return "summary", obj  # summary / none rows carry no citation
     fname = obj.get("file", default_file)
@@ -158,6 +163,32 @@ def write(out_dir: Path, name: str, good, bad):
     print(f"{name}: {len(good)} kept, {len(bad)} rejected", flush=True)
 
 
+def run_pass(name, prompt, sources, default_file, *, out_dir, args, token,
+             failures, ask_fn=ask):
+    """Run one pass and write its outputs.
+
+    ask_fn is injectable so the failure ordering is testable without a live
+    model (see test_run_inventory.py, invariants I1-I3). Prior outputs for
+    `name` are only cleared AFTER ask() succeeds, so a cap failure, a crash,
+    or a dropped connection can never destroy evidence a previous run kept.
+    The {name}.* glob is name-bounded by the dot: no pass name is a prefix of
+    another (checked against all 213 wave-1 names), so it cannot reach
+    another pass's files.
+    """
+    try:
+        text = ask_fn(args.url, args.model, token, prompt,
+                      args.max_tokens, args.think)
+    except Incomplete as exc:
+        (out_dir / f"{name}.FAILED").write_text(str(exc) + "\n")  # keep prior outputs
+        failures.append(name)
+        print(f"{name}: FAILED ({exc})", flush=True)
+        return
+    for stale in out_dir.glob(f"{name}.*"):  # clear only after success
+        stale.unlink()
+    good, bad = verify(text, sources, default_file)
+    write(out_dir, name, good, bad)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:11434")
@@ -185,17 +216,8 @@ def main():
     failures = []
 
     def run(name, prompt, sources, default_file):
-        for stale in out_dir.glob(f"{name}.*"):
-            stale.unlink()
-        try:
-            text = ask(args.url, args.model, token, prompt, args.max_tokens, args.think)
-        except Incomplete as exc:
-            (out_dir / f"{name}.FAILED").write_text(str(exc) + "\n")
-            failures.append(name)
-            print(f"{name}: FAILED ({exc})", flush=True)
-            return
-        good, bad = verify(text, sources, default_file)
-        write(out_dir, name, good, bad)
+        run_pass(name, prompt, sources, default_file,
+                 out_dir=out_dir, args=args, token=token, failures=failures)
 
     for p in args.passes:
         task = (PROMPTS / f"{p}.md").read_text()
