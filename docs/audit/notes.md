@@ -432,13 +432,20 @@ inference-server audit. This file is the handoff state for a fresh session.
        inventory model is resident and idle — Qwen3.6-35B-A3B-UD-IQ4_NL_XL
        loaded_on=["egpu"]; the orchestrating session runs on the main slot.
      - Dispatch list (step 2): 41 source files for reviewer-egpu
-       verification (2165 cited leads; the 8 p6-surface files go to the
+       verification (2165 cited leads = 1970 per-file p1–p5 leads across
+       the 41 files + 195 cited p6 rows; the 8 p6-surface files go to the
        analytical p6 pass, not subagents). Split rule (>~70 leads):
        pare/agent.py 340→5, pare/tui/app.py 254→4,
        pare/tui/panes/uart.py 208→3, pare/tui/daemon_lifecycle.py 142→2,
-       scripts/smoke_worker_commands.py 77→2; remaining 35 files unsplit →
+       scripts/smoke_worker_commands.py 77→2; remaining 36 files unsplit →
        52 dispatches total. Order: descending lead count, agent.py first
        (it carries the step-3 walk targets).
+     - DISPATCH-LIST CORRECTION (re-derived this session from out/, grouped
+       by each row's file field — /tmp/opencode/pare-audit/file_counts2.py):
+       the earlier transcript of this list DROPPED
+       scripts/live_worker_lifecycle.py (71 leads — 6th file, 17th
+       dispatch) and transcribed pare/config.py's 5 leads (p4(3)+p5(2)) as
+       15. The findings.md checklist (measured from out/) is canonical.
 2. Per-file verification: dispatch `reviewer-egpu` one source file at a time,
    foreground, never while another model request is in flight. Slot state
    (corrected 2026-11-15): the inventory run is done, so no inventory

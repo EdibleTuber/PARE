@@ -1,0 +1,229 @@
+# Audit findings
+
+## Status
+
+IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 1 of 52
+dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1). Steps 3–8
+pending (see "Not yet covered").
+
+Citation base: leads are cited against the audit base `main @ 050751e`
+(recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
+quote check). Every commit after the base is audit docs/tooling only (at the
+time of writing HEAD is `cd6a124`), so the tree is code-identical, and the
+live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
+see the provenance block in notes.md.
+
+Inputs: Qwen inventory passes p1–p5 over 42 substantive `pare/` + `bench/` +
+`scripts/` files (41 carry leads; the other pass outputs are `{"none":
+true}`) plus the p6 config surface (p6a_code / p6b_units_deploy /
+p6c_gapfill subsets). Census — cite the command, not a number:
+`.venv/bin/python docs/audit/qwen/census.py docs/audit/qwen/out` (run
+2026-11-15). Mechanical main-quote check: 2165/2165 cited rows exact —
+1970 per-file p1–p5 leads + 195 cited p6 rows (the 19 p6 summary rows carry
+no main citation by design). The only citation artifacts in the inventory are
+the 4 "nowhere" evidence rows, hand-checked genuine (notes.md step 1).
+
+## A — async and concurrency
+
+| # | Finding | Where | Severity |
+|---|---|---|---|
+| A1 | `ashutdown` has no `except` between its `try` and `finally`: the `await self._drain_pane_activity_queue(timeout=5.0)` at :368 sits in a bare try/finally (:349–386), and `_drain_pane_activity_queue` catches only `asyncio.TimeoutError` internally (:426). Any other exception escaping the drain propagates out of the try, skipping the pane-activity task cancellation (:369–373) and `worker_manager.stop_liveness()`/`close_all()` (:374–382) — worker subprocesses could be left running — while the `finally` (:383–386) still closes the capture stores. The only exception the drain realistically raises today is `CancelledError` (ashutdown's own task cancelled mid-drain), which correctly propagates — a defensive gap, not live misbehavior. Filed by subagent dispatch 1; synthesis re-adjudicated CONFIRMED by ranged reads (agent.py:348–386, 402–437). | `pare/agent.py:349–386` (+ `:402–437`) | Low |
+
+## O — ordering
+
+(none yet — step 2 in progress; the step-3 ordering walks are pending)
+
+## Q — QoL and stability
+
+(none yet — step 2 in progress)
+
+## D — config and docs drift
+
+| # | Finding | Severity |
+|---|---|---|
+| D1 (pending — to be finalized by the analytical p6 pass) | `.env.example` documents 15 of the 23 `PARE_*` keys the loader actually reads. `PAREConfig` subclasses `BaseConfig` (pare/config.py:16) and agent_core's generic loader reads EVERY dataclass field by prefix (agent_core/config.py:93–94: `env_name = f"{prefix}{f.name.upper()}"`), so all 23 `fields(PAREConfig)` names are live env vars (derived by running the field iteration against `pare.config.PAREConfig` and diffing against .env.example, not copied). The eight undocumented: `PARE_ARCTICBASE_URL`, `PARE_AUDIT_DIR`, `PARE_CONTEXT_WINDOW_TOKENS`, `PARE_ENABLE_APK_RE_AGENTS`, `PARE_MANAGER_TOKEN`, `PARE_PROJECT_MARKER`, `PARE_SOCKET_PATH` (commented only, .env.example:12), `PARE_WORKERS_YAML_PATH`. Two are load-bearing: **PARE_ARCTICBASE_URL** — pare/config.py:44–48 documents its own failure mode (empty means "not configured" and the daemon "publishes nothing rather than defaulting to localhost"); an operator configuring from .env.example lands in exactly that void with no line to find. **PARE_MANAGER_TOKEN** — agent_core/config.py:47, :98–102 (empty coerced to None = no Authorization header); attached to every manager call (agent_core/runtime.py:105, :109); supplied only by the host-only drop-in `pare-daemon.service.d/manager-token.conf` → `~/.config/llama/token.env`, which is not in the repo. Corroboration: the live daemon's environment (/proc/1560/environ, checked 2026-11-15) sets exactly two PARE_* keys — the two this deployment depends on are the two .env.example does not document. Source: notes.md D-candidate (record only, .env.example not edited). | Low |
+
+## S — startup, deploy and host
+
+(none yet — step 5 drift checks pending; candidates already flagged: the
+host-only manager-token drop-in, token-file permissions, bench units that
+live on the Pi)
+
+## W — docs vs code
+
+(none yet — step 6 pending)
+
+## X — security
+
+(none yet — step 2 will cover the per-file leads; step 7 walks the X surface
+deliberately: UART write pane, mitm traffic-mutation tool tiers, artifact
+drive sentinel, polkit poweroff rule, capture-store $HOME boundary)
+
+## I — observed live
+
+(none yet)
+
+## Ruled out
+
+One bullet per dispatch task; the per-lead reasons live in the report files
+under `docs/audit/qwen/verified/`.
+
+- `pare/agent.py` p1(3)+p2(32)+p3(49) (task 1/5; the subagent over-covered
+  into p3:34–49, so 84 leads were verified, not the planned 68): 83 ruled
+  out → A1. Highlights (all confirmed by synthesis spot-checks — 5 leads,
+  own ranged reads, all hold): both background tasks are tracked and awaited
+  in `ashutdown` (`_sweep_task` created :266, cancelled+awaited under
+  `suppress(CancelledError)` :355–359; `_pane_activity_task` created :448,
+  cancelled+awaited :369–373) — no PAL-A4 fire-and-forget in this file; the
+  round loop's single `try:` (:611) runs to `except Exception` (:860) →
+  log + ErrorMessage, and every other except logs, re-raises, or converts to
+  a user-facing message (no silent swallowing); the `CancelledError` handler
+  around `tool_executor.run` (:758–773) settles in-flight tool ids (:772)
+  and re-raises (:773); all p3 state writes are event-loop-safe (no
+  read-modify-write with an await between read and write; `+=` sites are
+  synchronous; `_ensure_pane_activity_worker` check-then-create is a sync
+  def, :438/:447–449). p1:2/p1:3: the 5.0 s drain timeout IS caught inside
+  `_drain_pane_activity_queue` (:426) — the timeout concern ruled out; the
+  distinct unguarded-propagation gap is A1. p2-B:30 (line 266) is a
+  `create_task` mislabeled part-B — instance of PAL's p2-B mislabel class
+  (judge the quote, not the label). Note: the subagent's RETURN block
+  miscounted ("Ruled out: 46" — the report's Ruled-out section covers all 84
+  leads). Detail: `docs/audit/qwen/verified/pare_agent.1.verified.md`
+  (persisted by synthesis after spot-checks — subagent write denied,
+  expected).
+
+## Inventory quality
+
+Carried from `docs/audit/notes.md` (Inventory quality section; counts
+stopped — cite the commands there):
+
+- 3 cap failures at 16k (2 p5 + p6 full); the two p5 re-runs clean at 32k;
+  p6 split into p6a/p6b/p6c subsets.
+- p6a_code degenerated into 1650 field-per-line fragments → 185 objects
+  recovered via `docs/audit/qwen/recover_p6.py` (0 gate failures).
+- GATE LOOPHOLE closed 2026-11-15 (`check_object` now rejects non-dicts;
+  residual dict-with-bad-quote shape recorded, deliberately unfixed).
+- 37 passes finished 0-byte (29 p5, 6 p4, 2 p2) → all recovered via
+  `recover_fragments.py` (+481 rows, re-gated); standing invariant: no pass
+  may finish with a 0-byte .jsonl (census.py enforces).
+- Evidence citations are UNVALIDATED by the gate:
+  `.venv/bin/python docs/audit/qwen/evcheck.py docs/audit/qwen/out` — 961
+  checkable rows, 14 inaccurate (10 off-by-one, 4 nowhere; the 4 nowhere
+  hand-checked genuine, zero invented evidence).
+- p6 summaries are partial by product design; p6c_gapfill is authoritative
+  for pare/config.py.
+- Observed in this synthesis so far: p2 part-B mislabels part-C
+  `create_task` sites (pare/agent.py:266 — instance #1).
+
+## Tests
+
+- Baseline (Fix rounds log, 2026-11-15, repo venv): full run = **65 failed /
+  583 passed / 7 skipped** — 63 × `textual.pilot.WaitForScreenTimeout` (TUI
+  async tests: app never drains pending events within the 30 s pilot window)
+  + 2 × missing external `pare_frida_mcp` contract package (not in-repo).
+  All 65 pre-existing (that round touched only docs/audit/; the venv's
+  agent_core moved 1.10→1.13 on 2026-11-07, after the last TUI test change).
+- Gates used for verification work in this phase (per audit plan — no
+  product code changes, so the full suite is not re-run per round):
+  `.venv/bin/python -m pytest --collect-only -q` (cite the collection
+  count, not a magic number) and the `docs/audit/qwen/test_run_inventory.py`
+  gate regression tests (15), which are in testpaths.
+- Pending (synthesis step 4): full suite run with branch coverage + the
+  4 `*_live` test files (arcticbase_client, health_arcticbase, heartbeat,
+  publish_finding) noted as real-service-dependent.
+
+## Not yet covered
+
+- Step 2: 51 of 52 dispatches remaining (checklist below).
+- Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
+  (pare/config.py, .env.example, deploy units, bench units, installed user
+  unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
+  trust-anchor claims verified in-session (its comments: trust anchor,
+  forward-declared hardware pins, timeout floors — no env keys, so p6
+  legitimately produced zero rows for it).
+- p5 rejects review (manual class): `p5_claims__pare_agent` (103
+  quote_mismatch rows) and `p5_claims__pare_tui_app` (96) — multi-line
+  docstring quotes the single-line gate rejected; may hold real leads.
+- Step 3 ordering walks: agent.py round loop × RiskAwareToolPool approval
+  flow; worker load/unload → tool registration → prompt prefix; capture
+  store manager open/lock + walk-up; TUI daemon auto-spawn vs connect.
+- Step 4: test suite (see Tests).
+- Step 5 drift checks: repo `deploy/systemd/pare-daemon.service` vs
+  installed user unit (byte-compare; is the host-only drop-in documented?);
+  token-file permissions (S); live daemon env vs unit + code; agent_core
+  pin vs venv; workers.yaml pins vs worker contracts; bench units (on the
+  Pi, 100.97.133.126 — NOT host-checkable).
+- Step 6: docs vs code (README, WORKERS, ARCHITECTURE, QUICKSTART, DEPLOY,
+  docs/*-quickstart, bench/*.md, deploy/arcticbase/README, .env.example vs
+  pare/config.py, workers.yaml header comment).
+- Step 7: X surface walk (UART write pane, mitm mutation tiers, artifact
+  sentinel + artifact_root lexical validation, polkit poweroff, capture
+  store $HOME boundary, audit-log dir permissions).
+- apk_re_agents X/W check (confirm the commented block still matches
+  reality).
+- Step 8: final numbering + dedup pass + commit.
+
+---
+
+## Checklist (working memory)
+
+One line per dispatch; split files are broken into task lines as each task
+is defined (agent.py done so far). Per-file lead counts measured 2026-11-15 from `docs/audit/qwen/out/`
+(grouped by each row's `file` field), 41 files with leads, 1970 leads total
+(+ 195 cited p6 rows = the 2165-row mechanical check). Order: descending
+lead count, agent.py first (it carries the step-3 walk targets). Split rule:
+one file per dispatch, split when >~70 leads. Correction recorded in
+notes.md: the earlier transcript of this list had dropped
+`scripts/live_worker_lifecycle.py` (71) and transcribed `pare/config.py`'s
+5 leads as 15 — this checklist (measured from out/) is authoritative.
+
+- [x] `pare/agent.py` p1(3)+p2(32)+p3(49)+p4(6)+p5(250)=340 (5 tasks) — task 1/5 DONE: A1 filed (Low); scope over-run p3:34–49 noted; report persisted by synthesis
+- [ ] `pare/agent.py` p4(6)+p5:1-46 (task 2/5; p3:34–49 excluded — covered by task 1)
+- [ ] `pare/agent.py` p5:47-114 (task 3/5)
+- [ ] `pare/agent.py` p5:115-182 (task 4/5)
+- [ ] `pare/agent.py` p5:183-250 (task 5/5)
+- [ ] `pare/tui/app.py` p1(7)+p2(26)+p3(55)+p4(12)+p5(154)=254 (4 tasks)
+- [ ] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)+p4(3)+p5(169)=208 (3 tasks)
+- [ ] `pare/tui/daemon_lifecycle.py` p1(13)+p2(34)+p3(5)+p4(14)+p5(76)=142 (2 tasks)
+- [ ] `scripts/smoke_worker_commands.py` p1(8)+p2(23)+p4(23)+p5(23)=77 (2 tasks)
+- [ ] `scripts/live_worker_lifecycle.py` p1(1)+p2(3)+p3(39)+p4(14)+p5(14)=71
+- [ ] `bench/status_server.py` p1(8)+p2(17)+p4(9)+p5(34)=68
+- [ ] `pare/tui/panes/base.py` p1(11)+p2(4)+p3(28)+p5(13)=56
+- [ ] `pare/commands/health.py` p1(3)+p2(5)+p4(2)+p5(40)=50
+- [ ] `pare/project_slug.py` p2(2)+p4(4)+p5(43)=49
+- [ ] `pare/arcticbase.py` p1(3)+p2(2)+p4(12)+p5(30)=47
+- [ ] `scripts/smoke_networked_frida.py` p1(3)+p2(2)+p3(21)+p4(11)+p5(10)=47
+- [ ] `pare/capture_store.py` p2(3)+p3(11)+p4(11)+p5(18)=43
+- [ ] `pare/handback.py` p2(2)+p5(41)=43
+- [ ] `pare/tui/sources/mcp_console.py` p1(3)+p2(5)+p3(19)+p4(11)+p5(3)=41
+- [ ] `pare/commands/worker.py` p2(1)+p5(39)=40
+- [ ] `pare/tui/widgets/transcript.py` p2(1)+p3(24)+p5(11)=36
+- [ ] `pare/heartbeat.py` p2(2)+p3(5)+p4(2)+p5(22)=31
+- [ ] `pare/repeat_guard.py` p2(1)+p3(8)+p5(22)=31
+- [ ] `pare/commands/mitm.py` p2(9)+p4(4)+p5(17)=30
+- [ ] `pare/tui/session.py` p2(5)+p3(4)+p4(5)+p5(16)=30
+- [ ] `pare/tools/read_vault_doc.py` p2(2)+p4(1)+p5(23)=26
+- [ ] `scripts/check_arcticbase_md_escaping.py` p2(2)+p3(5)+p5(17)=24
+- [ ] `pare/tui/prefs.py` p2(8)+p3(1)+p4(9)+p5(4)=22
+- [ ] `pare/tui/sources/fake_console.py` p3(17)+p5(5)=22
+- [ ] `pare/tools/static_analyze.py` p2(1)+p4(2)+p5(18)=21
+- [ ] `pare/tools/_http.py` p1(5)+p4(3)+p5(12)=20
+- [ ] `pare/tools/publish_finding.py` p2(2)+p4(6)+p5(9)=17
+- [ ] `pare/commands/_frida.py` p2(1)+p5(15)=16
+- [ ] `pare/tui/widgets/statusbar.py` p3(4)+p5(12)=16
+- [ ] `pare/commands/snapshot.py` p5(14)=14
+- [ ] `pare/tui/sanitize.py` p5(10)=10
+- [ ] `pare/commands/frida_views.py` p5(8)=8
+- [ ] `pare/commands/_snapshot_render.py` p5(6)=6
+- [ ] `pare/config.py` p4(3)+p5(2)=5 (its 7 p6 config keys are p6c's job — analytical pass, not this dispatch)
+- [ ] `pare/commands/frida_actions.py` p5(3)=3
+- [ ] `pare/cli.py` p4(1)+p5(1)=2
+- [ ] `pare/__main__.py` p4(1)=1
+- [ ] `pare/protocol.py` p5(1)=1
+- [ ] `pare/tui/sources/base.py` p5(1)=1
+- [ ] `pare/tui/widgets/approval.py` p5(1)=1
+
+Then (steps 3–8): ordering walks, tests, drift checks, docs-vs-code, X
+surface walk, p6 analytical pass, p5-rejects manual review, final numbering
++ dedup + commit.

@@ -48,8 +48,51 @@ rulings are appended here as dispatches complete.
 
 ## Confirmed findings (append as dispatches complete)
 
-(none yet)
+- A1 [A][Low] (pare/agent.py:349–386, + :402–437): `ashutdown`'s `try` has
+  NO `except` — only the `finally` (:383–386, closes capture stores).
+  `_drain_pane_activity_queue` catches only `asyncio.TimeoutError`
+  (:426), so any other exception escaping the drain at :368 skips the
+  pane-activity task cancellation (:369–373) and
+  `worker_manager.stop_liveness()`/`close_all()` (:374–382) — worker
+  subprocesses left running. The only realistic raise today is
+  `CancelledError` (ashutdown's own task cancelled mid-drain), which
+  correctly propagates — defensive gap, not live misbehavior. Filed from
+  dispatch 1 (pare_agent.1.verified.md); synthesis re-adjudicated CONFIRMED
+  2026-11-15 by ranged reads.
 
 ## Ruled-out rulings (append as dispatches complete)
 
-(none yet)
+pare/agent.py (dispatch 1, task 1/5 — 84 leads: p1:1-3, p2:1-32, p3:1-49;
+scope over-run into p3:34–49 noted; report
+docs/audit/qwen/verified/pare_agent.1.verified.md, persisted by synthesis
+after spot-checks):
+
+- Both background tasks are tracked AND awaited in ashutdown — `_sweep_task`
+  (create_task :266, cancelled+awaited under `suppress(CancelledError)`
+  :355–359) and `_pane_activity_task` (create_task :448, cancelled+awaited
+  :369–373). NO PAL-A4 fire-and-forget anywhere in this file: a p2-B or
+  p2-C lead on a create_task here is safe unless it cites an untracked task.
+- The round loop in handle_chat has ONE `try:` (:611) running to
+  `except Exception as exc:` at :860 → `logger.exception` +
+  `yield ErrorMessage(...)`. Every other p2-A except in the file logs,
+  re-raises, or converts to a user-facing message — no silent swallowing
+  (all 29 p2-A leads ruled out on that basis).
+- `except asyncio.CancelledError:` around `tool_executor.run` (:758–773)
+  settles in-flight tool ids via `_settle(..., done_ids)` (:772) and
+  re-raises (:773) — never swallowed; the :762–771 comment explains that
+  un-settled ids would invalidate the channel's next request.
+- All p3 state writes in the file are event-loop-safe: no read-modify-write
+  with an await between read and write (every `+=` site is synchronous);
+  dict/list writes go to per-channel conversation objects, per-message
+  context objects, or locals; `_ensure_pane_activity_worker`
+  check-then-create (:447–449) is inside a synchronous `def` (:438) with no
+  await point.
+- p2-B:30 (line 266) is a `create_task` mislabeled part-B — PARE's first
+  instance of PAL's p2-B mislabel class (the pass labels task creation as
+  un-try'd await); judge the `quote`, not the label.
+- p1:2/p1:3 timeout claims: the 5.0 s `_drain_pane_activity_queue` timeout
+  IS caught inside that function (:426) — the "timeout not caught in
+  ashutdown" concern is wrong; the distinct unguarded-propagation gap on
+  the same lines is filed as A1 (do not re-file the timeout framing).
+- Synthesis spot-checks (5 leads, own ranged reads, all confirm): p2-C:31,
+  p2-A:24, p3:19, p2-A:25–26, p3:20.
