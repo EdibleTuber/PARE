@@ -96,3 +96,26 @@ after spot-checks):
   the same lines is filed as A1 (do not re-file the timeout framing).
 - Synthesis spot-checks (5 leads, own ranged reads, all confirm): p2-C:31,
   p2-A:24, p3:19, p2-A:25–26, p3:20.
+
+pare/agent.py (dispatch 2, task 2/5 — 52 leads: p4:1-6, p5:1-46; report
+docs/audit/qwen/verified/pare_agent.2.verified.md, persisted by synthesis
+after spot-checks): 0 findings, all 52 ruled out.
+
+- Every p4 external effect in this file is guarded: the prompts/system.md
+  read (:391–392) uses `exists()` + string fallback; the pane-activity
+  capture write (:510) is wrapped by `except Exception` →
+  `logger.exception` + `pane_activity_write_failures += 1` in the
+  `_pane_activity_worker` loop (:472–483); the arcticbase publish
+  (:911–913, inside `try:` :910) is caught by
+  `except (ArcticBaseError, OSError)` (:914) and returned as a reported
+  error string — "Reported, never raised".
+- p5 leads 1–46: consistent=40, cannot_tell=6 (external spec/operator
+  design claims at :110, :123, :127, :138, :168, :5), contradicted=0.
+- Dynamic tool registration claim (p5:12/13) is TRUE cross-file:
+  agent_core/runtime.py:47–49 does `all_tools = declared + [t for t in
+  dynamic if t not in declared]`; framework managers (command_registry,
+  prompt_builder) are populated at runtime.py:58–65.
+- p4:1 (line 391) mislabels a `Path` construction as `fs_query` — instance
+  #2 of the p4 kind-mislabel class (judge the quote, not the kind).
+- Synthesis spot-checks (6 reads / 7 leads, own ranged reads, all confirm):
+  p4:1, p4:2, p4:4, p4:5, p4:6, p4:3, p5:15, p5:40, p5:12/13, p5:44.

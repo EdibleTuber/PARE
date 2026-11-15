@@ -3,9 +3,9 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 1 of 52
-dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1). Steps 3–8
-pending (see "Not yet covered").
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 2 of 52
+dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; task 2/5
+→ no findings). Steps 3–8 pending (see "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
@@ -92,6 +92,21 @@ under `docs/audit/qwen/verified/`.
   leads). Detail: `docs/audit/qwen/verified/pare_agent.1.verified.md`
   (persisted by synthesis after spot-checks — subagent write denied,
   expected).
+- `pare/agent.py` p4(6)+p5:1-46 (task 2/5): 52 ruled out → none. All 6 p4
+  external effects are guarded: the prompts read (:391–392) has an
+  `exists()` fallback, the pane-activity write (:510) is wrapped in
+  `except Exception` → log + failure counter in the worker loop
+  (:472–483), and the arcticbase publish (:911–913) sits in a `try:`
+  (:910) whose `except (ArcticBaseError, OSError)` (:914) returns a
+  reported error string. All 46 p5 leads consistent (40) or cannot_tell
+  (6; external spec/operator-design claims); 0 contradicted, so no
+  chain-following was needed. Cross-file confirmations: dynamic
+  `register_tools()` union with `cls.tools` (agent_core/runtime.py:47–49),
+  framework managers populated there (:58–65), env_prefix derivation
+  (agent_core/config.py:86–89). p4:1 mislabels a `Path` construction as
+  `fs_query` (instance #2 of the p4 kind-mislabel class). Detail:
+  `docs/audit/qwen/verified/pare_agent.2.verified.md` (persisted by
+  synthesis after spot-checks — subagent write denied, expected).
 
 ## Inventory quality
 
@@ -114,7 +129,9 @@ stopped — cite the commands there):
 - p6 summaries are partial by product design; p6c_gapfill is authoritative
   for pare/config.py.
 - Observed in this synthesis so far: p2 part-B mislabels part-C
-  `create_task` sites (pare/agent.py:266 — instance #1).
+  `create_task` sites (pare/agent.py:266 — instance #1); p4 over-labels
+  `kind` (pare/agent.py:391 — a `Path` construction labeled `fs_query`,
+  instance #1).
 
 ## Tests
 
@@ -135,7 +152,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 51 of 52 dispatches remaining (checklist below).
+- Step 2: 50 of 52 dispatches remaining (checklist below).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -179,7 +196,7 @@ notes.md: the earlier transcript of this list had dropped
 5 leads as 15 — this checklist (measured from out/) is authoritative.
 
 - [x] `pare/agent.py` p1(3)+p2(32)+p3(49)+p4(6)+p5(250)=340 (5 tasks) — task 1/5 DONE: A1 filed (Low); scope over-run p3:34–49 noted; report persisted by synthesis
-- [ ] `pare/agent.py` p4(6)+p5:1-46 (task 2/5; p3:34–49 excluded — covered by task 1)
+- [x] `pare/agent.py` p4(6)+p5:1-46 (task 2/5) — DONE: 0 findings, 52 leads ruled out; report persisted by synthesis after spot-checks
 - [ ] `pare/agent.py` p5:47-114 (task 3/5)
 - [ ] `pare/agent.py` p5:115-182 (task 4/5)
 - [ ] `pare/agent.py` p5:183-250 (task 5/5)
