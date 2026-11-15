@@ -351,9 +351,16 @@ inference-server audit. This file is the handoff state for a fresh session.
   written up as an inventory-wide rate — a subset generalization. The 10 the
   recovered-sweep missed cluster in passes that never fragmented and so were
   never recovered: p5_claims__pare_agent (6: evidence_line 164, 120 ×2, 544
-  ×3), p5_claims__pare_tui_app (2: 506, 404), p5_claims__pare_commands_health
-  (1: 134), p5_claims__bench_status_server (1: 361). If evidence cites get
-  quoted downstream, validate them the way main quotes are validated.
+  ×3), p5_claims__pare_tui_app (1: 506), p5_claims__pare_commands_health
+  (1: 134), p5_claims__bench_status_server (1: 361),
+  p5_claims__scripts_check_arcticbase_md_escaping (1: 146).
+  CORRECTED 2026-11-15 (synthesis; was: "pare_tui_app (2: 506, 404)"): the
+  404 row is the NOWHERE row (already listed above) — the old breakdown
+  double-listed it and dropped scripts_check_arcticbase_md_escaping; the
+  two errors cancelled in the total of 10, so only the breakdown was wrong.
+  Verified against evcheck's row-level output (command above). If evidence
+  cites get quoted downstream, validate them the way main quotes are
+  validated.
 - p6 summaries are partial by product design of the degenerate runs;
   `derive_summaries.py` (or a hand roll-up from occurrence rows) rebuilds
   per-key rollups at synthesis. p6c is authoritative for pare/config.py.
@@ -374,6 +381,64 @@ inference-server audit. This file is the handoff state for a fresh session.
    p6 subsets at 32k cap if it is p6). Record repo HEAD + `git status` and
    the live daemon's start time vs HEAD here.
    Mechanical quote check of kept leads (scratch script, as in PAL step 1).
+   - DONE 2026-11-15 (synthesis session, resumed after fix round 2):
+     - HEAD `050751e` on main; git status: clean except the 4 known inert
+       untracked files (closed in Scope). Live daemon pid 1560 started
+       Thu Nov 12 20:30:53 2026; since that start NO commit touches
+       pare/ bench/ scripts/ (`git log --since='2026-11-12 20:30:53' --
+       pare/ bench/ scripts/` is empty) and the working tree is clean in
+       them, so the live process still runs code identical to HEAD (the 8
+       post-start commits are all audit docs/tooling: 24fd0ee, ea9daa5,
+       01f1a83, e742b73, f70b60a, ddb53f8, 23b5ad5, 050751e).
+     - No .FAILED files remain (only the renamed fossil
+       p6_config_surface.FAILED-superseded, see Run log).
+     - Census (cite the command, not the numbers):
+       `.venv/bin/python docs/audit/qwen/census.py docs/audit/qwen/out`
+       (run 2026-11-15): outputs=213 rows=2273 leads=2184 none=89
+       EMPTY_outputs=0; reject_rows=7768 (not_json 7521, quote_mismatch
+       247).
+     - Mechanical main-quote check (scratch
+       /tmp/opencode/pare-audit/quote_check.py, run from the repo root):
+       2165 rows carry a checkable main citation (dict + int line + str
+       quote + readable file) and ALL 2165 have the quote on the exact
+       cited line — 0 adjacent-line drift, 0 absent, 0 schema problems.
+       Denominator: 2184 leads minus 19 p6 summary rows (no main citation
+       by design); the 89 none rows carry none. PARE's analog of PAL's
+       1333/1341 — cleaner: the only citation artifacts in the whole
+       inventory are the 4 evidence quotes hand-checked below.
+     - The 4 "nowhere" evidence rows HAND-CHECKED against source (the
+       dangerous class): ALL GENUINE, zero invented evidence; every one is
+       a quote-style/corruption artifact sitting exactly on its cited line:
+       - p5_claims__pare_commands_mitm ×2 (main lines 22 and 24, both
+         citing evidence_line 35): cited `(out or b'').decode().strip()`;
+         actual pare/commands/mitm.py:35 reads `(out or b"").decode()
+         .strip()` — the b"" single-quote-normalized, nothing else differs.
+       - p5_claims__pare_tui_app (main line 281, evidence_line 404): cited
+         `with VerticalScroll(id="live-scroll":` missing the closing paren;
+         actual pare/tui/app.py:404 `with VerticalScroll(id="live-scroll"):`.
+       - p5_claims__pare_tui_sources_mcp_console (main line 61,
+         evidence_line 77): the multi-line `def __init__(` signature
+         (pare/tui/sources/mcp_console.py:77-84) folded onto one line.
+       Same class as PAL's 8 (citation artifacts, claims unaffected). If
+       findings.md quotes any of these, quote the ACTUAL source line, not
+       the row's evidence_quote.
+     - Off-by-10 breakdown corrected in Inventory quality (404 was the
+       nowhere row; scripts_check_arcticbase_md_escaping 146 was missing —
+       see the CORRECTED note there).
+     - Established-context seeds (brief_template.md requirement) verified
+       against the tree; canonical accumulating list:
+       docs/audit/qwen/verified/established_context.md.
+     - egpu slot at dispatch start (manager /v1/models, 2026-11-15): the
+       inventory model is resident and idle — Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+       loaded_on=["egpu"]; the orchestrating session runs on the main slot.
+     - Dispatch list (step 2): 41 source files for reviewer-egpu
+       verification (2165 cited leads; the 8 p6-surface files go to the
+       analytical p6 pass, not subagents). Split rule (>~70 leads):
+       pare/agent.py 340→5, pare/tui/app.py 254→4,
+       pare/tui/panes/uart.py 208→3, pare/tui/daemon_lifecycle.py 142→2,
+       scripts/smoke_worker_commands.py 77→2; remaining 35 files unsplit →
+       52 dispatches total. Order: descending lead count, agent.py first
+       (it carries the step-3 walk targets).
 2. Per-file verification: dispatch `reviewer-egpu` one source file at a time,
    foreground, never while another model request is in flight. Slot state
    (corrected 2026-11-15): the inventory run is done, so no inventory
