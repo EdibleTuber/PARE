@@ -13,8 +13,15 @@ inference-server audit. This file is the handoff state for a fresh session.
   `git status` at start: clean except 4 untracked leftovers:
   `mutants-task-3-and-1.yaml`, `mutations-task-5.yaml`, `test-write.txt`,
   `docs/superpowers/plans/2026-10-06-artifact-wiring-p4.md` (mutation-test
-  residue from prior fix rounds — same class as PAL's untracked searxng units;
-  record whether they are still load-bearing before the findings are written).
+  residue from prior fix rounds — same class as PAL's untracked searxng
+  units). Load-bearing check — CLOSED 2026-11-15 (repo-wide grep, excl.
+  .git and out/): the three mutant/test-write files are referenced
+  NOWHERE except this ledger; the plan file is cited in two test module
+  docstrings (tests/test_workers_yaml_hardware_artifact_fields.py:4,
+  tests/test_publish_artifact_descriptor.py:4 — provenance notes, not code
+  dependencies) and in .superpowers process docs, but no code loads it.
+  All four are inert; deletion is the operator's call (not done this
+  round).
 - **Deploy is in-place.** The daemon runs from the repo tree:
   user unit `/home/edible/.config/systemd/user/pare-daemon.service`
   (`WorkingDirectory=/mnt/secondary/projects/PARE`,
@@ -24,8 +31,20 @@ inference-server audit. This file is the handoff state for a fresh session.
   repo — D-candidate. Repo-vs-deployed-tree drift therefore reduces to
   unit/drop-in + live process environment.
 - Live daemon at audit start: pid 1560, started before this audit.
-  **Check its start time vs HEAD at synthesis**: if it predates recent
-  commits, the live process is not `959f247`.
+  Provenance check — CLOSED 2026-11-15 (re-verified that day, not copied):
+  `ps -o pid,lstart,cmd -p 1560` still shows pid 1560, started
+  Thu Nov 12 20:30:53 2026, `.venv/bin/python -m pare`. Since that start
+  there are exactly 4 commits, all audit-docs (24fd0ee, ea9daa5,
+  01f1a83, e742b73 — e742b73 touches only docs/audit/notes.md);
+  `git -C /mnt/secondary/projects/PARE log --since='2026-11-12 20:30:53'
+  -- pare/` is EMPTY, and `git status --short -- pare/` is empty (working
+  tree clean in pare/). agent_core in the venv is 1.13.0
+  (importlib.metadata.version), matching the pyproject.toml:11 pin
+  (`agent_core @ git+https://github.com/EdibleTuber/agent_core.git@v1.13.0`);
+  dist-info mtime 2026-11-07 23:37 — installed before the daemon started,
+  unchanged since. Conclusion: the live process runs pare/ code identical
+  to `959f247` (and to current HEAD e742b73 — no commit since the start
+  touched pare/) with the pinned agent_core.
 - agent_core 1.13.0 pinned AND installed in the repo venv (matches at start).
   agent_core is followed into as chain-context (PAL pattern), NOT inventoried —
   it has its own audit (wave 3).
@@ -169,37 +188,155 @@ inference-server audit. This file is the handoff state for a fresh session.
 - Open points RESOLVED:
   - .env.example 16 rows = 15 live keys + 1 COMMENTED key
     (L12 `# PARE_SOCKET_PATH=/run/user/1000/pare.sock`), legitimately
-    quoted. No dups.
+    quoted. No dups. — bookkeeping correct; it closed the row-count
+    question, not the surface question (D-candidate below, 2026-11-15).
   - p6c rejects all off-by-one line cites, correctly rejected.
+- D-CANDIDATE (2026-11-15; RECORD ONLY — .env.example not edited):
+  `.env.example` documents 15 of the 23 PARE_* keys the loader actually
+  reads. `PAREConfig` subclasses `BaseConfig` (pare/config.py:16) and
+  agent_core's loader reads EVERY dataclass field by prefix —
+  agent_core/config.py:93-94, `for f in fields(config_cls): env_name =
+  f"{prefix}{f.name.upper()}"` — so all 23 `fields(PAREConfig)` names are
+  live env vars (list derived by running that field iteration against
+  pare.config.PAREConfig and diffing it against .env.example, not copied).
+  The eight not documented as live keys: PARE_ARCTICBASE_URL,
+  PARE_AUDIT_DIR, PARE_CONTEXT_WINDOW_TOKENS, PARE_ENABLE_APK_RE_AGENTS,
+  PARE_MANAGER_TOKEN, PARE_PROJECT_MARKER, PARE_SOCKET_PATH (commented
+  only, L12), PARE_WORKERS_YAML_PATH. Two are load-bearing:
+  - PARE_ARCTICBASE_URL — pare/config.py:44-48 documents its own failure
+    mode: empty means "not configured" and the daemon "publishes nothing
+    rather than defaulting to localhost — a default that is right for one
+    deployment and wrong for every other one sends findings into a void
+    that looks like success". An operator configuring from .env.example
+    lands in exactly that void: there is no line to find.
+  - PARE_MANAGER_TOKEN — agent_core/config.py:47 (field, repr=False),
+    :98-102 (empty value coerced to None = no Authorization header);
+    attached to every manager call by agent_core/runtime.py:105
+    (InferenceClient) and :109 (RetrievalClient). Supplied only by the
+    host-only drop-in (pare-daemon.service.d/manager-token.conf ->
+    ~/.config/llama/token.env), which is not in the repo.
+  Corroboration: the live daemon's environment (/proc/1560/environ,
+  checked 2026-11-15) sets exactly two PARE_* keys — PARE_ARCTICBASE_URL
+  and PARE_MANAGER_TOKEN. The two keys this deployment actually depends
+  on are the two .env.example does not document.
 - DE-DUP NOTE for synthesis: pare/config.py rows exist in BOTH p6a_code
   (3 rows) and p6c_gapfill (7 rows, superset, different quote styling).
   Treat p6c as authoritative for pare/config.py.
-- INVENTORY COMPLETE. Final verified state (426 .jsonl files = 213 data +
-  213 rejects):
-  - per-file: 210 outputs present; 89 none-rows; 1489 kept leads
-  - p6: p6a_code 185 (recovered) + p6b_units_deploy 15 + p6c_gapfill 14
-    = 214 rows
-  - grand total: 1703 rows
-  - egpu slot is now FREE.
+- INVENTORY COMPLETE (2026-11-14; counts STOPPED 2026-11-15 — cite the
+  command, not a number). Structure: 426 .jsonl files = 213 data + 213
+  rejects; 210 per-file outputs (37 of them finished 0-byte — recovered
+  2026-11-15, see below) + 3 p6 subset outputs. Row/lead counts move with
+  recoveries; the census is `docs/audit/qwen/census.py out` (committed:
+  outputs / rows / leads / none / EMPTY_outputs + reject-reason
+  breakdown; exit 1 while any output is 0-byte). Measured 2026-11-15:
+  post-recovery rows=2273 leads=2184 none=89 EMPTY_outputs=0; pre-recovery
+  rows=1792 leads=1703 none=89 EMPTY_outputs=37.
+  LABELLING SLIP (record; moot now): the original "grand total: 1703 rows"
+  sat beside components summing to 1,792 (1,489 per-file kept leads +
+  89 none-rows + 214 p6 rows) — 1,703 is the non-`none` row count (leads),
+  not the row total.
+  - egpu slot state — CORRECTED 2026-11-15: what was true is "no
+    inventory REQUESTS in flight" (the run was done) — NOT "no model
+    resident". The manager (queried 2026-11-15, 127.0.0.1:11434
+    /v1/models with Bearer token) reports the inventory model RESIDENT on
+    its home slot: Qwen3.6-35B-A3B-UD-IQ4_NL_XL loaded_on=["egpu"] (PARE's
+    requests target it — pare/config.py:24-29). `loaded_on` is the
+    residency field: the same query showed all three states at once
+    (["egpu"], ["main"], []). The false "egpu slot is now FREE" also lives
+    in commit e742b73's subject line; history is not rewritten — this
+    entry is the correction. Synthesis step 2 is consistent with the true
+    statement: reviewer-egpu needs a loaded, idle model, and that is what
+    the slot holds; the standing rule "never while another model request
+    is in flight" is what keeps it single-booked.
 - p5 reject check: p5_claims__pare_agent and p5_claims__pare_tui_app have NO
   not_json rejects — all 103/96 rejects are quote_mismatch (multi-line
   docstring quotes failing the single-line substring gate). Manual review
   class at synthesis (rejects files are the evidence).
+  CORRECTION (2026-11-15): this check sampled exactly the two passes that
+  were re-run at 32k, and it was generalized to "p5 reject files contain
+  NO not_json fragments" in Inventory quality. Measured truth (all 213
+  reject files, 2026-11-15): 7,521 not_json fragments in total; p6a_code
+  holds 1,650; the other 5,871 sit in 38 passes — the 37 that finished
+  0-byte (29 p5_claims, 6 p4_external_effects, 2 p2_exceptions_tasks;
+  holding 5,870 of the fragments) plus p3_state_writes__scripts_check_
+  arcticbase_md_escaping, which kept rows and held 1. The sample was
+  unrepresentative BECAUSE of the re-run: a clean 32k re-run looks
+  identical to a pass that never fragmented, so a kept-count sample cannot
+  distinguish them. Next wave: check every pass's kept-count, not a
+  sample. Standing invariant: **no pass may finish with a 0-byte .jsonl** —
+  the cheap check that would have caught this on day one; census.py
+  enforces it (exit 1 lists every empty output).
+
+- 2026-11-15 (audit-tooling repair round — scope: tooling + ledger only,
+  no product code): runner defects fixed TDD (docs/audit/qwen/
+  test_run_inventory.py, 12/12 green — see Inventory quality);
+  recover_fragments.py run for real on out/: +481 rows across the 37
+  empty passes (p2 13, p4 49, p5 419; p6a_code untouched by design —
+  source_for() can't map p6 names, its 185 rows came from recover_p6.py);
+  census.py committed; hand-check of 10 recovered rows vs source: 9 sane,
+  1 evidence off-by-one (recorded in Inventory quality).
+  RESCUE: /tmp/opencode/recover_p6.py copied VERBATIM into
+  docs/audit/qwen/recover_p6.py and committed — it is the only thing that
+  can reproduce p6a's 185 rows (the four run logs live beside it in /tmp,
+  not rescued). It carries hardcoded host paths (sys.path.insert and
+  out_dir both /mnt/secondary/projects/PARE/...) — noted, not fixed:
+  this is a rescue of an artifact, not a port.
+  DURABILITY NOTE (flagged, NOT decided — operator call): out/ is
+  gitignored (docs/audit/qwen/.gitignore line 1) and untracked, and raw
+  model output is not archived by runner design (only parsed keep/reject
+  rows are kept); the cleanup incident above already destroyed 39 rows
+  that existed only in raw output. Whether out/ stays ignored is an open
+  operator decision.
 
 ## Inventory quality
 
 - 3 cap failures at 16k (2 p5 + p6 full); p5 re-runs clean at 32k; p6 split
   into p6a/p6b/p6c subsets at 32k (see run log).
 - p6a_code degenerated into 1650 field-per-line fragments → recovered 185
-  objects (179 keep + 6 summary) via `/tmp/opencode/recover_p6.py` (0 gate
-  failures). p5 reject files contain NO not_json fragments (checked) — the
-  103/96 p5 rejects are all quote_mismatch on multi-line docstring quotes
-  (single-line substring gate can't match them) — review those rejects by
-  hand at synthesis, they may hold real leads (PAL's promote_synthesis class).
-- GATE LOOPHOLE found: `check_object` returns "summary" for ANY parsed JSON
-  lacking line/quote, so bare JSON strings pass as kept rows (39 in p6a,
-  lost in cleanup — see run log). Consider patching run_inventory.check_object
-  to reject non-dicts if wave 2/3 reuse the runner.
+  objects (179 keep + 6 summary) via recover_p6.py (0 gate failures; the
+  script then lived at /tmp/opencode/recover_p6.py and was rescued to
+  docs/audit/qwen/recover_p6.py on 2026-11-15 — /tmp is not durable).
+  CORRECTED 2026-11-15 (was: "p5 reject files contain NO not_json
+  fragments (checked)"): that was a generalization from the two passes
+  sampled, which were the two re-run at 32k. Measured: 38 other passes
+  held 5,871 not_json fragments — the 37 that finished 0-byte (29
+  p5_claims, 6 p4_external_effects, 2 p2_exceptions_tasks; 5,870 of the
+  fragments) plus p3_state_writes__scripts_check_arcticbase_md_escaping
+  (kept rows + 1 fragment). All 37 were recovered 2026-11-15 via
+  recover_fragments.py (+481 rows, re-gated through the patched
+  check_object). The 103/96 rejects of the two clean p5 passes are all
+  quote_mismatch on multi-line docstring quotes (single-line substring
+  gate can't match them) — review those rejects by hand at synthesis, they
+  may hold real leads (PAL's promote_synthesis class).
+- GATE LOOPHOLE — CLOSED 2026-11-15: `check_object` returned "summary" for
+  ANY parsed JSON lacking line/quote, so bare JSON strings (and lists)
+  passed as kept rows (39 in p6a, lost in the cleanup incident — see run
+  log); bare scalars containing "line"/"quote" crashed the run outright
+  (AttributeError/TypeError — run() caught only Incomplete, so one bad
+  fragment would have killed every remaining pass). check_object now
+  rejects non-dicts (reason "not_object"); 8 tests in docs/audit/qwen/
+  test_run_inventory.py. Residual, deliberately unfixed: a DICT with a
+  non-string "quote" (AttributeError at obj["quote"].strip()) or an
+  unhashable "file" (TypeError at sources.get) still crashes — neither
+  shape appears in the 7,768 reject rows, and patching them post-hoc would
+  perturb the recovered census; recorded here for wave 2/3. Companion fix
+  same day: run() no longer unlinks {name}.* before success (previously a
+  cap failure or crash destroyed a prior good output; the stale
+  p6_config_surface.FAILED was this bug's fossil) — invariants I1/I2/I3
+  tested (I3: no pass name is a dotless prefix of another — confirmed
+  pairwise over all 213 names and against real Path.glob behavior).
+- Evidence citations are UNVALIDATED by the gate (it checks the main
+  quote only; evidence_line/evidence_quote are carried but never checked).
+  Sweep of all 481 recovered rows (2026-11-15): 481/481 main quotes
+  re-verified OK; 342 rows carry a checkable evidence citation, of which
+  4 (3 distinct cites, all p5; 1.2% of cited rows) are inaccurate —
+  off-by-one (p5_claims__scripts_check_arcticbase_md_escaping:
+  evidence_line 146, text is on 147 — the one the hand-check found),
+  quote-style normalization (p5_claims__pare_commands_mitm ×2 rows: b'' vs
+  actual b"" on the same line 35), and one paraphrased multi-line
+  signature (p5_claims__pare_tui_sources_mcp_console: "def __init__("
+  signature folded onto one line). If evidence cites get quoted
+  downstream, validate them the way main quotes are validated.
 - p6 summaries are partial by product design of the degenerate runs;
   `derive_summaries.py` (or a hand roll-up from occurrence rows) rebuilds
   per-key rollups at synthesis. p6c is authoritative for pare/config.py.
@@ -211,8 +348,11 @@ inference-server audit. This file is the handoff state for a fresh session.
    the live daemon's start time vs HEAD here.
    Mechanical quote check of kept leads (scratch script, as in PAL step 1).
 2. Per-file verification: dispatch `reviewer-egpu` one source file at a time,
-   foreground, never while another model request is in flight (egpu slot is
-   busy with nothing else during synthesis — the inventory is done by then).
+   foreground, never while another model request is in flight. Slot state
+   (corrected 2026-11-15): the inventory run is done, so no inventory
+   request is in flight, and the egpu model stays RESIDENT (Qwen3.6-35B-A3B-
+   UD-IQ4_NL_XL loaded_on=["egpu"], manager query 2026-11-15) — which is
+   what reviewer-egpu needs: a loaded, idle model, not an empty slot.
    Template: `docs/audit/brief_template.md` (adapted from PAL's; fill the
    ESTABLISHED CONTEXT as adjudications accumulate). Split rule: one file per
    dispatch, split when >~70 leads. Re-adjudicate confirmed findings with own
@@ -277,4 +417,26 @@ inference-server audit. This file is the handoff state for a fresh session.
 
 ## Fix rounds log
 
-(none yet)
+- 2026-11-15 — audit-tooling repair round (wave 1, post-inventory; scope:
+  audit tooling + ledger, no product code). run_inventory.py: two
+  defects fixed with TDD (docs/audit/qwen/test_run_inventory.py, 12
+  tests — check_object non-dict guard; run() success-before-cleanup).
+  37 empty passes recovered via recover_fragments.py (+481 rows, all
+  re-gated; hand-check 9/10 sane, 1 evidence off-by-one recorded).
+  census.py committed (counts stopped — cite the command). Ledger
+  corrected, six items: false p5 generalization + standing invariant
+  (no 0-byte .jsonl); count labelling slip (1,703 leads vs 1,792 rows);
+  .env.example D-candidate (8 undocumented keys, 2 load-bearing); daemon
+  provenance closed; 4 untracked leftovers inert, closed; egpu claim
+  corrected (requests-in-flight vs model-resident). Product-side
+  observations were RECORDED (D-candidate, inventory-quality notes), not
+  fixed. No findings.md changes this round. Suite state: full repo-venv
+  run this round = 65 failed / 583 passed / 7 skipped — 63 ×
+  textual.pilot.WaitForScreenTimeout (TUI async tests: app never drains
+  pending events within the 30 s pilot window) + 2 × missing external
+  `pare_frida_mcp` contract package in the venv (not in-repo). All 65
+  pre-existing: this round touched only docs/audit/ (pare/ and tests/
+  byte-identical to HEAD; docs/audit/qwen imports from no test), and the
+  venv's agent_core moved 1.10→1.13 on 2026-11-07, after the last TUI
+  test change (2026-10-27). NOT fixed (out of scope) — open item for a
+  later round / wave 2.
