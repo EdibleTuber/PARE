@@ -3,10 +3,12 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 4 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 5 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; task 2/5
-→ no findings; task 3/5 → no findings; task 4/5 → no findings). Steps 3–8
-pending (see "Not yet covered").
+→ no findings; task 3/5 → no findings; task 4/5 → no findings; task 5/5 →
+no findings). `pare/agent.py` is now FULLY adjudicated — all 340 leads
+across its 5 dispatches; A1 is its only finding. Steps 3–8 pending (see
+"Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
@@ -148,6 +150,32 @@ under `docs/audit/qwen/verified/`.
   matched the mechanically measured counts. Detail:
   `docs/audit/qwen/verified/pare_agent.4.verified.md` (persisted by
   synthesis after spot-checks — subagent write denied, expected).
+- `pare/agent.py` p5:183-250 (task 5/5): 68 ruled out → none.
+  consistent=63 (comment claims match the cited code — the unloaded-worker
+  handback return :729–745, the CancelledError settle-then-raise :761–773,
+  the raw-result-before-wrapper ordering :774–782, the consecutive
+  poll-failure reset :797–800, the artifact-descriptor publish call
+  :820–825, the round-failure collection/flush :827–845, the consume-once
+  clear :895–899, the reported-never-raised publish tail :914–918),
+  cannot_tell=5 (p5:183–186 agent_core's unavailable_reason wording;
+  p5:249 external spec §10), contradicted=0, so no chain-following was
+  needed. Cross-file confirmations (synthesis spot-checks, own ranged
+  reads, all rulings hold): RiskAwareToolPool's `_execute_and_audit`
+  (agent_core/workers/risk_pool.py:602) sets `ctx.artifact_descriptor =
+  desc` (risk_pool.py:688) — the docstring's landing claim is true, and
+  agent_core never clears or publishes the field (its only two
+  occurrences are the declaration at agent_core/agent.py:49 and that
+  assignment); the :884 `arcticbase_url` feature gate is the SAME
+  condition as PublishFinding's registration gate (`if
+  self.config.arcticbase_url:` → `extra.append(PublishFinding)`,
+  agent.py:231/:235) — p5:236–238 resolved TRUE cross-file. The
+  subagent's RETURN verdict count (63/0/5) matched the mechanically
+  measured counts; one off-by-one in its own ruling text recorded
+  (p5:235: cited ":893 (no descriptor)" — the return is actually :894).
+  Detail: `docs/audit/qwen/verified/pare_agent.5.verified.md` (persisted
+  by synthesis after spot-checks — subagent write denied, expected).
+  **pare/agent.py complete: 340/340 leads adjudicated across tasks 1–5;
+  A1 is its only finding.**
 
 ## Inventory quality
 
@@ -193,7 +221,8 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 48 of 52 dispatches remaining (checklist below).
+- Step 2: 47 of 52 dispatches remaining (checklist below; `pare/agent.py`
+  complete — A1 its only finding).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -240,7 +269,7 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/agent.py` p4(6)+p5:1-46 (task 2/5) — DONE: 0 findings, 52 leads ruled out; report persisted by synthesis after spot-checks
 - [x] `pare/agent.py` p5:47-114 (task 3/5) — DONE: 0 findings, 68 leads ruled out (47 consistent / 21 cannot_tell / 0 contradicted, mechanically measured); report persisted by synthesis after spot-checks
 - [x] `pare/agent.py` p5:115-182 (task 4/5) — DONE: 0 findings, 68 leads ruled out (64 consistent / 4 cannot_tell / 0 contradicted, mechanically measured); report persisted by synthesis after spot-checks
-- [ ] `pare/agent.py` p5:183-250 (task 5/5)
+- [x] `pare/agent.py` p5:183-250 (task 5/5) — DONE: 0 findings, 68 leads ruled out (63 consistent / 5 cannot_tell / 0 contradicted, mechanically measured); report persisted by synthesis after spot-checks. **FILE COMPLETE: 340 leads fully adjudicated across tasks 1–5; A1 its only finding**
 - [ ] `pare/tui/app.py` p1(7)+p2(26)+p3(55)+p4(12)+p5(154)=254 (4 tasks)
 - [ ] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)+p4(3)+p5(169)=208 (3 tasks)
 - [ ] `pare/tui/daemon_lifecycle.py` p1(13)+p2(34)+p3(5)+p4(14)+p5(76)=142 (2 tasks)

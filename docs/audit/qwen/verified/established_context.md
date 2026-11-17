@@ -189,3 +189,50 @@ persisted by synthesis after spot-checks): 0 findings, all 68 ruled out.
 - Synthesis spot-checks (7 leads, own ranged reads, all rulings hold):
   p5:115, p5:117, p5:138, p5:142, p5:156, p5:164, p5:176 (+ group
   177–182).
+
+pare/agent.py (dispatch 5, task 5/5 — 68 leads: p5:183-250, citing source
+lines 725–917; report docs/audit/qwen/verified/pare_agent.5.verified.md,
+persisted by synthesis after spot-checks): 0 findings, all 68 ruled out.
+**FILE NOW FULLY ADJUDICATED — 340 leads across tasks 1–5; A1 is its only
+finding.**
+
+- p5:183–250 verdicts (measured mechanically over the input lines):
+  consistent=63, cannot_tell=5, contradicted=0. The consistent claims
+  cover the unloaded-worker handback return (:729–745), the
+  CancelledError settle-then-raise (:761–773), raw-result-before-wrapper
+  (:774–782), the consecutive poll-failure reset (:797–800), the
+  artifact-descriptor publish call (:820–825), the round-failure
+  collection/flush (:827–845), and all of _publish_artifact_descriptor
+  (:864–919): the consume-once clear (`ctx.artifact_descriptor = None`
+  :899, before any publishing work), the feature gate (:884), the
+  no-descriptor and no-slug returns (:894, :904–905), and the
+  reported-never-raised tail (`except (ArcticBaseError, OSError)` :914 →
+  `return f"{type(exc).__name__}: {exc}"` :918). The 5 cannot_tell:
+  p5:183–186 (agent_core's unavailable_reason wording), p5:249 (external
+  spec §10).
+- Cross-file confirmations (synthesis spot-checks, own ranged reads, all
+  rulings hold): RiskAwareToolPool's `_execute_and_audit`
+  (agent_core/workers/risk_pool.py:602) sets `ctx.artifact_descriptor =
+  desc` (risk_pool.py:688) after a validated artifact tool result — the
+  :867–868 docstring landing claim is true; agent_core never clears or
+  publishes the field (its only two occurrences repo-venv-wide are the
+  declaration at agent_core/agent.py:49 and that assignment) — so the
+  :899 consume-once clear is indeed "the gate that makes a descriptor
+  exactly one workbench object"; the :884 `arcticbase_url` feature gate
+  is the SAME condition as PublishFinding's registration gate — `if
+  self.config.arcticbase_url:` → `extra.append(PublishFinding)`
+  (agent.py:231/:235) — so p5:236–238's cross-file comparison is TRUE
+  (resolves the subagent's cannot-verify-from-this-file flag).
+- The round-failure flush ordering is code-verified: publish failures are
+  appended to `round_failures` inside the tool-result loop (:832) and
+  flushed only after the loop closes (:843–845) — an assistant message
+  never splits a round's tool_calls from their results (the same pairing
+  contract _settle guards; a split shape would poison the channel's NEXT
+  request).
+- The subagent's RETURN verdict count (63/0/5) matched the mechanically
+  measured counts — no miscount (standing count rule); one off-by-one in
+  its own ruling text recorded (p5:235: cited ":893 (no descriptor)", the
+  return is actually :894 — the claim verified true).
+- Synthesis spot-checks (8 lead groups, own ranged reads, all rulings
+  hold): p5:187–193, p5:194–203, p5:204–210, p5:211–213, p5:214–218,
+  p5:224–233, p5:234 + p5:242–245, p5:248–250.
