@@ -153,3 +153,39 @@ persisted by synthesis after spot-checks): 0 findings, all 68 ruled out.
   count rule).
 - Synthesis spot-checks (6 leads, own ranged reads, all rulings hold):
   p5:50, p5:67, p5:84, p5:91, p5:63, p5:88.
+
+pare/agent.py (dispatch 4, task 4/5 — 68 leads: p5:115-182, citing source
+lines 394–718; report docs/audit/qwen/verified/pare_agent.4.verified.md,
+persisted by synthesis after spot-checks): 0 findings, all 68 ruled out.
+
+- p5:115–182 verdicts (measured mechanically over the input lines):
+  consistent=64, cannot_tell=4, contradicted=0. The consistent claims
+  cover system_prompt join (:394–400), _drain_pane_activity_queue
+  (:403–436), the pane-activity worker/persist comments (:439–510),
+  handle_other's bounded-queue/DROP semantics (:542–555), handle_command
+  (:557–564), handle_chat setup comments (:595–608), the operator-handback
+  checkpoint triggers 1–3 (:642–658), _settle/_settle_and_handback
+  (:664–693), and the unloaded-worker gate (:705–720). The 4
+  cannot_tell: p5:135/136 (tests/test_snapshot_command.py + other
+  CaptureRecord producers), p5:154/166 (prompts/system.md text).
+- The handle_chat round loop's three handback triggers (code-verified):
+  Trigger 1 (spin) — `tc.name not in POLL_TOOLS and
+  guard.tripped(tc.name, tc.arguments)` at :809 → settle +
+  spin_question handback + return; Trigger 2 (commit-time
+  disambiguation, COMMIT_TOOLS dig-in); Trigger 3 (unloaded worker) —
+  `tc.name not in self.tool_executor` at :719 → `worker_of()` prefix
+  match (:720) → unavailable_reason; UNAVAILABLE_HANDBACK_AFTER = 2
+  hits. Presence in the executor IS the provenance gate: a registered
+  tool is dispatchable, so only an ABSENT name can belong to an
+  unloaded worker; without the gate the prefix would false-attribute
+  the declarative `static_analyze` to a worker named `static`.
+- The pane-activity drop counters are split by design:
+  `pane_activity_drops` (record never reached the writer — queue full
+  at :551, or still queued after the drain window at :432) vs
+  `pane_activity_write_failures` (writer/store raised, :480). Queue is
+  bounded at construction (:120–121, maxsize=_PANE_ACTIVITY_QUEUE_MAXSIZE).
+- The subagent's RETURN verdict count (64/0/4) matched the mechanically
+  measured counts — no miscount this time (standing count rule).
+- Synthesis spot-checks (7 leads, own ranged reads, all rulings hold):
+  p5:115, p5:117, p5:138, p5:142, p5:156, p5:164, p5:176 (+ group
+  177–182).

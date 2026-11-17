@@ -3,10 +3,10 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 3 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 4 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; task 2/5
-→ no findings; task 3/5 → no findings). Steps 3–8 pending (see "Not yet
-covered").
+→ no findings; task 3/5 → no findings; task 4/5 → no findings). Steps 3–8
+pending (see "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
@@ -129,6 +129,25 @@ under `docs/audit/qwen/verified/`.
   measured counts are recorded. Detail:
   `docs/audit/qwen/verified/pare_agent.3.verified.md` (persisted by
   synthesis after spot-checks — subagent write denied, expected).
+- `pare/agent.py` p5:115-182 (task 4/5): 68 ruled out → none.
+  consistent=64 (comment claims match the cited code — system_prompt join
+  :394–400, drain-window/join() semantics :403–436, pane-activity
+  worker/persist :439–510, handle_other bounded-queue/DROP :542–555,
+  handle_command :557–564, handle_chat setup :595–608, the three
+  operator-handback trigger comments :642–658, _settle/_settle_and_handback
+  :664–693, the unloaded-worker gate :705–720), cannot_tell=4 (p5:135/136
+  external test file + other CaptureRecord producers; p5:154/166
+  prompts/system.md text), contradicted=0, so no chain-following was
+  needed. Code-verified by synthesis: spin handback fires only via
+  `tc.name not in POLL_TOOLS and guard.tripped(...)` (:809); the
+  unloaded-worker trigger gates on `tc.name not in self.tool_executor`
+  (:719) then `worker_of()` prefix match (:720) — presence in the
+  executor is the provenance gate; drops vs write_failures are split
+  counters by design (:480 vs :432/:551) and the queue is bounded at
+  construction (:120–121). The subagent's RETURN verdict count (64/0/4)
+  matched the mechanically measured counts. Detail:
+  `docs/audit/qwen/verified/pare_agent.4.verified.md` (persisted by
+  synthesis after spot-checks — subagent write denied, expected).
 
 ## Inventory quality
 
@@ -174,7 +193,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 49 of 52 dispatches remaining (checklist below).
+- Step 2: 48 of 52 dispatches remaining (checklist below).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -220,7 +239,7 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/agent.py` p1(3)+p2(32)+p3(49)+p4(6)+p5(250)=340 (5 tasks) — task 1/5 DONE: A1 filed (Low); scope over-run p3:34–49 noted; report persisted by synthesis
 - [x] `pare/agent.py` p4(6)+p5:1-46 (task 2/5) — DONE: 0 findings, 52 leads ruled out; report persisted by synthesis after spot-checks
 - [x] `pare/agent.py` p5:47-114 (task 3/5) — DONE: 0 findings, 68 leads ruled out (47 consistent / 21 cannot_tell / 0 contradicted, mechanically measured); report persisted by synthesis after spot-checks
-- [ ] `pare/agent.py` p5:115-182 (task 4/5)
+- [x] `pare/agent.py` p5:115-182 (task 4/5) — DONE: 0 findings, 68 leads ruled out (64 consistent / 4 cannot_tell / 0 contradicted, mechanically measured); report persisted by synthesis after spot-checks
 - [ ] `pare/agent.py` p5:183-250 (task 5/5)
 - [ ] `pare/tui/app.py` p1(7)+p2(26)+p3(55)+p4(12)+p5(154)=254 (4 tasks)
 - [ ] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)+p4(3)+p5(169)=208 (3 tasks)
