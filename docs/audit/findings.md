@@ -3,9 +3,10 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 2 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 3 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; task 2/5
-→ no findings). Steps 3–8 pending (see "Not yet covered").
+→ no findings; task 3/5 → no findings). Steps 3–8 pending (see "Not yet
+covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
@@ -107,6 +108,27 @@ under `docs/audit/qwen/verified/`.
   `fs_query` (instance #2 of the p4 kind-mislabel class). Detail:
   `docs/audit/qwen/verified/pare_agent.2.verified.md` (persisted by
   synthesis after spot-checks — subagent write denied, expected).
+- `pare/agent.py` p5:47-114 (task 3/5): 68 ruled out → none. consistent=47
+  (comment claims match the cited code — setup sentinel :182–193,
+  register_tools :220–321, the own-sweep-loop design comments :252–296
+  (start_liveness is NEVER called in this file — the only occurrence is
+  the :252 comment), _sweep_and_beat skip-beat-on-failed-sweep :298–320,
+  ashutdown drain-window comments :360–367), cannot_tell=21 (agent_core
+  internals, external spec §8.2/§11, historical/hypothetical claims),
+  contradicted=0, so no chain-following was needed. Cross-file confirmations
+  (synthesis spot-checks, own ranged reads, all rulings hold): agent_core's
+  `_liveness_loop` (manager.py:266–277) is indeed sleep → probe_all →
+  log-and-continue with no hook (the :256 comment claim, true but an
+  agent_core internal); `probe_all` (manager.py:239–247) skips stdio
+  workers because `_probes` returns false for them (manager.py:184–192) —
+  "probe_all does nothing for a stdio fleet" is true; `Heartbeat.beat`
+  (pare/heartbeat.py:56–88) wraps the whole write in try/except →
+  last_error + return False, never raises; `_attach_registries` is
+  agent_core/runtime.py:32, called :119. Note: the subagent's RETURN
+  miscounted verdicts (48/0/20 vs the mechanically measured 47/0/21);
+  measured counts are recorded. Detail:
+  `docs/audit/qwen/verified/pare_agent.3.verified.md` (persisted by
+  synthesis after spot-checks — subagent write denied, expected).
 
 ## Inventory quality
 
@@ -152,7 +174,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 50 of 52 dispatches remaining (checklist below).
+- Step 2: 49 of 52 dispatches remaining (checklist below).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -197,7 +219,7 @@ notes.md: the earlier transcript of this list had dropped
 
 - [x] `pare/agent.py` p1(3)+p2(32)+p3(49)+p4(6)+p5(250)=340 (5 tasks) — task 1/5 DONE: A1 filed (Low); scope over-run p3:34–49 noted; report persisted by synthesis
 - [x] `pare/agent.py` p4(6)+p5:1-46 (task 2/5) — DONE: 0 findings, 52 leads ruled out; report persisted by synthesis after spot-checks
-- [ ] `pare/agent.py` p5:47-114 (task 3/5)
+- [x] `pare/agent.py` p5:47-114 (task 3/5) — DONE: 0 findings, 68 leads ruled out (47 consistent / 21 cannot_tell / 0 contradicted, mechanically measured); report persisted by synthesis after spot-checks
 - [ ] `pare/agent.py` p5:115-182 (task 4/5)
 - [ ] `pare/agent.py` p5:183-250 (task 5/5)
 - [ ] `pare/tui/app.py` p1(7)+p2(26)+p3(55)+p4(12)+p5(154)=254 (4 tasks)

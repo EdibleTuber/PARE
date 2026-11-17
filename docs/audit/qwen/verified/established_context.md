@@ -119,3 +119,37 @@ after spot-checks): 0 findings, all 52 ruled out.
   #2 of the p4 kind-mislabel class (judge the quote, not the kind).
 - Synthesis spot-checks (6 reads / 7 leads, own ranged reads, all confirm):
   p4:1, p4:2, p4:4, p4:5, p4:6, p4:3, p5:15, p5:40, p5:12/13, p5:44.
+
+pare/agent.py (dispatch 3, task 3/5 — 68 leads: p5:47-114, citing source
+lines 179–392; report docs/audit/qwen/verified/pare_agent.3.verified.md,
+persisted by synthesis after spot-checks): 0 findings, all 68 ruled out.
+
+- p5:47–114 verdicts (measured mechanically over the input lines):
+  consistent=47, cannot_tell=21, contradicted=0. The consistent claims
+  cover setup() sentinel/attribute comments (:182–193), register_tools
+  (:220–321), the own-sweep-loop design comments (:252–296),
+  _sweep_and_beat (:298–320), _active_slug (:323–326), ashutdown
+  (:339–376), system_prompt fallback (:391–392).
+- PARE runs its OWN sweep loop instead of agent_core's liveness: the
+  `create_task(self._sweep_loop())` is at :266–267 (in astartup);
+  `WorkerManager.start_liveness` is NEVER called in pare/agent.py (its only
+  occurrence is the explanatory comment at :252). `_sweep_loop` :274–296
+  sweeps FIRST then sleeps; the beat rides a COMPLETED sweep —
+  `_sweep_and_beat` (:298–320) skips the beat when the sweep raises
+  ("a heartbeat that survives a wedged poller is a false all-clear").
+- agent_core's `_liveness_loop` (manager.py:266–277) IS
+  `sleep -> probe_all -> log and continue` with no hook — the :256 comment
+  claim is true but an agent_core internal (cannot_tell from this file).
+  `probe_all` (manager.py:239–247) stores only non-None probe results;
+  `_probes` (manager.py:184–192) returns false for stdio workers, so
+  "probe_all does nothing for a stdio fleet" is true.
+- `Heartbeat.beat` (pare/heartbeat.py:56–88) wraps the whole workbench
+  write in `try/except Exception` → records `last_error` and `return False`;
+  it never raises (the :317 comment claim is true; different file).
+- `_attach_registries` (agent_core/runtime.py:32, called at :119) — the
+  :183 requires-check ordering claim is an agent_core internal.
+- The subagent's RETURN verdict count (48/0/20) was off by one vs the
+  mechanically measured 47/0/21 — measured counts are canonical (standing
+  count rule).
+- Synthesis spot-checks (6 leads, own ranged reads, all rulings hold):
+  p5:50, p5:67, p5:84, p5:91, p5:63, p5:88.
