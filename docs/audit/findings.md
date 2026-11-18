@@ -3,12 +3,13 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 7 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 8 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
 out by synthesis: first synthesis-side flip of this audit; `pare/tui/app.py`
-task 2/4 → no findings, all 48 leads ruled out).
+task 2/4 → no findings, all 48 leads ruled out; `pare/tui/app.py` task 3/4
+→ no findings, all 68 leads ruled out).
 `pare/agent.py` is FULLY adjudicated — all 340 leads; A1 is its only
 finding. Steps 3–8 pending (see "Not yet covered").
 
@@ -237,6 +238,37 @@ under `docs/audit/qwen/verified/`.
    Detail:
    `docs/audit/qwen/verified/pare_tui_app.2.verified.md` (persisted by
    synthesis after spot-checks — subagent write denied, expected).
+  - `pare/tui/app.py` p5:37-104 (task 3/4): 68 ruled out → none.
+    consistent=48 (comment claims match the cited code — launch_policy's
+    three branches :200–212 (systemd enabled → never spawn;
+    PARE_TUI_NO_AUTO_SPAWN=1 or unknown systemctl (None) → fail closed;
+    otherwise spawn when nothing running), is_sendable :215–219,
+    parse_input slash/bare-"/" routing :223–248 (send_command :246 /
+    send_chat :248, bare "/" swallowed at :243), the compose shell
+    :398–411, BINDINGS ctrl+q explicit entries :259–265, the CSS claims
+    :281–335, auto_spawn opt-in :344/:934–944, _record_spawn once-only
+    :613–626, on_unmount reap :677–721, _load_theme/watch_theme
+    :865–884, the _live_generation bump :753 + stale-render gate :784,
+    _build_uart_pane source selection :456–472, _set_pane_daemon_session
+    :474–486, on_mount timer :494 + hasattr-not-isinstance connect guard
+    :504–506), cannot_tell=20 (cross-file/external — agent_core
+    adapters/cli.py:177-183 REPL split, Textual 8.2.8 Footer/binding/
+    layout internals, UartPane poll timer / fake wording /
+    McpConsoleSource signature, statusbar UART-cursor spec wording,
+    tests/test_tui_approval.py _FakeSession, daemon_lifecycle
+    detect_or_spawn timeout shape), contradicted=0, so no chain-following
+    was needed. Cross-file confirmation (synthesis spot-check, own ranged
+    read, ruling holds): p5:104's "detect_or_spawn blocks for up to its
+    startup_timeout plus the timeout path's kill waits" (app.py:510–514)
+    is TRUE — detect_or_spawn (daemon_lifecycle.py:251) takes
+    startup_timeout=5.0 (:256); its timeout path SIGTERMs the group
+    (:485) then escalates SIGKILL (:491); reap (:507) likewise. Note: the
+    subagent's RETURN verdict count (39/29) was a miscount vs the
+    mechanically measured 48/20 (its per-lead labels match the measured
+    20 cannot_tell rows exactly) — measured counts canonical (standing
+    count rule, third instance). Detail:
+    `docs/audit/qwen/verified/pare_tui_app.3.verified.md` (persisted by
+    synthesis after spot-checks — subagent write denied, expected).
 
 ## Inventory quality
 
@@ -290,7 +322,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 45 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 44 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
@@ -342,7 +374,7 @@ notes.md: the earlier transcript of this list had dropped
 - [ ] `pare/tui/app.py` p1(7)+p2(26)+p3(55)+p4(12)+p5(154)=254 (4 tasks; split defined 2026-11-18)
 - [x] `pare/tui/app.py` p1(7)+p2(26)+p3:1-35 (task 1/4) — DONE: 0 findings, 88 leads ruled out (subagent overran to ALL 55 p3 rows; its F1 — the :684 broad except — flipped to ruled out by synthesis, first flip of this audit); report persisted by synthesis after spot-checks
 - [x] `pare/tui/app.py` p4(12)+p5:1-36(36)=48 (task 2/4; rescoped 2026-11-18 — p3:36–55 absorbed into task 1 by the scope overrun) — DONE: 0 findings, 48 leads ruled out (p4 12/12 guarded-or-delegated; p5 23 consistent / 13 cannot_tell / 0 contradicted, mechanically measured); p4:647 kind-mislabel recorded; report persisted by synthesis after spot-checks
-- [ ] `pare/tui/app.py` p5:37-104 (task 3/4)
+- [x] `pare/tui/app.py` p5:37-104 (task 3/4) — DONE: 0 findings, 68 leads ruled out (48 consistent / 20 cannot_tell / 0 contradicted, mechanically measured); p5:104 resolved cross-file (detect_or_spawn startup_timeout + kill waits, daemon_lifecycle.py:251-256/:485-491); report persisted by synthesis after spot-checks
 - [ ] `pare/tui/app.py` p5:105-154 (task 4/4)
 - [ ] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)+p4(3)+p5(169)=208 (3 tasks)
 - [ ] `pare/tui/daemon_lifecycle.py` p1(13)+p2(34)+p3(5)+p4(14)+p5(76)=142 (2 tasks)

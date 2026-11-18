@@ -354,3 +354,73 @@ synthesis after spot-checks): 0 findings, all 48 ruled out.
   (:148–157), p5:84 (:589–600), p5:130 (:456–464), p5:46/51/57/58
   (:45–59, :851–860), p5:162 + p4:936 (:934–944), p5:101–103/194–199
   (:90–117, :191–212).
+
+pare/tui/app.py (dispatch 8, task 3/4 — 68 leads: p5:37-104, citing source
+lines 200–510; report docs/audit/qwen/verified/pare_tui_app.3.verified.md,
+persisted by synthesis after spot-checks): 0 findings, all 68 ruled out.
+
+- p5:37–104 verdicts (measured mechanically over the input lines):
+  consistent=48, cannot_tell=20, contradicted=0 — no chain-following
+  needed. The consistent claims cover launch_policy's three branches
+  (:200–212: systemd enabled → never spawn :208–209; PARE_TUI_NO_AUTO_SPAWN=1
+  or unknown systemctl (enabled is None) → fail closed :210–211; otherwise
+  spawn :212), the `run` subprocess.run-shaped fake seam (:192),
+  is_sendable (:215–219), parse_input's slash routing (:237–248: send_command
+  :246 / send_chat :248; bare "/" — `line[1:].split(None, 1)` empty →
+  swallow, return :241–243), the compose shell (:398–411: Header,
+  TranscriptLog, live-scroll VerticalScroll + Markdown, Input,
+  PaneDock[_build_uart_pane], StatusBar, Footer), BINDINGS ctrl+q/f1
+  explicit entries with the Textual-8.2.8-own-BINDINGS-only comment
+  (:257–265), the CSS claims (:281–291 live-scroll cap/tail, :315–319
+  dock-hidden display:none, :321–326 StatusBar, :328–335 .pane-label),
+  auto_spawn opt-in (default False :344; only main() turns it on
+  :936–941), _record_spawn once-only (:613–626: `if self._spawn_recorded
+  or not fut.done(): return` :618; `_daemon_owned_pid = result.pid` only
+  when `result.mode == "spawned"` :624–625; also invoked from
+  _reap_owned_daemon :716 when the done-callback has not run yet),
+  on_unmount reap (:677–721: `await self._reap_owned_daemon()` in
+  finally :691; consume-once pid swap :717; attach-lane apps never set a
+  pid so reap is a no-op), _load_theme/watch_theme (:865–884:
+  `_saved_theme` set :875 before `self.theme = name` :876, so the
+  watch_theme guard `theme == getattr(self, "_saved_theme", theme)` :881
+  makes applying the loaded theme a no-op write), _live_generation
+  bump-on-commit (`self._live_generation += 1` :753 in sync `_commit`)
+  and the stale-render gate (:784: reveal/add_class "-streaming" only
+  when `generation == self._live_generation`; remove_class :767 when no
+  live text), _build_uart_pane source selection (:456–472:
+  hardware_endpoint → McpConsoleSource :460 else FakeConsoleSource :463,
+  injected via source= :466, daemon_session=None :469, fake= flag :471),
+  _set_pane_daemon_session (:474–486: `pane._daemon_session = session`
+  :486), on_mount timer (`set_interval(1.0, self._refresh_status_bar)`
+  :494) and the hasattr-not-isinstance connect guard (:504–506: real
+  DaemonSession always has both subscribe and start, so the skip is
+  test-double-only, never the real app). The 20 cannot_tell are
+  cross-file/external: agent_core/adapters/cli.py:177-183 REPL split
+  (:225/:231/:234), command-registry-on-the-wire (:228), Textual 8.2.8
+  Footer/binding/layout internals (:259/:260/:322), UartPane poll timer /
+  fake wording / McpConsoleSource signature / one-line-real-board
+  (:316/:419/:424/:425/:427), statusbar UART-cursor spec wording
+  (:329/:491–493), tests/test_tui_approval.py _FakeSession (:497–499),
+  daemon_lifecycle detect_or_spawn timeout shape (:510).
+- Cross-file confirmation (synthesis spot-check, own ranged read, ruling
+  holds): p5:104 — "detect_or_spawn blocks for up to its startup_timeout
+  plus the timeout path's kill waits" (app.py:510–514) is TRUE:
+  detect_or_spawn (daemon_lifecycle.py:251) takes
+  `startup_timeout: float = 5.0` (:256); its timeout path
+  ("Timeout with the child alive: we own it, so kill it" :472) SIGTERMs
+  the group (:485) and escalates to SIGKILL (:491); reap
+  (daemon_lifecycle.py:507) likewise SIGTERM→SIGKILL with bounded waits
+  (:529–534). Resolves the subagent's cannot_tell flag; daemon_lifecycle.py
+  is itself an open dispatch — the helper's own leads are adjudicated there.
+- The subagent's RETURN verdict count (39/29) was a miscount vs the
+  mechanically measured 48/20 — its per-lead labels in the Ruled-out
+  section match the measured 20 cannot_tell rows exactly (43, 46, 48,
+  51, 54, 55, 62, 65, 67, 84, 86–88, 93–95, 97–99, 104) — measured counts
+  canonical (standing count rule; third instance: dispatch 3 48/0/20 vs
+  47/0/21, dispatch 7 17/19 vs 23/13).
+- Synthesis spot-checks (10 groups, own ranged reads, all rulings hold):
+  p5:37–40 (:191–212), p5:41–51 (:215–248), p5:52/53 + p5:68 (:398–411,
+  :344, :934–944), p5:56–67 (:255–336), p5:69–72 (:613–626, :677–721),
+  p5:76/77 (:865–884), p5:78–80 (:746–789), p5:81–91 (:456–486),
+  p5:92–103 (:488–507), p5:104 (cross-file daemon_lifecycle.py:251–256,
+  :472–491, :507–534).
