@@ -302,3 +302,55 @@ subagent's single CONFIRMED, F1, was FLIPPED to ruled out by synthesis
   p2-C:24 (:516), p2-C:26 (:770), p1:6 + p2-A:14 (:711/:722), p2-A:15 +
   p2-A:20 (:739/:890); overrun: p3:36–37, p3:38–39, p3:40, p3:41,
   p3:42–44, p3:45–47, p3:48, p3:49–51, p3:52–55.
+
+pare/tui/app.py (dispatch 7, task 2/4 — 48 leads: p4:1-12, p5:1-36;
+report docs/audit/qwen/verified/pare_tui_app.2.verified.md, persisted by
+synthesis after spot-checks): 0 findings, all 48 ruled out.
+
+- All 12 p4 external effects guarded or pure delegation: :149
+  `yaml.safe_load(path.read_text())` in `try:` :148, `except
+  (OSError, yaml.YAMLError)` :150 → None; :176 `run(["systemctl",
+  "--user", "is-enabled", "pare-daemon"], ... timeout=5)` in `try:`
+  :174, `except FileNotFoundError` :183 → False, `except (OSError,
+  subprocess.SubprocessError)` :185 → log + None (TimeoutExpired is a
+  SubprocessError subclass); :207/:456/:590/:936 delegate the effect to
+  `_systemd_unit_enabled`(:168) / `hardware_endpoint`(:120) /
+  `resolve_spawn_cwd`(:90) / `launch_policy`(:191); :77/:109/:112/:142/:146
+  are is_file/env probes falling through to a defined default.
+- p5:1–36 verdicts (measured mechanically over the input lines):
+  consistent=23, cannot_tell=13, contradicted=0 — no chain-following
+  needed. The consistent claims cover the module-level docstrings:
+  _new_channel_id (:45–48), LAYOUT_KEY/LAYOUT_CLASSES (:51–59),
+  _daemon_command (:70–79), SpawnCwd error-gate (:83–88, enforced at
+  :590–597), resolve_spawn_cwd's three branches (:109–117),
+  hardware_endpoint's operator-first order + lenient tail (:142–157,
+  FakeConsoleSource fallback at :462–464), LaunchPolicy (:160–165),
+  _systemd_unit_enabled True/False/None tri-state (:168–188),
+  launch_policy branches (:207–212), main's construction (:936–943).
+  The 13 cannot_tell are cross-file/external: pare/cli.py (:47),
+  Textual 8.2.8 built-in Input/App bindings (:52/:53), pare/config.py
+  (:95), capture_store/publish_finding (:105), session.py/panes/uart.py
+  (:106), statusbar wording (:131/:132), agent_core WorkerRegistry.load
+  (:138/:139/:197), operator/systemd design (:140/:198).
+- p4:647 mislabels a `functools.partial` kwarg line as `subprocess`:
+  `spawn_cmd=_daemon_command()` (:647) is an argument to
+  `functools.partial(detect_or_spawn, ...)` (:643–649) fed to the
+  `run_in_executor` future (:641); the actual spawn is inside
+  `detect_or_spawn`, imported from pare/tui/daemon_lifecycle.py
+  (app.py:32: `from pare.tui.daemon_lifecycle import detect_or_spawn,
+  reap`), and the future's `await asyncio.shield(fut)` (:655) sits in
+  `try:` :654 → `except Exception` :656 (log + transcript + return
+  False). p4 kind-mislabel class, again (the subagent's notes
+  mis-attributed the helper to agent_core — synthesis corrected the
+  import from :32). daemon_lifecycle.py is itself an open dispatch; the
+  helper's own leads are adjudicated there.
+- The subagent's RETURN/Notes aggregate miscounted p5 verdicts (17/19
+  vs the mechanically measured 23/13); its per-lead labels in the
+  Ruled-out section match the measured counts — measured counts
+  canonical (standing count rule).
+- Synthesis spot-checks (own ranged reads, all rulings hold): p4:647 +
+  :627–675 (partial kwarg, shielded await guarded :654–660; import :32
+  provenance), p4:176 + p5:169/173 (:168–188), p4:149 + p5:136/137
+  (:148–157), p5:84 (:589–600), p5:130 (:456–464), p5:46/51/57/58
+  (:45–59, :851–860), p5:162 + p4:936 (:934–944), p5:101–103/194–199
+  (:90–117, :191–212).
