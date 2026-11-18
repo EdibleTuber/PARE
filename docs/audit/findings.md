@@ -3,15 +3,17 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 8 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 9 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
 out by synthesis: first synthesis-side flip of this audit; `pare/tui/app.py`
 task 2/4 → no findings, all 48 leads ruled out; `pare/tui/app.py` task 3/4
-→ no findings, all 68 leads ruled out).
+→ no findings, all 68 leads ruled out; `pare/tui/app.py` task 4/4 → no
+findings, all 50 leads ruled out).
 `pare/agent.py` is FULLY adjudicated — all 340 leads; A1 is its only
-finding. Steps 3–8 pending (see "Not yet covered").
+finding. `pare/tui/app.py` is FULLY adjudicated too — all 254 leads; zero
+findings. Steps 3–8 pending (see "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
@@ -269,6 +271,53 @@ under `docs/audit/qwen/verified/`.
     count rule, third instance). Detail:
     `docs/audit/qwen/verified/pare_tui_app.3.verified.md` (persisted by
     synthesis after spot-checks — subagent write denied, expected).
+   - `pare/tui/app.py` p5:105-154 (task 4/4): 50 ruled out → none.
+     consistent=36, cannot_tell=14, contradicted=0 (mechanically
+     measured; the subagent's RETURN/Notes aggregate 40/10 was a
+     miscount — its per-lead labels match the measured 14 cannot_tell
+     rows exactly — measured counts canonical, standing count rule,
+     fourth instance). All 50 comment claims match the cited code:
+     on_mount's background-spawn comment (:510–515, create_task :516),
+     _install_sighup_handler's SIGHUP rationale (:524–530),
+     _connect's expected-failure comment (:565–568, caught at :564),
+     _spawn_then_connect's never-retrieved design comment (:585–588,
+     surfaced by except :601), the no-spawn-when-cwd-broken lane
+     (:592–597), _record_spawn's idempotency/done-callback docstring
+     (:608–616, add_done_callback :652, reap call :716),
+     _detect_or_spawn_daemon's transcript-before-thread ordering
+     (:631–636) and never-cancelled shielded future (:638–655), the
+     attached-line-once-start-connects comment (:673–674, written at
+     :579–582), _reap_owned_daemon's mirrored shield (:708–711),
+     _write_transcript's commit-first (:731–733), _sync_live_reply's
+     coalescing docstring (:757–761, done() guard :769–770),
+     _render_live_reply's update-not-append rationale (:779–782,
+     update :783), _submit_line's echo-before-send (:804–806, send
+     :812) and no-crash-on-dead-connection (:814–819),
+     _on_daemon_message's single-dispatch-point docstring (:823–826),
+     the disconnect keep-streamed/clean-dedup comment (:831–833),
+     the stale-spawn-failure clear (:838–840),
+     action_cycle_layout's 4-state cycle (:852, modulo :857),
+     watch_theme's persist guard (:879–884),
+     handle_tool_approval_request's non-blocking push_screen
+     (:902–909, :910), and _send_approval_response's guarded
+     single-send-path (:913–931, send :928). Cross-file confirmations
+     (synthesis spot-checks, own ranged reads, all rulings hold):
+     p5:142/143 — agent_core/client.py:53 is exactly `assert
+     self.writer is not None, "connect() before send()"`; p5:147/148
+     — end_turn (pare/tui/widgets/transcript.py:105–111) "Close the
+     turn without a terminator (the connection dropped): commit the
+     in-progress text and reset the dedup state"; p5:151 —
+     LAYOUT_CLASSES (app.py:59) is the 4-state tuple the docstring
+     cycles. Note: two subagent reason-text blemishes (rulings held,
+     persisted text corrected): p5:106's reason mislabeled the claim
+     as "SIGHUP" (it is the unready-app claim; p5:110 is the SIGHUP
+     one) and p5:137's reason called the done() coalescing guard
+     (:769–770) a "generation guard" (the generation check is :784).
+     Detail:
+     `docs/audit/qwen/verified/pare_tui_app.4.verified.md` (persisted
+     by synthesis after spot-checks — subagent write denied, expected).
+     **pare/tui/app.py complete: 254/254 leads adjudicated across
+     tasks 1–4 (88 + 48 + 68 + 50); zero findings.**
 
 ## Inventory quality
 
@@ -322,8 +371,9 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 44 of 52 dispatches remaining (checklist below; `pare/agent.py`
-  complete — A1 its only finding).
+- Step 2: 43 of 52 dispatches remaining (checklist below; `pare/agent.py`
+  complete — A1 its only finding; `pare/tui/app.py` complete — zero
+  findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -371,11 +421,11 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/agent.py` p5:47-114 (task 3/5) — DONE: 0 findings, 68 leads ruled out (47 consistent / 21 cannot_tell / 0 contradicted, mechanically measured); report persisted by synthesis after spot-checks
 - [x] `pare/agent.py` p5:115-182 (task 4/5) — DONE: 0 findings, 68 leads ruled out (64 consistent / 4 cannot_tell / 0 contradicted, mechanically measured); report persisted by synthesis after spot-checks
 - [x] `pare/agent.py` p5:183-250 (task 5/5) — DONE: 0 findings, 68 leads ruled out (63 consistent / 5 cannot_tell / 0 contradicted, mechanically measured); report persisted by synthesis after spot-checks. **FILE COMPLETE: 340 leads fully adjudicated across tasks 1–5; A1 its only finding**
-- [ ] `pare/tui/app.py` p1(7)+p2(26)+p3(55)+p4(12)+p5(154)=254 (4 tasks; split defined 2026-11-18)
+- [x] `pare/tui/app.py` p1(7)+p2(26)+p3(55)+p4(12)+p5(154)=254 (4 tasks; split defined 2026-11-18) — tasks 1–4 all DONE; **FILE COMPLETE: 254 leads fully adjudicated; zero findings**
 - [x] `pare/tui/app.py` p1(7)+p2(26)+p3:1-35 (task 1/4) — DONE: 0 findings, 88 leads ruled out (subagent overran to ALL 55 p3 rows; its F1 — the :684 broad except — flipped to ruled out by synthesis, first flip of this audit); report persisted by synthesis after spot-checks
 - [x] `pare/tui/app.py` p4(12)+p5:1-36(36)=48 (task 2/4; rescoped 2026-11-18 — p3:36–55 absorbed into task 1 by the scope overrun) — DONE: 0 findings, 48 leads ruled out (p4 12/12 guarded-or-delegated; p5 23 consistent / 13 cannot_tell / 0 contradicted, mechanically measured); p4:647 kind-mislabel recorded; report persisted by synthesis after spot-checks
 - [x] `pare/tui/app.py` p5:37-104 (task 3/4) — DONE: 0 findings, 68 leads ruled out (48 consistent / 20 cannot_tell / 0 contradicted, mechanically measured); p5:104 resolved cross-file (detect_or_spawn startup_timeout + kill waits, daemon_lifecycle.py:251-256/:485-491); report persisted by synthesis after spot-checks
-- [ ] `pare/tui/app.py` p5:105-154 (task 4/4)
+- [x] `pare/tui/app.py` p5:105-154 (task 4/4) — DONE: 0 findings, 50 leads ruled out (36 consistent / 14 cannot_tell / 0 contradicted, mechanically measured); p5:142/143 + p5:147/148 + p5:151 resolved cross-file; subagent aggregate miscount 40/10 corrected to measured 36/14; report persisted by synthesis after spot-checks. **FILE COMPLETE: 254 leads fully adjudicated across tasks 1–4; zero findings**
 - [ ] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)+p4(3)+p5(169)=208 (3 tasks)
 - [ ] `pare/tui/daemon_lifecycle.py` p1(13)+p2(34)+p3(5)+p4(14)+p5(76)=142 (2 tasks)
 - [ ] `scripts/smoke_worker_commands.py` p1(8)+p2(23)+p4(23)+p5(23)=77 (2 tasks)

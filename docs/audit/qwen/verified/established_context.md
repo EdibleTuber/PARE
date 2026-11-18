@@ -424,3 +424,86 @@ persisted by synthesis after spot-checks): 0 findings, all 68 ruled out.
   p5:76/77 (:865–884), p5:78–80 (:746–789), p5:81–91 (:456–486),
   p5:92–103 (:488–507), p5:104 (cross-file daemon_lifecycle.py:251–256,
   :472–491, :507–534).
+
+pare/tui/app.py (dispatch 9, task 4/4 — 50 leads: p5:105-154, citing source
+lines 511–913; report docs/audit/qwen/verified/pare_tui_app.4.verified.md,
+persisted by synthesis after spot-checks): 0 findings, all 50 ruled out.
+**FILE NOW FULLY ADJUDICATED — 254 leads across tasks 1–4 (88 + 48 + 68 +
+50); zero findings. The file's only near-miss was F1 (the :684 broad
+except), flipped to ruled out in dispatch 6.**
+
+- p5:105–154 verdicts (measured mechanically over the input lines):
+  consistent=36, cannot_tell=14, contradicted=0 — no chain-following
+  required. The consistent claims cover on_mount's background-spawn
+  comment (:510–515: detect_or_spawn would hold the app unready; the
+  spawn lane is a create_task :516, on_mount returns at once),
+  _install_sighup_handler's SIGHUP rationale (:524–530: default SIGHUP
+  kills the process without running on_unmount, orphaning a spawned
+  daemon), _connect's expected-failure comment (:565–568: no running
+  daemon is an expected state; log + leave the app usable — caught at
+  :564), _spawn_then_connect's never-retrieved design comment
+  (:585–588, surfaced by except :601; "CancelledError is not an
+  Exception and still propagates" :587), the no-spawn-when-cwd-broken
+  lane (:592–597: _connect(spawned=False, failure_line=...) :594),
+  _record_spawn's docstring (:608–616: done-callback registered at
+  :652, idempotent once-only :618–620, _reap_owned_daemon also calls
+  it for a done-but-uncalled future :716), _detect_or_spawn_daemon's
+  docstring (:628–632: "checking" transcript line before the thread
+  starts — :633 precedes run_in_executor :641; "never cancelled"
+  future — shielded at :655 and :711), the attached-line comment
+  (:673–674: written in _connect's success branch :579–582, once
+  session.start() connects, same as for a non-spawning launch),
+  _reap_owned_daemon's mirrored shield (:708–711),
+  _write_transcript's commit-first (:731–733:
+  _commit(self._turn.flush()) :733 before _write_entry :734),
+  _sync_live_reply's coalescing docstring (:757–761: _live_dirty +
+  done() guard :769–770, single _live_render_task),
+  _render_live_reply's update-not-append rationale (:779–782:
+  await live.update(text) :783 is a whole-text update; generation
+  gate :784), _submit_line's docstring (:799–802: you>-echo
+  _write_transcript :806 before the send :812; the echo stays if the
+  send fails — except :813 logs + transcript, never re-raises),
+  _on_daemon_message's single-dispatch-point docstring (:823–826:
+  the sole subscribed callback :507; isinstance branches
+  :827/:830), the disconnect comment (:831–833: keep what streamed +
+  clean dedup state via _commit(self._turn.end_turn()) :833), the
+  stale-spawn-failure clear (:838–840), action_cycle_layout's cycle
+  (:852: (idx+1) % len(LAYOUT_CLASSES) :857), watch_theme's persist
+  guard (:879–884: save_theme :883 under the _saved_theme guard
+  :881), handle_tool_approval_request's non-blocking push_screen
+  (:902–909, push :910), and _send_approval_response's guarded
+  single-send-path (:913–931: await self.session.send(response) :928
+  in try/except :927–931). The 14 cannot_tell are cross-file/external:
+  Textual unready-app + run_test() timing (:512/:513), OS SIGHUP
+  semantics (:524), spec "done when" gate (:566), Python
+  CancelledError semantics (:587), asyncio done-callback scheduling
+  (:613/:715), asyncio shield/future-cancellation internals
+  (:709/:710), Textual Markdown.append offset/lock internals
+  (:779/:780), agent_core DaemonConnection.send assertion
+  (:815/:816), UART-pane I3 spec design (:818).
+- Cross-file confirmations (synthesis spot-checks, own ranged reads,
+  all rulings hold): p5:142/143 — agent_core/client.py:53 is exactly
+  `assert self.writer is not None, "connect() before send()"` — the
+  app.py:815–816 comment is true (resolves the cannot_tell flag).
+  p5:147/148 — end_turn (pare/tui/widgets/transcript.py:105–111, the
+  transcript widget's Turn class, not session.py): "Close the turn
+  without a terminator (the connection dropped): commit the
+  in-progress text and reset the dedup state" — matches app.py:831–832.
+  p5:151 — LAYOUT_CLASSES (app.py:59) is the 4-state tuple ("",
+  "-layout-even", "-layout-dock-wide", "-layout-dock-hidden") the
+  docstring's cycle steps through.
+- The subagent's RETURN/Notes aggregate miscounted p5 verdicts (40/10
+  vs the mechanically measured 36/14) — its per-lead labels in the
+  Ruled-out section match the measured 14 cannot_tell rows exactly
+  (106, 107, 110, 112, 117, 121, 128, 129, 131, 134, 135, 142, 143,
+  145) — measured counts canonical (standing count rule; fourth
+  instance: dispatch 3 48/0/20 vs 47/0/21, dispatch 7 17/19 vs 23/13,
+  dispatch 8 39/29 vs 48/20). Two subagent reason-text blemishes
+  (rulings held; persisted report text corrected): p5:106's reason
+  called the claim "OS-level SIGHUP" (it is the unready-app claim;
+  p5:110 is the SIGHUP one) and p5:137's reason called the done()
+  coalescing guard (:769–770) a "generation guard" (the generation
+  check is :784).
+- Synthesis re-adjudication (own ranged reads of app.py :505–933 plus
+  the cross-file reads above; all 50 rulings hold): 0 confirmed
+  findings.
