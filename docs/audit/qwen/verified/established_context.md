@@ -236,3 +236,69 @@ finding.**
 - Synthesis spot-checks (8 lead groups, own ranged reads, all rulings
   hold): p5:187–193, p5:194–203, p5:204–210, p5:211–213, p5:214–218,
   p5:224–233, p5:234 + p5:242–245, p5:248–250.
+
+pare/tui/app.py (dispatch 6, task 1/4 — 88 leads verified: p1:1-7,
+p2:1-26, ALL p3:1-55; the brief bounded p3 to rows 1–35 but the
+subagent overran to all 55 rows — instance #2 of the scope-overrun
+class, accepted and recorded, p3:36–55 excluded from task 2's brief;
+report docs/audit/qwen/verified/pare_tui_app.1.verified.md, persisted
+by synthesis after spot-checks): 0 findings, all 88 ruled out. The
+subagent's single CONFIRMED, F1, was FLIPPED to ruled out by synthesis
+— first synthesis-side flip of this audit.
+
+- F1 (app.py:684, `except (asyncio.CancelledError, Exception): pass`
+  awaiting the cancelled `_daemon_connect_task`) — RULED OUT, do NOT
+  re-file: the ENTIRE `_spawn_then_connect` body is `try/except
+  Exception` (:589–604) → `logger.exception` + transcript write; the
+  :585–588 design comment states nothing awaits the task on the happy
+  path, so an escaping exception would never be retrieved and is
+  surfaced instead ("CancelledError is not an Exception and still
+  propagates"). Its single call OUTSIDE that try,
+  `self._refresh_status_bar()` (:605), is itself internally guarded
+  (:887–891, `query_one` failure → return); `_write_transcript` →
+  `_write_entry` is guarded the same way (:737–740). So the only
+  exception that can realistically escape the task is the child's own
+  `CancelledError` from `task.cancel()` (:681); swallowing it at :684
+  is REQUIRED — it is the CHILD's cancellation, and propagating it
+  would skip `await stop()` (:688) — and the catch skips no cleanup:
+  the `finally`-guaranteed reap (:690–694) runs unconditionally. The
+  INVERSE of A1 (there the MISSING except is what skipped daemon
+  cleanup).
+- All 7 p1 waits bounded/caught: :180 `timeout=5` caught at :185
+  (`except (OSError, subprocess.SubprocessError)` — `TimeoutExpired` is
+  a `SubprocessError` subclass); :494 Textual interval timer (callback
+  exceptions handled by Textual's own machinery); :641 default executor
+  (result awaited at :655); :655 and :711 `asyncio.shield(fut)` caught
+  (:656 log + transcript + return False; :712 `except Exception: pass
+  # nothing is owned` — accurate: `_record_spawn` :621–622 returns
+  early when `fut.exception()` is set, so a failed spawn future never
+  records a PID); :721 `to_thread(reap, pid)` caught at :722.
+- All 26 p2 leads ruled out: every p2-A except logs, re-raises, sets
+  state + writes transcript, or is an intentional silent `query_one`
+  guard (transcript :739 / live-scroll :764 / status-bar :890 /
+  pane-dock :482 widgets may not be in the DOM during compose/unmount —
+  consequence is a skipped UI update, no state loss); the 3 p2-C tasks
+  are safe (`_daemon_connect_task` :516 tracked, cancelled+awaited in
+  on_unmount :683; `fut` :641 shielded+awaited :655;
+  `_live_render_task` :770 under the `done()` coalescing guard :769,
+  body fully `except Exception`-guarded :773–789). p2-B:22/23 (lines
+  655/711) are awaits INSIDE `try:` blocks mislabeled "un-try'd" —
+  instance #1 of that p2-B sub-flavor (judge the quote, not the label).
+- All 55 p3 state writes event-loop-safe: synchronous; the
+  `_daemon_owned_pid` consume-once swap (:717) and `_live_generation
+  += 1` (:753, in a sync `def`) have no await between read and write;
+  the `_live_dirty`/`_live_render_task` coalescing (:768–777) is
+  guarded against stale renders by the generation check (:784);
+  event-handler writes (:834–840, :857, :875–884) at the single
+  dispatch point; widget attribute writes in :893–898.
+- The subagent's RETURN miscounted ("Ruled out: 67" vs 88 verified;
+  the report's Ruled-out section covers all 88) — measured counts
+  canonical (standing count rule). Its p3 group labels (1–21 / 22–40 /
+  41 / 42–44 / 45–55) match the TRUE row→line mapping (p3:41 = line
+  753, p3:55 = line 898) — evidence the overrun was real, not a
+  relabel.
+- Synthesis spot-checks (5 in-scope groups + 9 overrun groups, own
+  ranged reads, all rulings hold): p1:1 + p2-A:2/3 (:180–188),
+  p2-C:24 (:516), p2-C:26 (:770), p1:6 + p2-A:14 (:711/:722), p2-A:15 +
+  p2-A:20 (:739/:890); overrun: p3:36–37, p3:38–39, p3:40, p3:41,
+  p3:42–44, p3:45–47, p3:48, p3:49–51, p3:52–55.

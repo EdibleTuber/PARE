@@ -3,12 +3,13 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 5 of 52
-dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; task 2/5
-→ no findings; task 3/5 → no findings; task 4/5 → no findings; task 5/5 →
-no findings). `pare/agent.py` is now FULLY adjudicated — all 340 leads
-across its 5 dispatches; A1 is its only finding. Steps 3–8 pending (see
-"Not yet covered").
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 6 of 52
+dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
+2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
+subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
+out by synthesis: first synthesis-side flip of this audit).
+`pare/agent.py` is FULLY adjudicated — all 340 leads; A1 is its only
+finding. Steps 3–8 pending (see "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
@@ -176,6 +177,39 @@ under `docs/audit/qwen/verified/`.
   by synthesis after spot-checks — subagent write denied, expected).
   **pare/agent.py complete: 340/340 leads adjudicated across tasks 1–5;
   A1 is its only finding.**
+- `pare/tui/app.py` p1(7)+p2(26)+p3:1-35 (task 1/4; the subagent overran
+  to ALL 55 p3 rows, so 88 leads were verified, not the planned 68): 0
+  findings, all 88 ruled out. The subagent's single CONFIRMED — F1, the
+  broad `except (asyncio.CancelledError, Exception): pass` awaiting the
+  cancelled `_daemon_connect_task` (:684) — was FLIPPED to ruled out by
+  synthesis (first synthesis-side flip of this audit): the ENTIRE
+  `_spawn_then_connect` body is `except Exception`-guarded (:589–604,
+  design comment :585–588: nothing awaits the task on the happy path, so
+  escaping exceptions are surfaced via the transcript, not re-raised),
+  and its only unguarded trailing call `_refresh_status_bar` (:605) is
+  itself guarded (:887–891) — so the only realistic escape is the child
+  task's own `CancelledError` from `task.cancel()` (:681), whose swallow
+  is REQUIRED (propagating would skip `session.stop()` :688) and which
+  skips no cleanup (finally-reap :690–694 runs regardless) — the inverse
+  of A1. Everything else: all 7 p1 waits are bounded/caught (the :180
+  `timeout=5` caught at :185 — `TimeoutExpired` is a
+  `SubprocessError`/`OSError` subclass; the two `asyncio.shield` awaits
+  :655/:711 caught, the :712 `pass # nothing is owned` accurate since a
+  failed spawn future never records a PID; the :721 `to_thread(reap,
+  pid)` caught at :722); all 26 p2 leads ruled out (every p2-A except
+  logs, re-raises, sets state + writes transcript, or is an intentional
+  `query_one` guard for widgets absent during compose/unmount; the 3
+  p2-C tasks are tracked and awaited or `done()`-guarded); all 55 p3
+  state writes are event-loop-safe (synchronous; the
+  `_live_dirty`/`_live_generation` coalescing at :768–777 is guarded
+  against stale renders by the generation check at :784). p2-B:22/23
+  (lines 655/711) are `await`s INSIDE `try:` blocks mislabeled
+  "un-try'd" — instance #1 of that p2-B sub-flavor. Note: the
+  subagent's RETURN miscounted ("Ruled out: 67" vs 88 verified — the
+  report's Ruled-out section covers all 88; "Report written: no" is the
+  expected write denial). Detail:
+  `docs/audit/qwen/verified/pare_tui_app.1.verified.md` (persisted by
+  synthesis after spot-checks — subagent write denied, expected).
 
 ## Inventory quality
 
@@ -198,9 +232,14 @@ stopped — cite the commands there):
 - p6 summaries are partial by product design; p6c_gapfill is authoritative
   for pare/config.py.
 - Observed in this synthesis so far: p2 part-B mislabels part-C
-  `create_task` sites (pare/agent.py:266 — instance #1); p4 over-labels
-  `kind` (pare/agent.py:391 — a `Path` construction labeled `fs_query`,
-  instance #1).
+  `create_task` sites (pare/agent.py:266 — instance #1); p2 part-B
+  mislabels awaits INSIDE `try:` blocks as "un-try'd" (pare/tui/app.py
+  :655/:711, p2-B:22/23 — instance #1 of that sub-flavor); p4
+  over-labels `kind` (pare/agent.py:391 — a `Path` construction labeled
+  `fs_query`, instance #1). Scope overruns accepted and recorded (the
+  over-covered rows are excluded from the next task's brief):
+  pare/agent.py p3:34–49 (instance #1), pare/tui/app.py p3:36–55
+  (instance #2).
 
 ## Tests
 
@@ -221,7 +260,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 47 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 46 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
@@ -270,7 +309,11 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/agent.py` p5:47-114 (task 3/5) — DONE: 0 findings, 68 leads ruled out (47 consistent / 21 cannot_tell / 0 contradicted, mechanically measured); report persisted by synthesis after spot-checks
 - [x] `pare/agent.py` p5:115-182 (task 4/5) — DONE: 0 findings, 68 leads ruled out (64 consistent / 4 cannot_tell / 0 contradicted, mechanically measured); report persisted by synthesis after spot-checks
 - [x] `pare/agent.py` p5:183-250 (task 5/5) — DONE: 0 findings, 68 leads ruled out (63 consistent / 5 cannot_tell / 0 contradicted, mechanically measured); report persisted by synthesis after spot-checks. **FILE COMPLETE: 340 leads fully adjudicated across tasks 1–5; A1 its only finding**
-- [ ] `pare/tui/app.py` p1(7)+p2(26)+p3(55)+p4(12)+p5(154)=254 (4 tasks)
+- [ ] `pare/tui/app.py` p1(7)+p2(26)+p3(55)+p4(12)+p5(154)=254 (4 tasks; split defined 2026-11-18)
+- [x] `pare/tui/app.py` p1(7)+p2(26)+p3:1-35 (task 1/4) — DONE: 0 findings, 88 leads ruled out (subagent overran to ALL 55 p3 rows; its F1 — the :684 broad except — flipped to ruled out by synthesis, first flip of this audit); report persisted by synthesis after spot-checks
+- [ ] `pare/tui/app.py` p4(12)+p5:1-36(36)=48 (task 2/4; rescoped 2026-11-18 — p3:36–55 absorbed into task 1 by the scope overrun)
+- [ ] `pare/tui/app.py` p5:37-104 (task 3/4)
+- [ ] `pare/tui/app.py` p5:105-154 (task 4/4)
 - [ ] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)+p4(3)+p5(169)=208 (3 tasks)
 - [ ] `pare/tui/daemon_lifecycle.py` p1(13)+p2(34)+p3(5)+p4(14)+p5(76)=142 (2 tasks)
 - [ ] `scripts/smoke_worker_commands.py` p1(8)+p2(23)+p4(23)+p5(23)=77 (2 tasks)
