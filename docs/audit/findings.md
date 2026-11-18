@@ -3,20 +3,18 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 11 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 13 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
-out by synthesis: first synthesis-side flip of this audit; `pare/tui/app.py`
-task 2/4 → no findings, all 48 leads ruled out; `pare/tui/app.py` task 3/4
-→ no findings, all 68 leads ruled out; `pare/tui/app.py` task 4/4 → no
-findings, all 50 leads ruled out; `pare/tui/panes/uart.py` task 1/4 → A2
-filed (Low), 35 leads ruled out; task 2/4 → no findings, all 59 leads
-ruled out), and `pare/tui/panes/uart.py` (dispatch 11) is in progress:
-task 3/4 → no findings, all 57 leads ruled out; task 4/4 pending. `pare/agent.py` is FULLY adjudicated — all 340
+out by synthesis: first synthesis-side flip of this audit; tasks 2/4–4/4
+→ no findings, all leads ruled out; `pare/tui/panes/uart.py` task 1/4 →
+A2 filed (Low), 35 leads ruled out; tasks 2/4–4/4 → no findings, all
+leads ruled out). `pare/agent.py` is FULLY adjudicated — all 340
 leads; A1 is its only finding. `pare/tui/app.py` is FULLY adjudicated too
-— all 254 leads; zero findings. Steps 3–8 pending (see "Not yet
-covered").
+— all 254 leads; zero findings. `pare/tui/panes/uart.py` is FULLY
+adjudicated too — all 208 leads; A2 is its only finding. Steps 3–8
+pending (see "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
@@ -415,6 +413,31 @@ under `docs/audit/qwen/verified/`.
    `docs/audit/qwen/verified/pare_tui_panes_uart.3.verified.md`
    (persisted by synthesis after spot-checks — subagent write denied,
    expected).
+ - `pare/tui/panes/uart.py` p5:114-169=56 (task 4/4, citing source
+   lines 347–487): 56 ruled out → none. No p4 leads in this task. p5
+   measured consistent=47 / cannot_tell=9 / contradicted=0 — the
+   subagent's RETURN (47/0/9) matched the measured counts (no
+   miscount, standing count rule). Cross-file resolution (synthesis
+   spot-checks, own ranged reads, all rulings hold): p5:161 —
+   "`_flush_observed` from a Textual timer" (source :471) is TRUE:
+   `advance` (uart.py:248, under the :247 gate) is the ONLY caller of
+   `_flush_observed` (grep: single occurrence), driven by the base
+   timer — `self.set_interval(interval, self._poll_tick)`
+   (base.py:176) → `_poll_tick` → `await self.advance()`
+   (base.py:182) — resolving the subagent's cannot_tell flag (the
+   timer mechanism was already established context from tasks 1/4 +
+   3/4). The 8 remaining cannot_tell are genuine cross-file/spec:
+   p5:118 (spec S3.3), p5:121–125 (risk-pool architecture /
+   workers.yaml:113–118 / spec S3.2), p5:159/160 (daemon-crash →
+   DaemonDisconnected window — app/session/daemon timing). A2 (BOTH
+   regions — submit :386–395 and _log_activity :444–481 — sit INSIDE
+   this task's source range) and the adjudicated p4 guards
+   (:236–240, :390–391, :466–478) were NOT re-filed. Detail:
+   `docs/audit/qwen/verified/pare_tui_panes_uart.4.verified.md`
+   (written by the subagent itself — the write tool was NOT denied,
+   first non-denied write of the audit; spot-checked).
+   **pare/tui/panes/uart.py complete: 208/208 leads adjudicated across
+   tasks 1–4 (36 + 59 + 57 + 56); A2 its only finding.**
 
 ## Inventory quality
 
@@ -472,10 +495,9 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 41 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 39 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
-  findings; `pare/tui/panes/uart.py` in progress — tasks 1/4 + 2/4 +
-  3/4 done, A2 filed).
+  findings; `pare/tui/panes/uart.py` complete — A2 its only finding).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -528,10 +550,11 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/tui/app.py` p4(12)+p5:1-36(36)=48 (task 2/4; rescoped 2026-11-18 — p3:36–55 absorbed into task 1 by the scope overrun) — DONE: 0 findings, 48 leads ruled out (p4 12/12 guarded-or-delegated; p5 23 consistent / 13 cannot_tell / 0 contradicted, mechanically measured); p4:647 kind-mislabel recorded; report persisted by synthesis after spot-checks
 - [x] `pare/tui/app.py` p5:37-104 (task 3/4) — DONE: 0 findings, 68 leads ruled out (48 consistent / 20 cannot_tell / 0 contradicted, mechanically measured); p5:104 resolved cross-file (detect_or_spawn startup_timeout + kill waits, daemon_lifecycle.py:251-256/:485-491); report persisted by synthesis after spot-checks
 - [x] `pare/tui/app.py` p5:105-154 (task 4/4) — DONE: 0 findings, 50 leads ruled out (36 consistent / 14 cannot_tell / 0 contradicted, mechanically measured); p5:142/143 + p5:147/148 + p5:151 resolved cross-file; subagent aggregate miscount 40/10 corrected to measured 36/14; report persisted by synthesis after spot-checks. **FILE COMPLETE: 254 leads fully adjudicated across tasks 1–4; zero findings**
-- [ ] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)+p4(3)+p5(169)=208 (4 tasks; split defined 2026-11-18 — p5:1-56 cites source lines 7–206, p5:57-113 lines 207–346, p5:114-169 lines 347–487; p4 attaches to task 2)
+- [x] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)+p4(3)+p5(169)=208 (4 tasks; split defined 2026-11-18 — p5:1-56 cites source lines 7–206, p5:57-113 lines 207–346, p5:114-169 lines 347–487; p4 attaches to task 2) — tasks 1–4 all DONE; **FILE COMPLETE: 208 leads fully adjudicated across tasks 1–4; A2 its only finding**
 - [x] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)=36 (task 1/4) — DONE: A2 filed (Low — submit's finally-await unguarded, defensive gap mirroring A1), 35 leads ruled out; p2:B:10 mislabel (await inside try/finally) recorded; report persisted by synthesis after spot-checks
 - [x] `pare/tui/panes/uart.py` p4(3)+p5:1-56=59 (task 2/4) — DONE: 0 findings, 59 leads ruled out (p4 3/3 guarded — the device write and both log paths; p5 40 consistent / 16 cannot_tell / 0 contradicted, mechanically measured); p4 kind-mislabel (all 3 kind `db`) recorded; report persisted by synthesis after spot-checks
 - [x] `pare/tui/panes/uart.py` p5:57-113=57 (task 3/4) — DONE: 0 findings, 57 leads ruled out (43 consistent / 14 cannot_tell / 0 contradicted, mechanically measured; subagent aggregate miscount 40/15 corrected); 6 cross-file claim groups resolved TRUE by synthesis (base.py :108/:191 session assignments, :129 no-limit read, :157–163 sync `_succeed`, :165–197 retry timer; ConsoleSlice docstring sources/base.py:48–53; mcp SDK 404 → "Session terminated"); 3 cannot_tell left as-is (p5:105/106 Textual/RichLog internals, p5:108 test-file claim); report persisted by synthesis after spot-checks
+- [x] `pare/tui/panes/uart.py` p5:114-169=56 (task 4/4) — DONE: 0 findings, 56 leads ruled out (47 consistent / 9 cannot_tell / 0 contradicted, mechanically measured — subagent RETURN matched, no miscount); p5:161 resolved cross-file by synthesis (`advance` :248, gated :247, sole caller of `_flush_observed`; base timer base.py:176 → _poll_tick → advance :182); A2 (both regions inside this task's source range) + the adjudicated p4 guards NOT re-filed; report written by the subagent itself — first non-denied write of the audit. **FILE COMPLETE: 208/208 leads adjudicated across tasks 1–4 (36 + 59 + 57 + 56); A2 its only finding**
 - [ ] `pare/tui/daemon_lifecycle.py` p1(13)+p2(34)+p3(5)+p4(14)+p5(76)=142 (2 tasks)
 - [ ] `scripts/smoke_worker_commands.py` p1(8)+p2(23)+p4(23)+p5(23)=77 (2 tasks)
 - [ ] `scripts/live_worker_lifecycle.py` p1(1)+p2(3)+p3(39)+p4(14)+p5(14)=71

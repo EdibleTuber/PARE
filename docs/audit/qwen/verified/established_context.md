@@ -741,3 +741,78 @@ in this task.
   the cross-file resolutions above are the synthesis's own ranged
   reads (all 57 rulings hold, no flips); report persisted by synthesis
   (subagent write denied, expected).
+
+pare/tui/panes/uart.py (dispatch 13, task 4/4 — 56 leads: p5:114-169,
+citing source lines 347–487; report
+docs/audit/qwen/verified/pare_tui_panes_uart.4.verified.md, WRITTEN BY
+THE SUBAGENT ITSELF — the write tool was NOT denied this time, first
+non-denied write of the audit): 0 findings, all 56 ruled out.
+**FILE NOW FULLY ADJUDICATED — 208 leads across tasks 1–4 (36 + 59 + 57
++ 56); A2 is its only finding.**
+
+- p5:114–169 verdicts (measured mechanically over the input lines):
+  consistent=47, cannot_tell=9, contradicted=0. The consistent claims
+  cover (p5 jsonl line → source lines): p5:114–116 → :347–349
+  (_sync_input_state: the session value is always passed explicitly —
+  attach's :213–215 explains `self.session` is still stale inside
+  attach; NoMatches-tolerant guard :350–353 for unmounted tests);
+  p5:117 → :365 (submit sends one line on Enter: `line.encode(...) +
+  b"\n"` :386, `await super().send(data)` :389); p5:119/120 →
+  :368–369 (Deliberately NOT gated: super().send :389 → Pane.send
+  (base.py:213–218) → `source.send(self.session, data)` — no approval
+  prompt, no daemon tool-pool call); p5:126–130 → :376–380 (the write
+  is attempted first in `try` :388–389; the "sent" log is in the
+  `finally` :392–393 unconditionally; an exception FROM `source.send`
+  is caught at :390–391 without re-raising, so it can never suppress
+  the record — as written; the distinct gap where `_log_activity`
+  itself raises is A2, not re-filed); p5:131 → :381 (only on failure
+  does anything become visible: marker :394–395 only `if error is not
+  None`); p5:132–134 → :382–384 (no other state advances as though the
+  write had succeeded; `self.cursor` is read at :393 but never written
+  in submit); p5:135–138 → :400–403 (_accumulate_observed is sync with
+  no I/O/await :399–426 — `on_slice` is called synchronously from
+  `_succeed`, base.py:157–163, established task 3/4; the async flush
+  happens back in `advance`, gated :247); p5:139–147 → :405–413
+  (exactly two flush triggers — grep shows `_observed_should_flush =
+  True` only at :417 and :426; the poll-count latency cap :424–426;
+  the empty-poll-with-pending-burst trigger :415–418; an empty poll
+  never starts/extends a batch nor flushes an empty one :415–418);
+  p5:148–152 → :429–433 (_flush_observed emits one message :439 and
+  resets :434/:440–442; no-op when nothing pending :435; nothing today
+  sets the flag on an empty buffer — both `= True` sites are
+  unreachable with an empty buffer); p5:153–158 → :447–452
+  (_log_activity constructs the PaneActivityMessage :456–465 and sends
+  :467; `daemon_session=None` → silent no-op :454–455; the pane still
+  reads and writes, it just isn't recorded); p5:162 → :472 (`submit`
+  from user input — `on_input_submitted` :192–202 → submit :202,
+  established task 1/4); p5:163/164 → :473–474 (R4 "not silent" met by
+  `logger.exception` :475 + visible marker on the first failure of a
+  streak :476–478); p5:165–169 → :483–487 (snapshot_lines plain-text
+  seam :482–491; the `-- {text} --` framing :490; the real
+  distinctness guarantee is the is_marker flag driving `_append`'s
+  styling :337–340, established task 2/4). The 9 cannot_tell: p5:118
+  (spec S3.3), p5:121–125 (risk-pool architecture /
+  workers.yaml:113–118 / spec S3.2 — cross-file + external), p5:159/160
+  (the daemon-crash → DaemonDisconnected window — cross-file
+  app/session/daemon timing), p5:161 — resolved TRUE by synthesis
+  (below); 8 remain genuine cannot_tell.
+- Cross-file resolution (synthesis, own ranged read, ruling holds):
+  p5:161 — "`_flush_observed` from a Textual timer" (source :471) is
+  TRUE: `advance` (:248, under the :247 gate) is the ONLY caller of
+  `_flush_observed` (grep: single occurrence), and the base drives
+  `advance` from a Textual timer — `self._timer =
+  self.set_interval(interval, self._poll_tick)` (base.py:176) →
+  `_poll_tick` → `await self.advance()` (base.py:182). Resolves the
+  subagent's cannot_tell flag (it had ruled "indirectly true but
+  requires base.py to confirm the timer mechanism" — the mechanism was
+  already established context from tasks 1/4 + 3/4).
+- The subagent's RETURN verdict count (47/0/9) matched the
+  mechanically measured counts — no miscount (standing count rule).
+- A2 (BOTH of its regions — submit :386–395 and _log_activity
+  :444–481 — sit INSIDE this task's source range) and the adjudicated
+  p4 guards (:236–240, :390–391, :466–478) were NOT re-filed.
+- Synthesis re-adjudication: 0 subagent CONFIRMEDs to re-adjudicate;
+  own ranged reads of the whole task range (uart.py :340–491,
+  :204–221) + `_observed_should_flush` grep + base.py:120–199 (the
+  timer chain above); all 56 rulings hold, no flips; the report
+  landed on disk written by the subagent (spot-checked).
