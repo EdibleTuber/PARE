@@ -569,3 +569,80 @@ persisted by synthesis after spot-checks): 35 ruled out → A2.
   data)`.
 - The subagent's RETURN counts (1 confirmed + 35 ruled out = 36) matched
   the lead count — no miscount (standing count rule).
+
+pare/tui/panes/uart.py (dispatch 11, task 2/4 — 59 leads: p4:1-3,
+p5:1-56, citing source lines 7–206; report
+docs/audit/qwen/verified/pare_tui_panes_uart.2.verified.md, persisted by
+synthesis after spot-checks): 0 findings, all 59 ruled out.
+
+- p4 — all 3 leads are real external effects but all guarded (do not
+  re-file the guards): p4:237 `source.read()` :237 is inside
+  `try/except Exception` :236–240 → `_fail(exc)` (healthy=False +
+  last_error + on_error → the :292 marker); failure does not lose work.
+  p4:389 `super().send(data)` :389 (the UART device write; `Pane.send`
+  → `source.send`) is guarded by `except Exception` :390–391 capturing
+  into `error` for the :395 "send failed" marker — the unguarded
+  finally-await at :393 on the same construct is A2 (:386–395 +
+  :444–481, do not re-file). p4:467 `_daemon_session.send(msg)` :467
+  (the activity log) is guarded by `try/except Exception` :466–478 →
+  `logger.exception` + first-of-streak marker (:476–478), with the
+  :479 else resetting `_log_send_failure_marked` on success; failure is
+  surfaced, not silent.
+- p5 consistent claims (40) — comment claims match the cited code
+  (p5 line → source lines): p5:3/4 → :13–16 (dropped/capture_gaps/
+  remaining-as-limit-applied-proxy/alive marked at :262–288); p5:5–7 →
+  :35–37 (MARKER_STYLE :39 applied only when is_marker, set by `_mark()`
+  :307, never from parsing bytes); p5:8 → :73 (device text at :257
+  through `for_display` from pare.tui.sanitize); p5:9 → :74 (`_lines`
+  :144 stores (text, is_marker) pairs); p5:10 → :79–80 (snapshot_lines
+  :490 wraps markers as `-- {text} --`); p5:12 → :92 (can_send=True :94,
+  on_input_submitted :192–202 → submit); p5:16/17 → :127–128
+  (`_log_activity` :454–455 early-returns when `_daemon_session is
+  None`); p5:18 → :131 (the :131–138 comment scenario is handled by the
+  try/except :466–478); p5:21/22 → :134–135 (the :467 send can raise,
+  guarded); p5:23/24 → :137–138 (flag set :478, reset :480 else on
+  success — one marker per streak); p5:25–27 → :141–143 (is_marker
+  drives the visual distinction :337–340, never derived from text);
+  p5:28 → :145 (`alive=False` → `_session_dead=True` :288 — one-way
+  latch, only occurrences :149 init / :288 set / :354 read); p5:30/31 →
+  :147–148 (`_sync_input_state` :354, `live = session is not None and
+  not self._session_dead`); p5:32/33 → :150–151 (`_accumulate_observed`
+  :399 sync, `_flush_observed` :428 async); p5:34–37 → :159–162
+  (compose :158–167: RichLog can_focus=False :165 + Input :167, no
+  whole-line-list render); p5:39 → :170 (on_focus :189–190); p5:42–44 →
+  :173–175 (guards :183 and :189); p5:47 → :179 (mount/input setup is in
+  `attach()` :204); p5:50–54 → :193–197 (submit call :202; "Deliberately
+  NOT gated" comment :368; :386 always appends `\n`, even empty line;
+  compose yields exactly one Input :167; disabled guard :198–199);
+  p5:55/56 → :205–206 (attach :217–220 session-None → console_open
+  marker).
+- The 16 cannot_tell are all cross-file (p5 line numbers 1, 2, 11, 13,
+  14, 15, 19, 20, 29, 38, 40, 41, 45, 46, 48, 49): ConsoleSlice honesty-
+  field definitions (pare/tui/sources/base.py :7–8), the security-
+  boundary claim (:80), other panes' can_send (:93), workers.yaml
+  (:97), Task 9 callers (:126), `DaemonSession._read_loop` (:132), the
+  app's `_set_pane_daemon_session(None)` (:133), the base connect-retry
+  (:146), Tab-stop UX (:163), PaneDock focus-cycling (:171–172),
+  Textual MRO dispatch (:177–178), on_mount double-attach (:180–181).
+- p4 kind-mislabel instance #3: all 3 leads carry `kind: "db"` (an MCP
+  read, a device write, a daemon-session send); judged on the quote,
+  not the kind.
+- Counts: mechanically measured p5 = 40 consistent / 16 cannot_tell /
+  0 contradicted; the subagent's RETURN matched (standing count rule).
+- Two subagent reason-text blemishes (rulings held, persisted text
+  corrected): the `_log_send_failure_marked` set is at :478 (subagent
+  cited :477, the `_mark` line); p5:25 says "in render()" but uart.py
+  has no `render()` method (the styling is in `_append` :331–340;
+  substance correct).
+- Rejects file: 6 quote_mismatch rows in
+  p5_claims__pare_tui_panes_uart.rejects.jsonl (multi-line docstring
+  quotes rejected by the single-line gate at source lines 15, 75, 76,
+  136, 214, 318) — not in the jsonl, not affected by this verification.
+- Synthesis re-adjudication (spot-checks: 8 lead groups + pre-persist
+  reads, own ranged reads, all 59 rulings hold): p5:1/2 + p5:3/4
+  (:1–16, :251–289), p5:10 (:482–491), p5:25–27 (:306–341), p5:28
+  (:286–289 + `_session_dead` grep :149/:288/:354), p5:51/52 (:364–395),
+  p5:55/56 (:204–223), p4:237 (:224–250), p5:16/17 + p5:23/24 (:444–481);
+  also verified before persisting: MARKER_STYLE :35–39, can_send
+  :92–94, compose :158–167, on_focus :169–190, on_input_submitted
+  :192–202.
