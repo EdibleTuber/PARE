@@ -60,6 +60,26 @@ rulings are appended here as dispatches complete.
   dispatch 1 (pare_agent.1.verified.md); synthesis re-adjudicated CONFIRMED
   2026-11-15 by ranged reads.
 
+- A2 [A][Low] (pare/tui/panes/uart.py:386–395, + :444–481): `submit`'s
+  `finally`-await — `await self._log_activity("sent", data, self.cursor,
+  self.cursor)` (:393) — is NOT covered by the `except` (:390) that
+  captured the send failure into `error` without re-raising. If
+  `_log_activity` raised, the operator's "send failed" marker
+  (`self._mark(f"send failed: {error}")` :394–395) would be skipped and
+  the captured send exception lost from the pane (the `_log_activity`
+  exception would surface through Textual's handler machinery instead).
+  No realistic trigger today: PaneActivityMessage is a plain @dataclass
+  with no validation (pare/protocol.py:13–33), so the construction at
+  :456–465 cannot raise, and `_log_activity`'s only await — the
+  daemon-session send (:467) — is itself `try/except Exception`-guarded
+  (:466–478). Defensive gap, not live misbehavior; the mirror of A1 (a
+  MISSING except skips daemon cleanup; an UNGUARDED finally-await skips
+  the error display). The file's own comment (:131–138) anticipated the
+  session-send raise and guarded it — the one remaining unguarded await
+  is the finally-await. Filed from dispatch 10 task 1 (p2:B:10,
+  mislabeled part-B); synthesis re-adjudicated CONFIRMED 2026-11-18 by
+  ranged reads.
+
 ## Ruled-out rulings (append as dispatches complete)
 
 pare/agent.py (dispatch 1, task 1/5 — 84 leads: p1:1-3, p2:1-32, p3:1-49;
@@ -507,3 +527,45 @@ except), flipped to ruled out in dispatch 6.**
 - Synthesis re-adjudication (own ranged reads of app.py :505–933 plus
   the cross-file reads above; all 50 rulings hold): 0 confirmed
   findings.
+
+pare/tui/panes/uart.py (dispatch 10, task 1/4 — 36 leads: p1:1-3,
+p2:1-12, p3:1-21; report docs/audit/qwen/verified/pare_tui_panes_uart.1.verified.md,
+persisted by synthesis after spot-checks): 35 ruled out → A2.
+
+- All 3 p1 leads are constants/constructor defaults, not live waits:
+  DEFAULT_UART_POLL_INTERVAL=0.05 (:46) carries its measured-RTT
+  rationale (spec §6.2 floor rule, :41–45 — do not re-file as "too
+  short"); `poll_interval` default (:107) and the parent pass-through
+  (:117) — the actual polling is a Textual `set_interval` timer in the
+  base pane (pare/tui/panes/base.py — a separate open dispatch).
+- Every except + else in this file has a consequence: the NoMatches at
+  :187/:334 are expected pre-mount guards (child not yet composed →
+  return); :238 routes to `_fail(exc)` (healthy=False + last_error +
+  on_error → the :292 marker); :390 captures the send error into `error`
+  for the :395 "send failed" marker (the unguarded finally-await on the
+  same construct is A2); :468 → `logger.exception` + first-of-streak
+  marker (:476–478) with the :479 else resetting
+  `_log_send_failure_marked` on success. No silent swallowing in this
+  file.
+- p2-B awaits: all plain awaited calls in their own coroutine (:202
+  submit, :248/:439 _flush_observed/_log_activity, :467 the
+  _daemon_session.send inside its own try). p2:B:10 (:393) is a
+  mislabeled part-B — the await sits inside a try/finally, and its
+  unguardedness (a raise would skip the :395 marker) is filed as A2
+  (instance #2 of the p2-B sub-flavor: a quoted line inside a try
+  block; instance #1 was the shielded awaits at app.py:655/:711).
+- All 21 p3 writes are constructor-only assignments in the sync
+  `__init__` (:100–157) or synchronous single-event-loop writes with no
+  await between read and write: `_session_dead` (:288, read in sync
+  `_sync_input_state`), `_lines` append (:331), the observed-batch
+  bookkeeping (:417–426, all in sync `_accumulate_observed`), the flush
+  resets (:434/:440–442), the failure-flag set/reset (:478/:480).
+- Cross-file (synthesis spot-checks, own ranged reads, all rulings
+  hold): PaneActivityMessage is a plain @dataclass (pare/protocol.py:13–33,
+  no validation, no `__post_init__`) — its construction at uart.py:456–465
+  cannot raise, which is what bounds A2 to a defensive gap; Pane.send
+  (pare/tui/panes/base.py:213–218) raises RuntimeError for a
+  no-session/no-input pane else delegates to `source.send(self.session,
+  data)`.
+- The subagent's RETURN counts (1 confirmed + 35 ruled out = 36) matched
+  the lead count — no miscount (standing count rule).

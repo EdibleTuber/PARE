@@ -10,7 +10,8 @@ subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
 out by synthesis: first synthesis-side flip of this audit; `pare/tui/app.py`
 task 2/4 → no findings, all 48 leads ruled out; `pare/tui/app.py` task 3/4
 → no findings, all 68 leads ruled out; `pare/tui/app.py` task 4/4 → no
-findings, all 50 leads ruled out).
+findings, all 50 leads ruled out), and `pare/tui/panes/uart.py` (dispatch
+10) is in progress: task 1/4 → A2 filed (Low), 35 leads ruled out.
 `pare/agent.py` is FULLY adjudicated — all 340 leads; A1 is its only
 finding. `pare/tui/app.py` is FULLY adjudicated too — all 254 leads; zero
 findings. Steps 3–8 pending (see "Not yet covered").
@@ -37,6 +38,7 @@ the 4 "nowhere" evidence rows, hand-checked genuine (notes.md step 1).
 | # | Finding | Where | Severity |
 |---|---|---|---|
 | A1 | `ashutdown` has no `except` between its `try` and `finally`: the `await self._drain_pane_activity_queue(timeout=5.0)` at :368 sits in a bare try/finally (:349–386), and `_drain_pane_activity_queue` catches only `asyncio.TimeoutError` internally (:426). Any other exception escaping the drain propagates out of the try, skipping the pane-activity task cancellation (:369–373) and `worker_manager.stop_liveness()`/`close_all()` (:374–382) — worker subprocesses could be left running — while the `finally` (:383–386) still closes the capture stores. The only exception the drain realistically raises today is `CancelledError` (ashutdown's own task cancelled mid-drain), which correctly propagates — a defensive gap, not live misbehavior. Filed by subagent dispatch 1; synthesis re-adjudicated CONFIRMED by ranged reads (agent.py:348–386, 402–437). | `pare/agent.py:349–386` (+ `:402–437`) | Low |
+| A2 | `submit`'s `finally`-await is unguarded: the write attempt's `except` (:390) captures the send failure into `error` without re-raising, and the `await self._log_activity("sent", ...)` in the `finally` (:392–393) is NOT covered by that except — if `_log_activity` raised, the operator's "send failed" marker (:394–395) would be skipped and the captured send exception lost from the pane (the `_log_activity` exception would surface through Textual's handler machinery instead). No realistic trigger today: `PaneActivityMessage` is a plain `@dataclass` with no validation (pare/protocol.py:13–33), so the construction at :456–465 cannot raise, and `_log_activity`'s only await — the daemon-session send (:467) — is itself `try/except Exception`-guarded (:466–478). A defensive gap, not live misbehavior; the mirror of A1 (there a MISSING except skips daemon cleanup; here an UNGUARDED finally-await skips the error display). The file's own comment (:131–138) anticipated the session-send raise and guarded it — the one remaining unguarded await is the finally-await. Filed by subagent dispatch 10 task 1 (p2:B:10, mislabeled part-B — the await sits in a try/finally); synthesis re-adjudicated CONFIRMED by ranged reads (uart.py:386–395, :444–481, :131–138; pare/protocol.py:13–33; base.py:213–218). | `pare/tui/panes/uart.py:386–395` (+ `:444–481`) | Low |
 
 ## O — ordering
 
@@ -318,6 +320,35 @@ under `docs/audit/qwen/verified/`.
      by synthesis after spot-checks — subagent write denied, expected).
      **pare/tui/app.py complete: 254/254 leads adjudicated across
      tasks 1–4 (88 + 48 + 68 + 50); zero findings.**
+ - `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)=36 (task 1/4 of 4 — the
+   split was defined on the checklist line this dispatch: p5's 169 claims
+   cannot fit two ≤~70 chunks once p1+p2+p3 take the first slot, so
+   4 tasks: 36 / p4(3)+p5:1-56=59 / p5:57-113=57 / p5:114-169=56):
+   35 ruled out → A2. All 3 p1 leads are constants/constructor defaults,
+   not live waits (DEFAULT_UART_POLL_INTERVAL=0.05 :46 carries its
+   measured-RTT spec-§6.2-floor rationale :41–45; the actual polling is a
+   bounded Textual set_interval timer — the base pane is the separate
+   pare/tui/panes/base.py dispatch). Every except + else in the file has a
+   consequence: the NoMatches at :187/:334 are expected pre-mount guards
+   (child not yet composed → return); :238 routes to `_fail(exc)`
+   (healthy=False + last_error + on_error); :390 captures the send error
+   into `error` for the :395 marker (the unguarded finally-await on the
+   same construct is A2); :468 → logger.exception + first-of-streak marker
+   (:476–478) with the :479 else resetting the flag on success. All p2-B
+   awaits are plain awaited calls in their own coroutine (:202, :248,
+   :439, :467); p2:B:10 (:393) is the p2-B sub-flavor mislabel again — the
+   await sits inside a try/finally, and its unguardedness is filed as A2.
+   All 21 p3 writes are constructor-only assignments in the sync `__init__`
+   (:100–157) or synchronous single-event-loop writes with no await between
+   read and write (:288, :331, :417–426, :434/:440–442, :478/:480).
+   Cross-file (synthesis spot-checks, own ranged reads, all rulings hold):
+   PaneActivityMessage is a plain @dataclass (pare/protocol.py:13–33, no
+   validation, no `__post_init__`) so its construction cannot raise;
+   Pane.send (pare/tui/panes/base.py:213–218) raises RuntimeError for
+   no-session/no-input else delegates to source.send. The subagent's
+   RETURN counts (1 confirmed + 35 ruled out = 36) matched. Detail:
+   `docs/audit/qwen/verified/pare_tui_panes_uart.1.verified.md` (persisted
+   by synthesis after spot-checks — subagent write denied, expected).
 
 ## Inventory quality
 
@@ -373,7 +404,8 @@ stopped — cite the commands there):
 
 - Step 2: 43 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
-  findings).
+  findings; `pare/tui/panes/uart.py` in progress — task 1/4 done, A2
+  filed).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -426,7 +458,8 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/tui/app.py` p4(12)+p5:1-36(36)=48 (task 2/4; rescoped 2026-11-18 — p3:36–55 absorbed into task 1 by the scope overrun) — DONE: 0 findings, 48 leads ruled out (p4 12/12 guarded-or-delegated; p5 23 consistent / 13 cannot_tell / 0 contradicted, mechanically measured); p4:647 kind-mislabel recorded; report persisted by synthesis after spot-checks
 - [x] `pare/tui/app.py` p5:37-104 (task 3/4) — DONE: 0 findings, 68 leads ruled out (48 consistent / 20 cannot_tell / 0 contradicted, mechanically measured); p5:104 resolved cross-file (detect_or_spawn startup_timeout + kill waits, daemon_lifecycle.py:251-256/:485-491); report persisted by synthesis after spot-checks
 - [x] `pare/tui/app.py` p5:105-154 (task 4/4) — DONE: 0 findings, 50 leads ruled out (36 consistent / 14 cannot_tell / 0 contradicted, mechanically measured); p5:142/143 + p5:147/148 + p5:151 resolved cross-file; subagent aggregate miscount 40/10 corrected to measured 36/14; report persisted by synthesis after spot-checks. **FILE COMPLETE: 254 leads fully adjudicated across tasks 1–4; zero findings**
-- [ ] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)+p4(3)+p5(169)=208 (3 tasks)
+- [ ] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)+p4(3)+p5(169)=208 (4 tasks; split defined 2026-11-18 — p5:1-56 cites source lines 7–206, p5:57-113 lines 207–346, p5:114-169 lines 347–487; p4 attaches to task 2)
+- [x] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)=36 (task 1/4) — DONE: A2 filed (Low — submit's finally-await unguarded, defensive gap mirroring A1), 35 leads ruled out; p2:B:10 mislabel (await inside try/finally) recorded; report persisted by synthesis after spot-checks
 - [ ] `pare/tui/daemon_lifecycle.py` p1(13)+p2(34)+p3(5)+p4(14)+p5(76)=142 (2 tasks)
 - [ ] `scripts/smoke_worker_commands.py` p1(8)+p2(23)+p4(23)+p5(23)=77 (2 tasks)
 - [ ] `scripts/live_worker_lifecycle.py` p1(1)+p2(3)+p3(39)+p4(14)+p5(14)=71
