@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 10 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 11 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -11,9 +11,9 @@ out by synthesis: first synthesis-side flip of this audit; `pare/tui/app.py`
 task 2/4 → no findings, all 48 leads ruled out; `pare/tui/app.py` task 3/4
 → no findings, all 68 leads ruled out; `pare/tui/app.py` task 4/4 → no
 findings, all 50 leads ruled out; `pare/tui/panes/uart.py` task 1/4 → A2
-filed (Low), 35 leads ruled out), and `pare/tui/panes/uart.py` (dispatch
-10) is in progress: task 2/4 → no findings, all 59 leads ruled out;
-tasks 3/4–4/4 pending. `pare/agent.py` is FULLY adjudicated — all 340
+filed (Low), 35 leads ruled out; task 2/4 → no findings, all 59 leads
+ruled out), and `pare/tui/panes/uart.py` (dispatch 11) is in progress:
+task 3/4 → no findings, all 57 leads ruled out; task 4/4 pending. `pare/agent.py` is FULLY adjudicated — all 340
 leads; A1 is its only finding. `pare/tui/app.py` is FULLY adjudicated too
 — all 254 leads; zero findings. Steps 3–8 pending (see "Not yet
 covered").
@@ -382,6 +382,39 @@ under `docs/audit/qwen/verified/`.
    `docs/audit/qwen/verified/pare_tui_panes_uart.2.verified.md`
    (persisted by synthesis after spot-checks — subagent write denied,
    expected).
+ - `pare/tui/panes/uart.py` p5:57-113=57 (task 3/4, citing source
+   lines 207–346): 57 ruled out → none. No p4 leads in this task. p5
+   measured consistent=43 / cannot_tell=14 / contradicted=0; the
+   subagent's RETURN (40/15) was a miscount — measured counts
+   recorded. 6 cross-file claim groups resolved TRUE by synthesis
+   spot-checks (own ranged reads, all rulings hold): base.py assigns
+   `self.session` only at :108 (initial attach) and :191
+   (`_retry_attach`), both `= await self.attach()` — the "one place
+   the session can be set" claim (:210, also the :214 rejects row) is
+   true; base.py:129 `source.read(self.cursor)` takes no limit, so
+   without the override `read_limit` would be dead (:229–231);
+   base.py:157–163 `_succeed` is a sync def ending in the plain (not
+   awaited) `self.on_slice(slice_)` (:163); the ConsoleSlice docstring
+   (pare/tui/sources/base.py:48–53) defines remaining/limit_applied
+   as the :275–279 claim states; the base retries attach on its own
+   backoff timer (`_poll_tick` → `_retry_attach` → `_fail_attach` →
+   `_backoff` → `_reschedule`, base.py:165–197 — the :297 claim); the
+   installed mcp client SDK (mcp/client/streamable_http.py:372–374)
+   maps HTTP 404 to `ErrorData(code=32600, message="Session
+   terminated")` (:534–540 — the :299–300 claim; resolves the
+   subagent's Unverifiable flag). Still cannot_tell after
+   chain-following: p5:105/106 (Textual's `is_mounted` during
+   on_mount + RichLog write deferral — framework internals) and
+   p5:108 (unmounted test panes' children — test-file claim); the
+   in-file substance (the NoMatches guard :332–335) is consistent.
+   Rejects file: 6 quote_mismatch rows (source lines 15, 75, 76,
+   136, 214, 318) — not in the jsonl, not affected; the :214 row is
+   the same claim family as p5:59/p5:62 (resolved TRUE above) and the
+   :318 row as p5:99. A2 and the adjudicated p4 guards were NOT
+   re-filed. Detail:
+   `docs/audit/qwen/verified/pare_tui_panes_uart.3.verified.md`
+   (persisted by synthesis after spot-checks — subagent write denied,
+   expected).
 
 ## Inventory quality
 
@@ -439,10 +472,10 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 42 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 41 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
-  findings; `pare/tui/panes/uart.py` in progress — tasks 1/4 + 2/4 done,
-  A2 filed).
+  findings; `pare/tui/panes/uart.py` in progress — tasks 1/4 + 2/4 +
+  3/4 done, A2 filed).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -498,6 +531,7 @@ notes.md: the earlier transcript of this list had dropped
 - [ ] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)+p4(3)+p5(169)=208 (4 tasks; split defined 2026-11-18 — p5:1-56 cites source lines 7–206, p5:57-113 lines 207–346, p5:114-169 lines 347–487; p4 attaches to task 2)
 - [x] `pare/tui/panes/uart.py` p1(3)+p2(12)+p3(21)=36 (task 1/4) — DONE: A2 filed (Low — submit's finally-await unguarded, defensive gap mirroring A1), 35 leads ruled out; p2:B:10 mislabel (await inside try/finally) recorded; report persisted by synthesis after spot-checks
 - [x] `pare/tui/panes/uart.py` p4(3)+p5:1-56=59 (task 2/4) — DONE: 0 findings, 59 leads ruled out (p4 3/3 guarded — the device write and both log paths; p5 40 consistent / 16 cannot_tell / 0 contradicted, mechanically measured); p4 kind-mislabel (all 3 kind `db`) recorded; report persisted by synthesis after spot-checks
+- [x] `pare/tui/panes/uart.py` p5:57-113=57 (task 3/4) — DONE: 0 findings, 57 leads ruled out (43 consistent / 14 cannot_tell / 0 contradicted, mechanically measured; subagent aggregate miscount 40/15 corrected); 6 cross-file claim groups resolved TRUE by synthesis (base.py :108/:191 session assignments, :129 no-limit read, :157–163 sync `_succeed`, :165–197 retry timer; ConsoleSlice docstring sources/base.py:48–53; mcp SDK 404 → "Session terminated"); 3 cannot_tell left as-is (p5:105/106 Textual/RichLog internals, p5:108 test-file claim); report persisted by synthesis after spot-checks
 - [ ] `pare/tui/daemon_lifecycle.py` p1(13)+p2(34)+p3(5)+p4(14)+p5(76)=142 (2 tasks)
 - [ ] `scripts/smoke_worker_commands.py` p1(8)+p2(23)+p4(23)+p5(23)=77 (2 tasks)
 - [ ] `scripts/live_worker_lifecycle.py` p1(1)+p2(3)+p3(39)+p4(14)+p5(14)=71

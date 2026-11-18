@@ -646,3 +646,98 @@ synthesis after spot-checks): 0 findings, all 59 ruled out.
   also verified before persisting: MARKER_STYLE :35–39, can_send
   :92–94, compose :158–167, on_focus :169–190, on_input_submitted
   :192–202.
+
+pare/tui/panes/uart.py (dispatch 12, task 3/4 — 57 leads: p5:57-113,
+citing source lines 207–346; report
+docs/audit/qwen/verified/pare_tui_panes_uart.3.verified.md, persisted by
+synthesis after spot-checks): 0 findings, all 57 ruled out. No p4 leads
+in this task.
+
+- p5 consistent claims (43) — comment claims match the cited code (p5
+  line → source lines): p5:57/58 → :207–208 (attach does not retry on a
+  timer; session=None at :217 → marker + return, not a retry); p5:60/61
+  → :211–212 (`_sync_input_state(session)` at :221 — the input's
+  enabled state is synced in attach, not on_mount); p5:62 → :213
+  (`session = await super().attach()` at :216 — the base assigns
+  self.session only after this returns); p5:63 → :225
+  (`self.source.read(self.cursor, self.read_limit)` at :237 threads
+  read_limit through); p5:64/65 → :227–228 (the `advance` override
+  :224 differs from the base only in threading read_limit to
+  source.read); p5:68 → :231 (without the override read_limit would be
+  a dead constructor argument); p5:69/70/71 → :232–234 (`_fail(exc)`
+  :239 / `_succeed(slice_)` :241 delegate success/failure bookkeeping
+  to the base methods); p5:72 → :242 (the base's `_succeed` calls
+  `on_slice` synchronously, not awaited there — synthesis confirmed
+  cross-file: base.py:157–163, see below); p5:73/74 → :243–244
+  (`_accumulate_observed` :399 is sync, pure bytes bookkeeping, no
+  I/O); p5:75/76 → :245–246 (`await self._flush_observed()` :248 sits
+  in the already-async `advance`, not inside `on_slice`); p5:77 →
+  :252 (`text = for_display(slice_.data)` :257); p5:78/79 → :253–254
+  (on_slice appends text first :257–260, then honesty markers
+  :262–288 — order matches); p5:85 → :295 (`_mark(f"read failed:
+  {exc}")` :292); p5:86 → :296 (`_mark(f"connect failed: {exc} --
+  retrying ...")` :303 names the retry); p5:88 → :298 (the :303
+  f-string keeps the raw exception text verbatim); p5:91/92 →
+  :301–302 (the "check the endpoint" operator guidance at :303);
+  p5:93 → :310 (`self._lines.append((text, is_marker))` :331);
+  p5:94 → :311 (`log.write(...)` :338/:340 while mounted); p5:95-99 →
+  :313–317 (`follow = log.is_vertical_scroll_end` :336 decided per
+  write at write time — tail-follow matches); p5:100-102 → :319–321
+  (`if is_marker:` :337 branches to MARKER_STYLE or plain write;
+  is_marker the sole styling input, never the text); p5:103/104 →
+  :323–324 (the guard is the log child's existence:
+  `self.query_one("#uart-log", RichLog)` :332–333); p5:107 → :327
+  (the :338 write happens for any existing child — a mount-time line
+  still reaches the display); p5:109 → :329 (`except NoMatches:` :334
+  returns, keeping only the `_lines` record); p5:110 → :343
+  (`live = session is not None and not self._session_dead` :354);
+  p5:111/112 → :344–345 (`inp.disabled = not live` :355 — disabled
+  without a session, or a dead one); p5:113 → :346 (the explicit
+  `session: str | None` parameter at :342).
+- The 14 cannot_tell (p5 jsonl lines 59, 66, 67, 80–84, 87, 89, 90,
+  105, 106, 108): 11 (5 claim groups) resolved cross-file TRUE by
+  synthesis (own ranged reads, all rulings hold): p5:59 + the :214
+  rejects row ("self.session is still the stale value in attach") —
+  base.py assigns `self.session` only at :108 (initial attach) and
+  :191 (`_retry_attach`), both `self.session = await self.attach()`,
+  i.e. only after UartPane.attach returns; p5:66/67 — base.py:129
+  `slice_ = await self.source.read(self.cursor)` has no limit argument
+  (without the override read_limit would be dead); p5:80–84 — the
+  ConsoleSlice docstring (pare/tui/sources/base.py:48–53): remaining
+  is "bytes still unread past `next_cursor` at the source, so a caller
+  can tell a clamped read from a buffer that happened to end exactly
+  at `limit_applied`", limit_applied is "the ceiling actually used for
+  this read"; p5:87 — the base keeps retrying attach on its own
+  backoff timer: `_poll_tick` (base.py:178–182) → `_retry_attach`
+  (:184–197) → (on except) `_fail_attach` → `_backoff` → `_reschedule`
+  (a fresh `set_interval` timer, :165–176); p5:89/90 — the installed
+  mcp client SDK (mcp/client/streamable_http.py:372–374):
+  `if response.status_code == 404: await
+  self._send_session_terminated_error(...)`, which sends
+  `ErrorData(code=32600, message="Session terminated")` (:534–540) —
+  resolves the subagent's Unverifiable flag. (A 6th cross-file
+  resolution covered the consistent-verdict lead p5:72: base.py:157–163
+  `_succeed` is a sync `def` whose last statement is the plain (not
+  awaited) `self.on_slice(slice_)` (:163).) Still cannot_tell after
+  chain-following: p5:105/106 (Textual's `is_mounted` during on_mount
+  + RichLog write deferral — framework internals) and p5:108 (the
+  unmounted tests' panes having no children — a test-file claim); the
+  in-file substance (the NoMatches guard :332–335) is consistent.
+- Rejects file: 6 quote_mismatch rows in
+  p5_claims__pare_tui_panes_uart.rejects.jsonl (multi-line docstring
+  quotes rejected by the single-line gate at source lines 15, 75, 76,
+  136, 214, 318) — not in the jsonl, not a verification gap; the :214
+  row is the same claim family as p5:59/p5:62 (resolved TRUE above)
+  and the :318 row as p5:99.
+- Counts: mechanically measured p5 = 43 consistent / 14 cannot_tell /
+  0 contradicted over the 57 input lines (jsonl lines 57–113); the
+  subagent's RETURN aggregate (consistent=40 / cannot_tell=15) was a
+  miscount — its per-lead rulings cover all 57 leads; measured counts
+  canonical (fifth instance of the standing count rule; prior:
+  dispatches 3, 7, 8, 9).
+- A2 (:386–395 + :444–481) and the adjudicated p4 guards (:236–240,
+  :390–391, :466–478) were NOT re-filed.
+- Synthesis re-adjudication: 0 subagent CONFIRMEDs to re-adjudicate;
+  the cross-file resolutions above are the synthesis's own ranged
+  reads (all 57 rulings hold, no flips); report persisted by synthesis
+  (subagent write denied, expected).
