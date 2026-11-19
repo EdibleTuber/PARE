@@ -323,6 +323,74 @@ inference-server audit. This file is the handoff state for a fresh session.
   re-check the egpu slot first (Qwen3.6 may now be idle/unloaded
   after the subagent finished).
 
+- 2026-11-19: dispatch 17/52 closed — bench/status_server.py (68 leads:
+  p1:8 + p2:17 + p4:9 + p5:34, single task 1/1; p3 = {"none": true}).
+  One foreground reviewer-egpu (egpu slot checked before dispatch; no
+  other model request in flight). Subagent RETURN: F1 confirmed (its
+  report F1), F2/F3 label observations, "Ruled out: 65" (internally
+  inconsistent with its own 3 findings — 66 is correct), p5 26/5/0
+  (sums to 31, not 34 — 8th recorded RETURN miscount). Write tool
+  DENIED (5th denied write of the audit) → synthesis persisted the
+  report itself:
+  docs/audit/qwen/verified/bench_status_server.1.verified.md.
+  Synthesis re-adjudication (own ranged reads over all cited regions,
+  including the stdlib escape path at /usr/lib/python3.12): 1 finding —
+  Q2 [Q][Low] (the subagent's F1, corrected and widened):
+  probe_heartbeat's second fetch :186 and the payload parse sites
+  :180–:191 sit outside every try (the try at :170 covers only :171);
+  a transport failure or malformed payload there raises URLError /
+  TimeoutError / JSONDecodeError / KeyError / TypeError / ValueError —
+  none a ProbeError — escaping collect's per-probe `except ProbeError`
+  (:363/:371/:379/:386) and the unguarded `collect(...)` in do_GET
+  (:585–586) to the stdlib: NO HTTP response (non-TimeoutError →
+  socketserver handle_error traceback to stderr; body-read TimeoutError
+  → handle_one_request's except-TimeoutError log-only, log_message
+  no-op :620–621). Kiosk consequence: fetch('/status.json') :453
+  rejects → catch :487–494 paints "LOCAL STATUS SERVICE NOT ANSWERING
+  (pare-bench-status)" :491–492 — misattributing a remote transient or
+  a malformed heartbeat payload to local-service death (inverts the
+  page's docstring :5–10 distinction). Only the per-request thread dies
+  (ThreadingHTTPServer :644; 10 s poll :527 recovers); no data loss;
+  same class as A1/A2/Q1. Corrections to the RETURN: (1) "sends a
+  generic 500" → NO response is sent (a 500 would at least have been an
+  answer); (2) region widened :186 → :180–:191; (3) F2 ("p1 on_expiry
+  claims misleading") and F3 ("p4 failure_handled_here misattributes
+  handling") demoted to Notes — meta-observations about the inventory
+  pass's labels, not code findings (the p4:186 `failure_handled_here:
+  "yes"` IS a mislabel and is absorbed into Q2). p5 measured over the
+  kept jsonl (canonical): 29 consistent / 5 cannot_tell / 0
+  contradicted; the 5 cannot_tell: p5:554/p5:557 browser/HTTP-spec
+  Origin behavior (the origin == ALLOWED_ORIGIN check :560 is
+  consistent), p5:558 design intent (both units run as `pare` — kiosk
+  unit User=pare :37), p5:577 cross-project ArcticBase claim
+  (corroborated in-repo by the kiosk unit comment :62–64 citing §8.3),
+  p5:578 corroborated by the kiosk unit's --incognito flag :67.
+  Rejects: 9 rows, all quote_mismatch; the row-16 "There are five
+  probe candidates." (verdict "contradicted" vs the 4-element
+  PROBE_ORDER :46) is a FALSE within-file-boundary contradiction —
+  resolved by spec §10 (arcticbase-artifacts-design.md:487–490: five
+  diagnostic categories — tailnet, ArcticBase, daemon, worker, drive —
+  not five probes); not a lead; the p1/p2/p3/p4 rejects files are
+  empty. 66 leads ruled out (p1 7 of 8, p2 17/17 part A by design, p4
+  8 of 9, p5 34). No test pins :186 (tests/test_bench_status.py
+  `_hb_fetch` :147–155 never raises on the content URL; the sibling pin
+  :118–122 covers probe_arcticbase only). PROBE_TIMEOUT=3.0 rationale
+  (:56) not re-filed (design note). Pure-stdlib synchronous file on the
+  Pi — live-process checks N/A. Mechanical quote check at dispatch
+  time: 68/68 hits, 0 mismatches. State files updated (findings.md
+  Status/Q-table/Ruled-out/Not-yet-covered/checklist;
+  established_context.md; this entry). Gate: pytest --collect-only -q
+  = 670 (including the 15 docs/audit/qwen/test_run_inventory.py gate
+  tests). Commit: audit docs only (the 4 files); the 4 untracked
+  leftovers (docs/superpowers/plans/2026-10-06-artifact-wiring-p4.md,
+  mutants-task-3-and-1.yaml, mutations-task-5.yaml, test-write.txt)
+  stay untracked; out/ stays gitignored. Tally: 17 of 52 closed; fully
+  adjudicated files now 7 (pare/agent.py A1; pare/tui/app.py zero;
+  pare/tui/panes/uart.py A2; pare/tui/daemon_lifecycle.py zero;
+  scripts/smoke_worker_commands.py Q1; scripts/live_worker_lifecycle.
+  py zero; bench/status_server.py Q2). Next dispatch 18/52:
+  pare/tui/panes/base.py (56 leads); re-check the egpu slot first.
+
 ## Inventory quality
 
 - 3 cap failures at 16k (2 p5 + p6 full); p5 re-runs clean at 32k; p6 split

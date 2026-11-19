@@ -1154,3 +1154,120 @@ ruled out. FILE NOW FULLY ADJUDICATED (71 leads in a single task).
   the cross-file targets above): all 71 rulings hold, no flips.
 - agent_core worker internals (audit.py, manager.py, workers.yaml) are
   used only as chain context for this file's claims; not re-filed.
+
+bench/status_server.py (dispatch 17, task 1/1 — 68 leads:
+p1(8)+p2(17)+p4(9)+p5(34); p3 = {"none": true}, zero p3 leads; report
+docs/audit/qwen/verified/bench_status_server.1.verified.md, persisted by
+synthesis after the 5th denied write): 1 finding (Q2 [Q][Low], the
+subagent's F1), 66 ruled out. FILE NOW FULLY ADJUDICATED (68 leads in a
+single task).
+
+- Module character: a pure-stdlib synchronous HTTP status server for
+  the Pi kiosk (ThreadingHTTPServer, main :644) plus the embedded kiosk
+  page (JS :443–528). The probe pipeline (collect :354–394) runs
+  probe_network → probe_arcticbase → probe_heartbeat →
+  probe_workbench_exists in PROBE_ORDER (:46), each in its own
+  try/except ProbeError; the only unguarded region in the whole probe
+  set is probe_heartbeat's second fetch + parses (:180–:191) = Q2.
+- Q2 [Q][Low] (filed; the subagent's F1): probe_heartbeat's second
+  fetch (:186, `fetch(f"{wb}/objects/{oid}/content",
+  timeout=PROBE_TIMEOUT)`) sits outside the try at :170 (which covers
+  only the first fetch :171 → ProbeError :172–174); the parse sites
+  :180 (`json.loads(body)`), :181 (`o["id"]` lookup), :189
+  (`json.loads(body)`), :191 (`float(payload.get(...) or 180)`) are
+  likewise unguarded. Sibling contrast: probe_arcticbase guards BOTH
+  fetches (:129–134, :150–154); probe_workbench_exists guards its fetch
+  (:250–254 → None). Escape (corrected by synthesis — the RETURN
+  claimed "a generic 500"; there is NO HTTP response): http_fetch
+  (:346–351) converts only HTTPError to a tuple and propagates
+  transport errors (URLError for refusal/reset/request-phase timeout —
+  urllib/request.py:1346–1347 wraps request-phase OSError as URLError;
+  bare TimeoutError for a body-read timeout); a malformed payload
+  raises JSONDecodeError/KeyError/TypeError/ValueError instead. None
+  is a ProbeError, so collect's per-probe `except ProbeError`
+  (:363/:371/:379/:386) and the unguarded `collect(...)` in do_GET
+  (:585–586) both pass it through. Non-TimeoutError →
+  socketserver.process_request_thread (:685–696) → handle_error
+  (:372–383): traceback to stderr, connection closed, no response.
+  Body-read TimeoutError → http.server.handle_one_request's `except
+  TimeoutError` (:426, try :403 covers method() :424): log_error
+  (log_message overridden to a no-op at :620–621) + close_connection —
+  again no response. Kiosk consequence: fetch('/status.json') :453
+  rejects → catch :487–494 paints "LOCAL STATUS SERVICE NOT ANSWERING
+  (pare-bench-status)" :491–492 — a remote transient or malformed
+  heartbeat payload is misattributed to local-service death, inverting
+  the distinction the page exists to preserve (docstring :5–10). Only
+  the per-request thread dies (ThreadingHTTPServer :644; the kiosk's
+  10 s poll :527 recovers). No data loss; same defensive-gap class as
+  A1/A2/Q1. No test pins :186 (tests/test_bench_status.py `_hb_fetch`
+  :147–155 never raises on the content URL; the sibling pin
+  test_a_refused_connection_is_an_arcticbase_failure :118–122 covers
+  probe_arcticbase only).
+- p1 (7 of 8 ruled out; p1:186 → Q2): :131/:151 guarded :132–134 /
+  :152–154 → ProbeError; :171 guarded :172–174 → ProbeError; :252
+  guarded :253–254 → None (unknown is not absent, docstring :247–248);
+  :342 guard-at-caller (probe_network :87–105 → ProbeError,
+  CalledProcessError carries stderr); :348 by design (http_fetch
+  propagates transport errors; converts only HTTPError; every caller
+  except the Q2 region guards); :568 guarded by do_POST's `except
+  Exception` :604–609 → 500 with stderr detail.
+- p2 (17/17, all part A, all by design): :74 → None (unparseable Date =
+  no server clock → "age unknown" :194–197); :89 FileNotFoundError →
+  ProbeError with remediation; :91 CalledProcessError → ProbeError
+  carrying stderr; :103/:108 → ProbeError; :132/:152/:172 → ProbeError
+  with diagnostic; :139 version "?" best-effort (the health endpoint
+  answered); :253 → None (docstring :247–248); :334 _parse_iso → None
+  (bad ts = "age unknown", same clock discipline); :350 HTTPError →
+  tuple (the 404-vs-transport design decision); :363/:371/:379
+  stop-at-first-failure (PROBE_ORDER :46); :386 record (the optional
+  workbench_exists check :389–391 still runs after it); :606 → 500
+  with stderr detail (surface, don't swallow).
+- p4 (8 of 9 ruled out; p4:186 → Q2): :88 guarded :87–105; :130/:151/
+  :171 guarded; :251 → None; :342 guard-at-caller :87–105 (the row's
+  `failure_handled_here: "no"` is correct); :348 by design (transport
+  errors propagate to callers); :567 guarded by do_POST :604–609 → 500
+  with stderr. p4:186's `failure_handled_here: "yes"` is a mislabel
+  (absorbed into Q2).
+- p5 (34): consistent=29, cannot_tell=5, contradicted=0 (measured over
+  the kept jsonl, canonical; the subagent RETURN reported 26/5/0 —
+  summing to 31, not 34 — 8th recorded RETURN miscount; its "Ruled
+  out: 65" is also internally inconsistent — 66 is correct). The 5
+  cannot_tell: p5:554/p5:557 = browser/HTTP-spec Origin behavior (not
+  verifiable in-file; the `origin == ALLOWED_ORIGIN` check :560 is
+  consistent with it); p5:558 = design intent (status server and kiosk
+  both run as `pare` — bench/systemd/pare-bench-kiosk.service:37
+  User=pare); p5:577 = cross-project ArcticBase claim, corroborated
+  in-repo by the kiosk unit comment :62–64 citing §8.3; p5:578 =
+  corroborated by the kiosk unit's --incognito flag
+  (pare-bench-kiosk.service:67).
+- Rejects artifact (recorded per the template, not a verification
+  gap): p5_claims__bench_status_server.rejects.jsonl = 9 rows, all
+  quote_mismatch (the known multi-line-docstring-quote artifact class).
+  The row at source line 16 (claim "There are five probe candidates.",
+  verdict "contradicted" vs the 4-element PROBE_ORDER :46) is a FALSE
+  within-file-boundary contradiction, RESOLVED: spec §10
+  (docs/superpowers/specs/2026-09-06-arcticbase-artifacts-design.md:
+  487–490 — "When something does not arrive there are five
+  candidates: tailnet, ArcticBase, daemon, worker, drive" — five
+  diagnostic categories, not five probes). Not a lead. The p1/p2/p3/p4
+  rejects files are empty (0 rows).
+- The RETURN's F2 ("p1 on_expiry claims misleading") and F3 ("p4
+  failure_handled_here misattributes handling") are meta-observations
+  about the inventory pass's labels, not code findings — demoted to the
+  report's Notes; the underlying leads are ruled out above (judge the
+  quote, not the label).
+- PROBE_TIMEOUT = 3.0 (:57, rationale comment :56) is a design note;
+  not re-filed.
+- Pure-stdlib synchronous file running on the Pi (not this host) —
+  live-process checks N/A; the escape path verified against the
+  installed stdlib at /usr/lib/python3.12 (http/server.py:395–430;
+  socketserver.py:372–383 and :685–696; urllib/request.py:1342–1351).
+- Known evcheck artifact: one off-by-one evidence_line in the p5 input
+  (row for source line 356, first claim: cites 361 where the text sits
+  at :362) — noted in notes.md Inventory quality; the lead is sound.
+- Mechanical quote check over all 68 leads at dispatch time: 68/68
+  hits, 0 mismatches (whitespace-normalized single-line exact match, or
+  up-to-7-line span containment).
+- Synthesis re-adjudication (own ranged reads over all cited regions):
+  Q2 confirmed with the corrected mechanism and widened region; F2/F3
+  demoted; all 66 ruled-out rulings hold — no flips.

@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 16 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 17 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -18,7 +18,12 @@ synthesis: second synthesis-side flip;
 (Low — the post-SIGKILL `proc.wait(timeout=5)` :240 unguarded in finally
 :232), 30 ruled out; task 2/2 (p4+p5, 46 leads) → no findings, all 46
 ruled out; `scripts/live_worker_lifecycle.py` (single task, 71 leads) →
-no findings, all 71 ruled out). `pare/agent.py` is FULLY
+no findings, all 71 ruled out; `bench/status_server.py` (single task,
+68 leads) → Q2 filed (Low — `probe_heartbeat`'s second fetch :186 and
+the payload parses :180–:191 sit outside every try, so a transport or
+payload failure escapes collect's `except ProbeError` and the unguarded
+do_GET with NO HTTP response — the kiosk then blames the local status
+service), 66 ruled out). `pare/agent.py` is FULLY
 adjudicated — all 340
 leads; A1 is its only finding. `pare/tui/app.py` is FULLY adjudicated too
 — all 254 leads; zero findings. `pare/tui/panes/uart.py` is FULLY
@@ -27,7 +32,8 @@ adjudicated too — all 208 leads; A2 is its only finding.
 zero findings. `scripts/smoke_worker_commands.py` is FULLY adjudicated
 too — all 77 leads; Q1 its only finding.
 `scripts/live_worker_lifecycle.py` is FULLY adjudicated too — all 71
-leads; zero findings. Steps 3–8
+leads; zero findings. `bench/status_server.py` is FULLY adjudicated too
+— all 68 leads; Q2 its only finding. Steps 3–8
 pending (see "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
@@ -63,6 +69,8 @@ the 4 "nowhere" evidence rows, hand-checked genuine (notes.md step 1).
 | # | Finding | Where | Severity |
 |---|---|---|---|
 | Q1 | main's `finally` has an unguarded post-SIGKILL wait: `proc.wait(timeout=5)` (:240) sits in the `except subprocess.TimeoutExpired` handler (:238) inside the `finally` (:232) with NO nested try — if the child does not exit within 5 s of SIGKILL (uninterruptible kernel state / host wedge; SIGKILL is uncatchable, so the trigger is rare and there is no live misbehavior), the TimeoutExpired propagates out of main, skipping `logf.close()` (:241), the daemon-log print (:242–246), and `os.remove(log_path)` (:248) → the temp log leaks and the operator loses the printed daemon output in exactly the run where the daemon misbehaved (contents survive inside the leaked file — the interpreter's shutdown flush backstops the skipped close). In-repo asymmetry: the codebase's other daemon-kill path, `_terminate_child` (pare/tui/daemon_lifecycle.py:492–495), swallows the identical final post-SIGKILL TimeoutExpired (`except subprocess.TimeoutExpired: pass`); this finally does not. Defensive gap in the same class as A1/A2 — QoL/stability only (a leaked temp file + a lost log tail; never lost data or a false pass). Filed by subagent dispatch 15 task 1 (p1:240); synthesis re-adjudicated CONFIRMED by ranged reads (:213–256; daemon_lifecycle.py:484–495). | `scripts/smoke_worker_commands.py:232–250` (+ `pare/tui/daemon_lifecycle.py:492–495`) | Low |
+
+| Q2 | `probe_heartbeat`'s second fetch and both payload parses sit outside every try: the first fetch (:171, `fetch(f"{wb}/objects", timeout=PROBE_TIMEOUT)`) is in the try at :170 whose `except Exception` (:172–174) converts failures to `ProbeError`, but the second fetch (:186, `fetch(f"{wb}/objects/{oid}/content", timeout=PROBE_TIMEOUT)`) and the parse sites (`json.loads(body)` :180, the `o["id"]` lookup :181, `json.loads(body)` :189, `float(payload.get("stale_after_seconds") or 180)` :191) are unguarded — `probe_heartbeat` is the only probe with a bare second fetch (sibling contrast: `probe_arcticbase` guards both fetches :129–134/:150–154; `probe_workbench_exists` guards its fetch :250–254 → None). `http_fetch` (:346–351) converts only `HTTPError` to a tuple and propagates transport errors, so a transient failure or a malformed payload at :180–:191 raises `URLError`/`TimeoutError`/`JSONDecodeError`/`KeyError`/`TypeError`/`ValueError` — none a `ProbeError` — escaping `collect`'s per-probe `except ProbeError` (:363/:371/:379/:386) and the unguarded `collect(...)` in `do_GET` (:585–586). The escape ends in the stdlib with NO HTTP response (subagent RETURN's "generic 500" corrected by synthesis): a non-TimeoutError reaches `socketserver.process_request_thread` (socketserver.py:685–696) → `handle_error` (:372–383) — traceback to stderr, connection closed; a body-read `TimeoutError` is caught by `http.server.handle_one_request`'s `except TimeoutError` (http/server.py:403–430) — log only (`log_message` overridden to a no-op at :620–621) and connection closed. Consequence: the kiosk's `fetch('/status.json')` (:453) rejects and its catch (:487–494) paints "LOCAL STATUS SERVICE NOT ANSWERING (pare-bench-status)" (:491–492) — a remote transient or a malformed heartbeat payload is misattributed to LOCAL service death, inverting the distinction the page exists to preserve (docstring :5–10). Only the per-request thread dies (ThreadingHTTPServer, main :644; the kiosk's 10 s poll :527 recovers); no data loss; trigger is a transient failure between/after the fetches or a malformed payload — rare. Same defensive-gap class as A1/A2/Q1. No test pins :186 (tests/test_bench_status.py `_hb_fetch` :147–155 never raises on the content URL; the sibling pin `test_a_refused_connection_is_an_arcticbase_failure` :118–122 covers probe_arcticbase's first fetch only). Filed by subagent dispatch 17 (p1:186 + p4:186 deduped; the p4:186 row's `failure_handled_here: "yes"` is a mislabel absorbed here); the RETURN's F2/F3 label observations demoted to the report's Notes; 5th denied write, report persisted by synthesis after spot-checks (68/68 mechanical quote hits). | `bench/status_server.py:180–191` | Low |
 
 ## D — config and docs drift
 
@@ -613,6 +621,66 @@ under `docs/audit/qwen/verified/`.
     `docs/audit/qwen/verified/scripts_live_worker_lifecycle.1.verified.md`.
     **scripts/live_worker_lifecycle.py complete: 71/71 leads adjudicated;
     zero findings.**
+- `bench/status_server.py` (single task, 68 leads: p1(8)+p2(17)+p4(9)+
+    p5(34); p3 = `{"none": true}`): 1 finding, 66 ruled out → Q2 filed
+    [Q][Low] (the subagent's F1, corrected and widened by synthesis).
+    The second fetch (:186, `fetch(f"{wb}/objects/{oid}/content",
+    timeout=PROBE_TIMEOUT)`) and the payload parse sites (`json.loads`
+    :180/:189, the `o["id"]` lookup :181, `float(...)` :191) sit outside
+    every try (the try at :170 covers only the first fetch :171); a
+    transport failure or a malformed payload there raises URLError /
+    TimeoutError / JSONDecodeError / KeyError / TypeError / ValueError —
+    none a ProbeError — escaping collect's per-probe `except ProbeError`
+    (:363/:371/:379/:386) and the unguarded `collect(...)` in do_GET
+    (:585–586) to the stdlib, which answers with NO HTTP response
+    (non-TimeoutError → socketserver handle_error, traceback to stderr;
+    body-read TimeoutError → handle_one_request's except-TimeoutError,
+    log-only — log_message is a no-op at :620–621). The kiosk's
+    fetch('/status.json') :453 then rejects and its catch :487–494
+    paints "LOCAL STATUS SERVICE NOT ANSWERING (pare-bench-status)"
+    :491–492 — a remote transient or a malformed heartbeat payload
+    misattributed to local-service death (inverts the page's docstring
+    :5–10 distinction). Only the per-request thread dies
+    (ThreadingHTTPServer :644; the kiosk's 10 s poll :527 recovers); no
+    data loss; same defensive-gap class as A1/A2/Q1. Corrections to the
+    subagent RETURN: "sends a generic 500" → NO response sent; region
+    widened :186 → :180–:191; F2/F3 (label observations about the
+    inventory pass) demoted to the report's Notes (the p4:186
+    `failure_handled_here: "yes"` IS a mislabel — absorbed into Q2).
+    Ruled out: p1 7 of 8 (guarded fetches :129–134/:150–154/:170–174/
+    :250–254; guard-at-caller probe_network :87–105 at :342; by-design
+    propagation at :348; do_POST except :604–609 at :568; p1:186 → Q2);
+    p2 17/17 part A, all by design (ProbeError conversions with
+    diagnostics :89–95/:103–108/:132–152/:172; None = "unknown" at :74/
+    :253/:334; version "?" best-effort :139; HTTPError → tuple :350;
+    stop-at-first-failure :363/:371/:379; record :386; 500-with-stderr
+    :606); p4 8 of 9 (guarded :88/:130/:151/:171; None :251;
+    guard-at-caller :342; by-design propagation :348; do_POST except
+    :604–609 at :567; p4:186 → Q2); p5 34 (consistent=29,
+    cannot_tell=5, contradicted=0 measured over the kept jsonl — the
+    RETURN's 26/5/0 summed to 31, not 34: 8th recorded RETURN miscount;
+    the 5 cannot_tell resolved: p5:554/p5:557 browser/HTTP-spec Origin
+    behavior, p5:558 design intent — both units run as `pare` (kiosk
+    unit User=pare :37), p5:577 cross-project ArcticBase claim
+    (corroborated in-repo by the kiosk unit comment :62–64 citing §8.3),
+    p5:578 corroborated by the kiosk unit's --incognito :67). Rejects:
+    9 rows in the p5 rejects file, all quote_mismatch — the row at
+    source line 16 ("There are five probe candidates.", verdict
+    "contradicted" vs the 4-element PROBE_ORDER :46) is a FALSE
+    within-file-boundary contradiction, resolved by spec §10
+    (docs/superpowers/specs/2026-09-06-arcticbase-artifacts-design.md:
+    487–490: five diagnostic categories — tailnet, ArcticBase, daemon,
+    worker, drive — not five probes); not a lead; the p1/p2/p3/p4
+    rejects files are empty. No test pins :186 (tests/test_bench_status.
+    py `_hb_fetch` :147–155 never raises on the content URL; the
+    sibling pin :118–122 covers probe_arcticbase only). Mechanical quote
+    check: 68/68 hits, 0 mismatches. Write tool denied (5th denied
+    write); report persisted by synthesis after spot-checks (synthesis's
+    own ranged reads over all cited regions confirm all 68 rulings — no
+    flips):
+    `docs/audit/qwen/verified/bench_status_server.1.verified.md`.
+    **bench/status_server.py complete: 68/68 leads adjudicated; Q2 its
+    only finding.**
 
 ## Inventory quality
 
@@ -702,12 +770,13 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 36 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 35 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
   `scripts/smoke_worker_commands.py` complete — Q1 its only finding;
-  `scripts/live_worker_lifecycle.py` complete — zero findings).
+  `scripts/live_worker_lifecycle.py` complete — zero findings;
+  `bench/status_server.py` complete — Q2 its only finding).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -787,7 +856,21 @@ notes.md: the earlier transcript of this list had dropped
   (new sub-flavor); p4 kind-mislabels #5–#7; report persisted by synthesis
   after spot-checks (4th denied write). **FILE COMPLETE: 71/71 leads
   adjudicated; zero findings**
-- [ ] `bench/status_server.py` p1(8)+p2(17)+p4(9)+p5(34)=68
+- [x] `bench/status_server.py` p1(8)+p2(17)+p4(9)+p5(34)=68 (single
+  task) — DONE: Q2 filed [Q][Low] (`probe_heartbeat` second fetch :186 +
+  parse sites :180–:191 unguarded → escape past collect's
+  except-ProbeError and the unguarded do_GET to the stdlib handler with
+  NO HTTP response; the kiosk then blames the local status service), 66
+  leads ruled out (p1 7 of 8, p2 17/17 part A, p4 8 of 9, p5 34 — p5
+  measured 29 consistent / 5 cannot_tell / 0 contradicted over the input
+  jsonl); subagent RETURN's "generic 500" mechanism corrected (no
+  response), region widened :186 → :180–:191, F2/F3 label observations
+  demoted to Notes, p5 RETURN miscount (26/5/0, sum 31) = 8th recorded;
+  9 p5 rejects all quote_mismatch, incl. the row-16 "five probe
+  candidates" FALSE contradiction resolved by spec §10 (five diagnostic
+  categories, not five probes); report persisted by synthesis after
+  spot-checks (5th denied write). **FILE COMPLETE: 68/68 leads
+  adjudicated; Q2 its only finding**
 - [ ] `pare/tui/panes/base.py` p1(11)+p2(4)+p3(28)+p5(13)=56
 - [ ] `pare/commands/health.py` p1(3)+p2(5)+p4(2)+p5(40)=50
 - [ ] `pare/project_slug.py` p2(2)+p4(4)+p5(43)=49
