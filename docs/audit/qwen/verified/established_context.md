@@ -816,3 +816,140 @@ non-denied write of the audit): 0 findings, all 56 ruled out.
   :204–221) + `_observed_should_flush` grep + base.py:120–199 (the
   timer chain above); all 56 rulings hold, no flips; the report
   landed on disk written by the subagent (spot-checked).
+pare/tui/daemon_lifecycle.py (dispatch 14, task 1/2 — 66 leads:
+p1:1-13, p2:1-34, p3:1-5, p4:1-14; report
+docs/audit/qwen/verified/pare_tui_daemon_lifecycle.1.verified.md,
+persisted by synthesis after spot-checks — the subagent's write was
+denied): 0 findings, all 66 ruled out.
+
+- Module character (ruling basis for the whole file): pure-stdlib
+  BLOCKING code — no asyncio import, zero `await` statements anywhere —
+  called from the TUI on a worker thread via `run_in_executor`
+  (app.py:641). All 34 p2 leads are therefore part-A; part-B/C is
+  impossible in this file. `_owned`/:81 + `_owned_lock`/:82 are a
+  threading-domain lock (threading.Lock), NOT an event-loop construct.
+- p1 (all 13): the four deadline loops — `_wait_for_starting_daemon`
+  :157–172, `_wait_for_concurrent_spawn` :340–346, the `_spawn_locked`
+  readiness poll :451–470, `_wait_exited` :499–505 — are all bounded by
+  `time.monotonic() + <timeout param>` and return/`break` on expiry
+  (`_spawn_locked` breaks at :468–469 then kills via `_terminate_child`
+  :473 and returns `_failed` :477–481). `_terminate_child` :484–495 is
+  a LINEAR TERM→KILL escalation, not a loop: SIGTERM :485 →
+  `child.wait(timeout=_TIMEOUT_TERM_WAIT=2.0)` :487 catches
+  `TimeoutExpired` :489–490 → SIGKILL :491 → `child.wait(
+  timeout=_TIMEOUT_KILL_WAIT=2.0)` :493, final `TimeoutExpired`
+  swallowed :494–495. Poll sleeps: `_POLL_INTERVAL=0.1` (:69) /
+  `_REAP_POLL_INTERVAL=0.05` (:70). No unbounded wait path exists.
+  p1 leads at :522/:538 are mislabeled `lock` — they are
+  `with _owned_lock:` context-manager lines (release-guaranteed), not
+  waits.
+- p2 (all 34, part-A only): every except in the file is either
+  documented flow control (FileNotFoundError → spawn-proceed :277/:366,
+  unlink race :383, pipe-EOF BlockingIOError :142/:214), operator-
+  visible (`_failed(...)` returns :287/:289/:311/:321/:385/:389/:391,
+  permission denied :390, OSError :391), designed fallback (mkdir/log
+  open OSError → PIPE fallback :296/:307/:399), or cleanup-in-finally
+  (sockets, pipes, lock fds; `reap`'s finally-pop :536–539 — an
+  "abandoned" child deliberately STAYS in `_owned`, comment :535).
+  `_terminate_child`'s two `TimeoutExpired: pass` (:489, :494) are the
+  designed escalation steps, never a lost error — the caller pops the
+  child and returns `_failed` (:473–475).
+- p3 (all 5): every `_owned` access site — five total: :438–439
+  (insert), :461–462 (exit-during-startup pop), :474–475 (timeout pop),
+  :522–523 (reap get), :538–539 (reap finally pop) — is inside
+  `with _owned_lock:`. `reap` takes the Popen REFERENCE under the lock
+  and then signals/waits on the object OUTSIDE the lock (correct: the
+  reference keeps the zombie, so the PID stays valid; the lock must not
+  be held across a multi-second wait). No read-then-act race across a
+  lock drop.
+- p4 (all 14): guarded or delegated. Stale-socket `os.unlink` :381 —
+  all four preconditions of the module docstring :27–29 in place:
+  caller holds the spawn lock (:359 docstring "Caller holds the spawn
+  lock"), a fresh connect was just refused (the
+  `ConnectionRefusedError` branch :368), `_not_a_socket` False (:373),
+  `_bound_in_kernel is False` re-checked immediately before the unlink
+  (:375–376); FileNotFoundError race → pass :383, other OSError →
+  `_failed` :385–388. `temp_log.unlink` on spawn failure :430 guarded at
+  :431–432. `_signal_group` :187–198: `os.killpg` only after
+  `pgid == pid and pgid != os.getpgrp()` :192, else `os.kill(pid, sig)`
+  :195 — never the TUI's own process group;
+  `ProcessLookupError`/`PermissionError` → False :196–197. `os.open`
+  lock :310 and spawn :426 → `_failed` with the reason. `/proc/net/
+  unix` read :140 OSError → None (fail-closed :142–143). mkdirs
+  :295/:306 → documented PIPE-fallback :292–293/:300–301.
+  `os.environ.copy()` :413 is local construction, no I/O.
+- Cross-file: the app.py p5:104 timeout-shape claim (dispatch 8 task 3)
+  re-verifies TRUE against this file: `startup_timeout: float = 5.0`
+  :256, SIGTERM :485 → SIGKILL :491, reap :508.
+- Inventory artifacts: p4 kind-mislabel instance #4 (p4:485/491/529/
+  532 the `_signal_group` killpg calls labeled `system_info`;
+  p4:295/306 the two `mkdir` calls labeled `fs_query`). New rejects
+  artifact class: this file's p4 rejects (126 `not_json` fragments)
+  reconstruct to EXACTLY the 14 kept objects (multi-line JSON emission
+  + line-based gate); the p5 rejects (693 fragments) reconstruct to the
+  76 kept objects PLUS one malformed object lost to line-split recovery
+  (source line 264, the spawn_cmd-default claim — verified TRUE by
+  synthesis, recorded in the task 2 report Notes, not re-filed).
+- The subagent's RETURN verdict count (0/66) matched the mechanical
+  quote check (0/66 mismatches) — no miscount (standing count rule).
+- Synthesis re-adjudication: 0 subagent CONFIRMEDs to re-adjudicate;
+  spot-checks (own ranged reads, all rulings hold): the four deadline
+  loops (:157–172, :340–346, :451–470, :499–505), `_terminate_child`
+  (:484–495), the five `_owned` sites + the "abandoned"
+  stay-in-`_owned` path (:535/:538–539), the unlink preconditions
+  (:368–384), `_signal_group` (:187–198). No flips.
+pare/tui/daemon_lifecycle.py (dispatch 14, task 2/2 — 76 leads: p5:1-76,
+citing source lines 5–520; report
+docs/audit/qwen/verified/pare_tui_daemon_lifecycle.2.verified.md,
+persisted by synthesis after spot-checks — the subagent's write was
+denied): 0 findings, all 76 ruled out (75 as returned + 1 flip).
+**FILE NOW FULLY ADJUDICATED — 142 leads across tasks 1–2 (66 + 76);
+zero findings.**
+
+- p5:1–76 verdicts (measured mechanically over the input lines,
+  canonical): consistent=70, cannot_tell_from_this_file=6 (p5:35, 39,
+  51, 62, 65, 66), contradicted=0. The subagent's RETURN verdict counts
+  (72/4/0) MISMATCH the measured input — it re-classified p5:51 and
+  p5:65 (both cannot_tell in the input); 6th recorded miscount instance
+  (standing count rule: measured over the input jsonl is canonical vs the
+  RETURN).
+- The 6 cannot_tell are all OS/system-level behaviors and none
+  contradicts the file: p5:35 (connect to a regular file/dir raises
+  ConnectionRefusedError — :118), p5:39 (abstract sockets appear as
+  @name — :131), p5:51 (a full pipe blocks the daemon's writes — :227),
+  p5:62 (a lock-less systemd starter may have bound — :372), p5:65
+  (Popen close_fds stdlib default — :411, resolved TRUE by synthesis),
+  p5:66 (a lock holder wedges later launches — :412, true: the holder
+  blocks LOCK_EX|LOCK_NB at :316 → wait, not spawn).
+- FLIP (second synthesis-side flip of this audit; first was app.py
+  :684, dispatch 7 task 1): the subagent's F1 [W][Low] on p5:65 ("the
+  close_fds=True default is not set in code; if Python's default ever
+  changed the doc would mislead") is RULED OUT — the claim is TRUE of
+  the runtime: the venv Python 3.12.3 `subprocess.Popen.__init__`
+  signature carries an explicit `close_fds=True` default (verified
+  in-venv via inspect.signature); `popen_kwargs` (:415–421) does not set
+  it; `_default_spawn` (:183–186) passes `**popen_kwargs` to
+  `subprocess.Popen` (:186). No docs-vs-code drift today; the F1
+  rationale is speculative future drift, which the method excludes ("do
+  not invent issues the lead does not point at").
+- Rejects artifact (recorded per the task brief, not a gap): the 693
+  not_json fragments of the p5 rejects file reconstruct to EXACTLY the
+  76 kept objects PLUS one malformed object lost to line-split recovery
+  (source line 264, the spawn_cmd-default claim — unescaped quotes broke
+  the JSON; its verdict was "consistent"). Verified TRUE by synthesis:
+  :258 `spawn_cmd: list[str] | None = None`, :270 `cmd = list(spawn_cmd)
+  if spawn_cmd is not None else ["pare-daemon"]`. Not a lead, not a
+  finding.
+- Quote check (synthesis, mechanical over all 76 input lines,
+  whitespace-normalized single-line + up-to-7-line span containment):
+  0 mismatches.
+- Synthesis re-adjudication: the 1 subagent CONFIRMED (F1) flipped to
+  ruled out; spot-checks (own ranged reads, all rulings hold): reap
+  escalation (:508–539 — p5:24–27, :71–76), flock non-blocking +
+  finally release/close on all paths (:309–333 — p5:11/12/23),
+  _read_pipe_head non-blocking + 4096 cap (:201–222, :73 — p5:19,
+  :48/49), _bound_in_kernel 7-column split + fail-closed None
+  (:126–148 — p5:37/38, :40–43), lock path + _LOCK_NAME ("pare-spawn.
+  lock") (:299–304, :75 — p5:54), close_fds chain (:183–186, :410–421 —
+  p5:64/65). A2 (uart.py) and uart.py's adjudicated p4 guards
+  (:236–240, :390–391, :466–478) were NOT re-filed.

@@ -3,17 +3,23 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 13 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 14 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
 out by synthesis: first synthesis-side flip of this audit; tasks 2/4–4/4
 → no findings, all leads ruled out; `pare/tui/panes/uart.py` task 1/4 →
 A2 filed (Low), 35 leads ruled out; tasks 2/4–4/4 → no findings, all
-leads ruled out). `pare/agent.py` is FULLY adjudicated — all 340
+leads ruled out; `pare/tui/daemon_lifecycle.py` task 1/2 (p1+p2+p3+p4,
+66 leads) and task 2/2 (p5, 76 leads) → no findings, all 142 ruled out —
+the subagent's p5 F1 (the close_fds doc gap) flipped to ruled out by
+synthesis: second synthesis-side flip). `pare/agent.py` is FULLY
+adjudicated — all 340
 leads; A1 is its only finding. `pare/tui/app.py` is FULLY adjudicated too
 — all 254 leads; zero findings. `pare/tui/panes/uart.py` is FULLY
-adjudicated too — all 208 leads; A2 is its only finding. Steps 3–8
+adjudicated too — all 208 leads; A2 is its only finding.
+`pare/tui/daemon_lifecycle.py` is FULLY adjudicated too — all 142 leads;
+zero findings. Steps 3–8
 pending (see "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
@@ -438,6 +444,54 @@ under `docs/audit/qwen/verified/`.
    first non-denied write of the audit; spot-checked).
    **pare/tui/panes/uart.py complete: 208/208 leads adjudicated across
    tasks 1–4 (36 + 59 + 57 + 56); A2 its only finding.**
+ - 2026-11-18 dispatch 14/52 (1 of 2) — pare/tui/daemon_lifecycle.py,
+   task 1 = p1(13)+p2(34)+p3(5)+p4(14) = 66 leads
+   (`p1_timeouts_waits` / `p2_exceptions_tasks` / `p3_state_writes` /
+   `p4_external_effects` files): 0 confirmed, 66 ruled out. Highlights:
+   the module is pure-stdlib blocking code (no asyncio, zero awaits) run
+   on a worker thread (app.py:641 `run_in_executor`), so all 34 p2 leads
+   are part-A; the four deadline loops — `_wait_for_starting_daemon`
+   :157–172, `_wait_for_concurrent_spawn` :340–346, the `_spawn_locked`
+   readiness poll :451–470, `_wait_exited` :499–505 — are all bounded by
+   `time.monotonic() + timeout` parameters (`startup_timeout` default 5.0,
+   :256), and `_terminate_child` is a linear TERM→KILL escalation
+   (:485→:491) whose two `child.wait` calls (:487, :493) each catch
+   `subprocess.TimeoutExpired` (2.0s waits, :71–72) — no unbounded wait
+   path exists. All five `_owned` access sites (:438–439, :461–462,
+   :474–475, :522–523, :538–539) sit under `with _owned_lock:`
+   (`threading.Lock`, :82); `reap` takes the Popen reference under the
+   lock, then signals/waits on the object outside it; the "abandoned"
+   reap result deliberately stays in `_owned` (:535). The stale-socket
+   unlink (:381) requires the held spawn lock + a fresh connect refusal +
+   `_not_a_socket` False (:373) + `_bound_in_kernel is False`
+   (:375–376); the temp-log unlink on spawn failure (:430) is guarded at
+   :431–432. `_signal_group` signals the process group only after
+   `pgid == pid and pgid != os.getpgrp()` (:187–198), falling back to
+   `kill(pid)` otherwise — never the TUI's own group. The app.py p5:104
+   timeout-shape claim (dispatch 8 task 3) re-verifies TRUE against
+   :256/:485–491/:508. Subagent RETURN 0 findings / 66 ruled out matched
+   the mechanical quote check (0/66 mismatches); write tool denied,
+   report persisted by synthesis after spot-checks:
+   `docs/audit/qwen/verified/pare_tui_daemon_lifecycle.1.verified.md`.
+ - 2026-11-19 dispatch 14/52 (2 of 2) — pare/tui/daemon_lifecycle.py,
+   task 2 = p5(76) leads (`p5_claims` file): 0 confirmed, 75 ruled out.
+   p5 verdicts (measured mechanically over the input lines, canonical):
+   70 consistent / 6 cannot_tell / 0 contradicted; the 6 cannot_tell
+   (p5:35/39/51/62/65/66) are OS/system-level behaviors, none contradicting
+   the file. p5:65's close_fds-default claim resolved TRUE by synthesis
+   (venv Python 3.12.3 `Popen.__init__` signature shows an explicit
+   close_fds=True default; :415–421 does not set it; `_default_spawn`
+   :186 passes `**popen_kwargs`). The subagent's F1 (the p5:65 "close_fds
+   not explicit" doc gap, [W][Low]) was FLIPPED to ruled out by synthesis
+   — speculative future drift, no docs-vs-code drift today: second
+   synthesis-side flip of this audit (first: app.py :684). The subagent's
+   RETURN verdict counts (72/4/0) mismatch the measured input (70/6/0) —
+   it re-classified p5:51 and p5:65; miscount recorded (6th instance).
+   Mechanical quote check 0/76; write tool denied, report persisted by
+   synthesis after spot-checks:
+   `docs/audit/qwen/verified/pare_tui_daemon_lifecycle.2.verified.md`.
+   **pare/tui/daemon_lifecycle.py complete: 142/142 leads adjudicated
+   across tasks 1–2 (66 + 76); zero findings.**
 
 ## Inventory quality
 
@@ -471,10 +525,29 @@ stopped — cite the commands there):
   pare/tui/daemon_lifecycle.detect_or_spawn, whose shielded await is
   guarded at :654–660; pare/tui/panes/uart.py:237/389/467 — all 3 p4
   leads labeled `db`: an MCP read, a device write, a daemon-session
-  send, instance #3). Scope overruns accepted and recorded (the
+  send, instance #3; pare/tui/daemon_lifecycle.py p4:485/491/529/532 —
+  the `_signal_group` killpg calls labeled `system_info`, and p4:295/306
+  — the two `mkdir` calls labeled `fs_query`, instance #4). Scope
+  overruns accepted and recorded (the
   over-covered rows are excluded from the next task's brief):
   pare/agent.py p3:34–49 (instance #1), pare/tui/app.py p3:36–55
   (instance #2).
+- New rejects artifact class (dispatch 14, 2026-11-18): the
+  `p4_external_effects__pare_tui_daemon_lifecycle.rejects.jsonl` (126
+  fragments) and `p5_claims__pare_tui_daemon_lifecycle.rejects.jsonl`
+  (693 fragments) are `not_json` line fragments from MULTI-LINE JSON
+  emission (the pass printed each object across lines; the line-based
+  gate recorded fragments). The p4 fragments reconstruct to EXACTLY the
+  same 14 objects as the kept jsonl (0 lost). The p5 fragments
+  reconstruct to the same 76 kept objects PLUS one malformed object lost
+  to line-split recovery (source line 264: claim "The spawn_cmd
+  parameter defaults to [`\"pare-daemon\"`]" — unescaped quotes broke
+  the JSON — about `detect_or_spawn`, verdict "consistent"). Synthesis
+  verified that claim TRUE by full source read (:258
+  `spawn_cmd: list[str] | None = None`, :270 `cmd = list(spawn_cmd) if
+  spawn_cmd is not None else ["pare-daemon"]`); it is recorded in the
+  task 2 report Notes and NOT re-verified as a lead (the kept 76 covers
+  the same source range). No other pass showed this artifact.
 
 ## Tests
 
@@ -495,9 +568,10 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 39 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 38 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
-  findings; `pare/tui/panes/uart.py` complete — A2 its only finding).
+  findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
+  `pare/tui/daemon_lifecycle.py` complete — zero findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -555,7 +629,12 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/tui/panes/uart.py` p4(3)+p5:1-56=59 (task 2/4) — DONE: 0 findings, 59 leads ruled out (p4 3/3 guarded — the device write and both log paths; p5 40 consistent / 16 cannot_tell / 0 contradicted, mechanically measured); p4 kind-mislabel (all 3 kind `db`) recorded; report persisted by synthesis after spot-checks
 - [x] `pare/tui/panes/uart.py` p5:57-113=57 (task 3/4) — DONE: 0 findings, 57 leads ruled out (43 consistent / 14 cannot_tell / 0 contradicted, mechanically measured; subagent aggregate miscount 40/15 corrected); 6 cross-file claim groups resolved TRUE by synthesis (base.py :108/:191 session assignments, :129 no-limit read, :157–163 sync `_succeed`, :165–197 retry timer; ConsoleSlice docstring sources/base.py:48–53; mcp SDK 404 → "Session terminated"); 3 cannot_tell left as-is (p5:105/106 Textual/RichLog internals, p5:108 test-file claim); report persisted by synthesis after spot-checks
 - [x] `pare/tui/panes/uart.py` p5:114-169=56 (task 4/4) — DONE: 0 findings, 56 leads ruled out (47 consistent / 9 cannot_tell / 0 contradicted, mechanically measured — subagent RETURN matched, no miscount); p5:161 resolved cross-file by synthesis (`advance` :248, gated :247, sole caller of `_flush_observed`; base timer base.py:176 → _poll_tick → advance :182); A2 (both regions inside this task's source range) + the adjudicated p4 guards NOT re-filed; report written by the subagent itself — first non-denied write of the audit. **FILE COMPLETE: 208/208 leads adjudicated across tasks 1–4 (36 + 59 + 57 + 56); A2 its only finding**
-- [ ] `pare/tui/daemon_lifecycle.py` p1(13)+p2(34)+p3(5)+p4(14)+p5(76)=142 (2 tasks)
+- [x] `pare/tui/daemon_lifecycle.py` p1(13)+p2(34)+p3(5)+p4(14)+p5(76)=142
+  (2 tasks; task 1 = p1+p2+p3+p4 = 66, task 2 = p5 = 76) — tasks 1–2 all
+  DONE; **FILE COMPLETE: 142 leads fully adjudicated across tasks 1–2
+  (66 + 76); zero findings**
+  - [x] task 1/2 (p1+p2+p3+p4, 66 leads) — done 2026-11-18, 0 findings
+  - [x] task 2/2 (p5, 76 leads) — done 2026-11-19, 0 findings (70 consistent / 6 cannot_tell / 0 contradicted, mechanically measured); subagent F1 (p5:65 close_fds doc gap) flipped to ruled out by synthesis — second flip; subagent RETURN counts 72/4 corrected to measured 70/6; report persisted by synthesis after spot-checks
 - [ ] `scripts/smoke_worker_commands.py` p1(8)+p2(23)+p4(23)+p5(23)=77 (2 tasks)
 - [ ] `scripts/live_worker_lifecycle.py` p1(1)+p2(3)+p3(39)+p4(14)+p5(14)=71
 - [ ] `bench/status_server.py` p1(8)+p2(17)+p4(9)+p5(34)=68
