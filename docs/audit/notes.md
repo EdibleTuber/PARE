@@ -438,6 +438,84 @@ inference-server audit. This file is the handoff state for a fresh session.
   pare/commands/health.py (50 leads: p1:3 + p2:5 + p4:2 + p5:40 — HAS
   p4 leads; include the p4 schema in the brief); re-check the egpu
   slot first.
+- 2026-11-19: dispatch 19/52 closed — pare/commands/health.py (50
+  leads: p1:3 + p2:5 + p4:2 + p5:40, single task 1/1; p3 =
+  {"none": true}). One foreground reviewer-egpu (egpu slot re-verified
+  immediately before dispatch: expected only the two Qwen models
+  loaded; a THIRD model observed — gemma-4-26b-a4b-it-q4_k_m present
+  but loaded_on=[] (idle, never loaded) — inventory deviation,
+  flagged for close-out, proceeded). Pre-dispatch: mechanical quote
+  check over all 50 kept leads: 50/50 hits, 0 mismatches (whitespace-
+  normalized single-line exact match or ≤7-line span containment;
+  script at /tmp/opencode/pare-audit/quote_check_health19.py).
+  Subagent RETURN: 1 CONFIRMED (W1) + all 49 others ruled out; p5
+  measured over the kept jsonl = 23 consistent / 17 cannot_tell / 0
+  contradicted — RETURN matched exactly, NO miscount this dispatch
+  (8th recorded miscount tally unchanged). Write tool DENIED (7th
+  denied write of the audit — 7 denied vs 2 non-denied) → synthesis
+  persisted the returned report content after spot-checks (own full
+  re-reads this session: health.py all 188 lines, arcticbase.py all
+  213, project_slug.py all 148, plus all 5 lead jsonls + the p5
+  rejects): docs/audit/qwen/verified/pare_commands_health.1.verified.
+  md. W1 [W][Low] CONFIRMED and filed (FIRST W of the audit): the
+  :63 comment "cannot happens given the guard above" on
+  except NotConfigured is false — a slash-only URL (e.g. "///")
+  passes the :55 falsy guard; ArcticBaseClient.__init__
+  (arcticbase.py:70–74) does (base_url or "").rstrip("/") at :72 with
+  no raise (client built at health.py:59, OUTSIDE the :60 try); _api
+  (arcticbase.py:78–86) then raises NotConfigured from inside
+  client.health (health.py:61, INSIDE the :60–73 try) → caught by the
+  :63 handler, informative line :64, no crash. Impact: misleading
+  comment only. Except ordering verified correct (child :63 before
+  parent :65; NotConfigured ⊂ ArcticBaseError, arcticbase.py:49/:45).
+  Derived from p5 row 10 (within-file "consistent" vs :55 — true and
+  incomplete — overturned by chain-following into arcticbase.py).
+  Stands against the dispatch-14 precedent (that F1 was flipped as
+  speculative future drift; W1 asserts "cannot happen" of PRESENT
+  code, falsified by a concrete input). Synthesis corrections to the
+  report (2): (1) subagent p2-A:63 text "Dead code (guard at :55)"
+  contradicted W1 → corrected to "defensive handler for a
+  near-impossible state; informative, not silent"; (2) p2-A:94 cite:
+  ProjectSlugError is at project_slug.py:45 — :49 is the
+  NoProjectError subclass (raised at project_slug.py:145–148).
+  Notable rulings: p4:93 Path.home() — env lookup, no I/O, no
+  external effect; only theoretical raise (HOME unset AND no pwd
+  entry → RuntimeError) unreachable in the daemon context (systemd
+  user service — user manager sets HOME;
+  deploy/systemd/pare-daemon.service has no HOME env line) and would
+  not be caught anyway (:90–98 except is ProjectSlugError-specific);
+  the row's failure_handled_here: "no" is a p4 kind-mislabel of a
+  non-effect. p5 rejects: 2 rows, both quote_mismatch docstring-tail
+  artifacts (`beating."""` src :51; `away from the bench."""` src
+  :84) — both claim families covered by kept rows (the :51 row's
+  three-separable-facts claim kept at :49/:50 consistent; the :84
+  row's claim kept at :83 cannot_tell) — no lost leads. EV-134
+  (p5:133): evidence_line 134 vs quoted text at :133 (one line off;
+  already in Inventory quality above) — lead sound, noted in report.
+  Corroboration re-verified this session: no worker-side bench_status
+  tool in the repo — the only component is the Pi-local status server
+  bench/status_server.py (dispatch 17); tests/test_health_arcticbase.
+  py:107 only pins health.py's "needs the worker's own bench_status
+  tool" wording. established_context Confirmed-findings: W1 appended
+  after A2 (pattern: Q1/Q2 were skipped there — no backfill this
+  dispatch); no p3 leads, nothing to backfill. State files updated
+  (findings.md Status/W table/Ruled-out/Not-yet-covered/checklist;
+  established_context.md; this entry). Gate: pytest --collect-only -q
+  = 670 (including the 15 docs/audit/qwen/test_run_inventory.py gate
+  tests). Commit: audit docs only (findings.md, notes.md,
+  established_context.md, pare_commands_health.1.verified.md); the 4
+  untracked leftovers (docs/superpowers/plans/2026-10-06-artifact-
+  wiring-p4.md, mutants-task-3-and-1.yaml, mutations-task-5.yaml,
+  test-write.txt) stay untracked; out/ stays gitignored. Tally: 19 of
+  52 closed; fully adjudicated files now 9 (pare/agent.py A1;
+  pare/tui/app.py zero; pare/tui/panes/uart.py A2;
+  pare/tui/daemon_lifecycle.py zero; scripts/smoke_worker_commands.py
+  Q1; scripts/live_worker_lifecycle.py zero; bench/status_server.py
+  Q2; pare/tui/panes/base.py zero; pare/commands/health.py W1). Next
+  dispatch 20/52: pare/project_slug.py (49 leads: p2:2 + p4:4 +
+  p5:43 — HAS p4 leads; include the p4 schema in the brief); re-check
+  the egpu slot first (expect only the two Qwen models loaded; gemma
+  currently present but unloaded).
 
 ## Inventory quality
 

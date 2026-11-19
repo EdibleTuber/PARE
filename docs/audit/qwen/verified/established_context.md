@@ -80,6 +80,33 @@ rulings are appended here as dispatches complete.
   mislabeled part-B); synthesis re-adjudicated CONFIRMED 2026-11-18 by
   ranged reads.
 
+- W1 [W][Low] (pare/commands/health.py:63, + pare/arcticbase.py:70–86):
+  the comment on `except NotConfigured` (:63, "cannot happen given the
+  guard above") is false. The guard (:55) rejects only a FALSY url, so a
+  slash-only value (e.g. "///") passes it; `ArcticBaseClient.__init__`
+  (pare/arcticbase.py:70–74) does `(base_url or "").rstrip("/")` (:72)
+  with no raise (the client is built at health.py:59, outside the :60
+  try), and `_api` (pare/arcticbase.py:78–86) then raises
+  `NotConfigured` from inside `client.health` (health.py:61, within the
+  :60–73 try) — caught by the very handler the comment says is dead,
+  which sets the informative `not configured: {exc}` line (:64). No
+  crash, no traceback, no silent swallow; except ordering is correct
+  (NotConfigured is a child of ArcticBaseError, arcticbase.py:49 vs
+  :45; the child clause :63 precedes the parent :65). Impact: a
+  misleading comment only — for a set-but-fully-slash URL the operator
+  is told "not configured" when a URL was set. [W][Low] — not the
+  speculative-future-drift class: the comment affirmatively asserts
+  "cannot happen" of present code and a concrete reachable input
+  falsifies it (contrast the dispatch-14 close_fds F1, flipped out as
+  future drift). Derived from p5:10 (within-file verdict "consistent"
+  against the :55 guard — true and incomplete; overturned by synthesis
+  chain-following into pare/arcticbase.py). Filed from dispatch 19
+  (pare_commands_health.1.verified.md); synthesis re-adjudicated
+  CONFIRMED 2026-11-19 by ranged reads (health.py:46–77;
+  arcticbase.py:45–86, :104–108). Relevant to the upcoming
+  pare/arcticbase.py dispatch (21/52): the :72 no-raise rstrip and the
+  :79–85 `_api` raise pair IS the mechanism.
+
 ## Ruled-out rulings (append as dispatches complete)
 
 pare/agent.py (dispatch 1, task 1/5 — 84 leads: p1:1-3, p2:1-32, p3:1-49;
@@ -1350,3 +1377,94 @@ NOW FULLY ADJUDICATED (56 leads in a single task).
   session, else `await self.source.send(self.session, data)`); the
   uart.py/app.py cross-file resolutions earlier in this file remain
   valid.
+
+pare/commands/health.py (dispatch 19, task 1/1 — 50 leads:
+p1(3)+p2(5)+p4(2)+p5(40); p3 = {"none": true}, zero p3 leads; report
+docs/audit/qwen/verified/pare_commands_health.1.verified.md, persisted
+by synthesis after the 7th denied write): W1 filed (the first W of the
+audit — see Confirmed findings), 49 ruled out. FILE NOW FULLY
+ADJUDICATED (50 leads in a single task).
+
+- Module character: the /health status command (Health.run :26–43) —
+  pure reporting, no state writes; four line-builder helpers
+  (_arcticbase_lines :46–77, _project_line :80–99, _heartbeat_line
+  :102–117, _artifact_root_lines :130–151, _worker_lines :154–188).
+  The single external effect is the probe: `ArcticBaseClient.health`
+  (arcticbase.py:104–108) via `asyncio.to_thread` (:61), bounded by the
+  deliberate 2.0 s `_PROBE_TIMEOUT` (:16, rationale :13–15 — "Short on
+  purpose").
+- p1 (3 of 3 ruled out): :16 `_PROBE_TIMEOUT = 2.0` — deliberate
+  (:13–15) and bounded: the timeout is enforced at arcticbase.py:94
+  (`urlopen(req, timeout=self._timeout)`); expiry → `Unreachable`
+  (arcticbase.py:99–100) → handled at health.py:65. :59 the
+  `ArcticBaseClient(...)` construction does no I/O (the constructor,
+  arcticbase.py:70–74, is rstrip-only; nothing can expire at
+  construction — the row's `on_expiry: "not caught in this function"`
+  is a label artifact: expiry surfaces later through `client.health`
+  into the :60–73 try). :61 the `await asyncio.to_thread(client.health)`
+  wait is bounded by the arcticbase.py:94 socket timeout; every failure
+  mode is caught :63/:65/:67.
+- p2 (5 of 5 ruled out, all part A): :63 — the handler IS reachable
+  (W1: a slash-only URL reaches it); the corrected ruling is
+  "defensive handler for a near-impossible state; informative (:64),
+  not silent" — the defect is the comment, filed as W1, not the
+  handler. :65 by design — `Unreachable` (arcticbase.py:100) /
+  `PublishFailed` (arcticbase.py:107) etc. → the informative
+  "UNREACHABLE — {exc}" line :66. :67 deliberately broad, documented
+  :68–72 (the malformed-URL ValueError rationale; a status command
+  degrades to a bad line, never a traceback). :94 expected fact, not an
+  error — `NoProjectError` (project_slug.py:49, subclass of
+  `ProjectSlugError` at project_slug.py:45) is raised at
+  project_slug.py:145–148 when the walk-up finds no marker; the
+  rationale :95–97, the informative line :98. :125 documented
+  best-effort — the docstring :121 ("Never guesses: an unparseable
+  stamp says nothing") and the `return ""` :126.
+- p4 (2 of 2 ruled out): :61 (kind http) guarded — the call sits
+  inside the :60–73 try; every failure mode handled :63/:65/:67; the
+  row's `failure_handled_here: "yes"` is correct. :93 (kind fs_query)
+  `Path.home()` — an environment lookup (os.environ HOME, pwd
+  fallback), no I/O, no external effect; its only theoretical raise
+  (HOME unset AND no pwd entry → RuntimeError) is unreachable in the
+  daemon context (HOME is set for the systemd user service) and would
+  in any case not be caught (the :90–98 except is
+  ProjectSlugError-specific) — the ruling holds independently on "no
+  external effect"; the row's `failure_handled_here: "no"` is a
+  mislabel of a non-effect (the p4 kind-mislabel class again).
+- p5 (40): consistent=23, cannot_tell=17, contradicted=0 (measured
+  over the kept jsonl, canonical; the subagent RETURN matched exactly —
+  no miscount this dispatch). One consistent lead overturned by
+  synthesis: p5:10 (source :63, the "cannot happen" claim) — the
+  within-file evidence (:55) was true and incomplete; chain-following
+  into arcticbase.py (the :72 rstrip, the :79–85 raise) falsifies the
+  comment → W1. The 17 cannot_tell are operator-habit / history /
+  design-intent / cross-file-spec claims (source lines 13–15, 70–72,
+  83, 96–97, 110, 136–137, 157–158, 160–162); the :136–137 "worker
+  bench_status tool does not exist yet" is corroborated in-repo (no
+  worker-side bench_status tool — the only bench_status component is
+  the Pi-local status server, bench/status_server.py, dispatch 17 — a
+  different component; tests/test_health_arcticbase.py:107 only pins
+  health.py's wording).
+- p5 rejects artifact (recorded per the template, not a verification
+  gap): p5_claims__pare_commands_health.rejects.jsonl = 2 rows, both
+  quote_mismatch — the docstring-tail flavor (the quotes end at the
+  closing `"""` of a multi-line docstring: `beating."""` at src :51
+  and `away from the bench."""` at src :84). Both claim families are
+  covered by kept rows (the :51 row = the three-separable-facts claim,
+  kept consistent at :49/:50; the :84 row = the :83 claim, kept
+  cannot_tell). Not lost leads. The p1/p2/p3/p4 rejects files are
+  empty (0 rows).
+- Known evcheck artifact: the p5:133 row's evidence_line is 134 while
+  the cited text sits at :133 (one line off — EV-134 in notes.md
+  Inventory quality); the lead is sound.
+- Mechanical quote check over all 50 kept leads at dispatch time:
+  50/50 hits, 0 mismatches (whitespace-normalized single-line exact
+  match, or up-to-7-line span containment).
+- Synthesis re-adjudication (own full re-read of all 188 lines of
+  health.py — every p1/p2/p4/p5 in-file cite verified — plus
+  arcticbase.py:40–149 and project_slug.py all 148 lines): W1
+  confirmed; all 49 ruled-out rulings hold — no flips.
+- Context for later dispatches: pare/project_slug.py (20/52) sees the
+  :94 ruling above (NoProjectError is the expected no-project fact,
+  raised at project_slug.py:145–148); pare/arcticbase.py (21/52) sees
+  W1 via the Confirmed-findings section — the :72 no-raise rstrip and
+  the :79–85 `_api` raise are the mechanism.

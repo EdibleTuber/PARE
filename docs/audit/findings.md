@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 18 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 19 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -24,7 +24,12 @@ the payload parses :180–:191 sit outside every try, so a transport or
 payload failure escapes collect's `except ProbeError` and the unguarded
 do_GET with NO HTTP response — the kiosk then blames the local status
 service), 66 ruled out; `pare/tui/panes/base.py` (single task, 56 leads) →
-no findings, all 56 ruled out). `pare/agent.py` is FULLY
+no findings, all 56 ruled out; `pare/commands/health.py` (single task,
+50 leads) → W1 filed (Low — the :63 comment "cannot happen given the
+guard above" is false: a slash-only URL (e.g. "///") passes the :55
+falsy guard and `NotConfigured` is raised from inside `client.health`,
+caught by the very handler the comment declares unreachable), 49 ruled
+out). `pare/agent.py` is FULLY
 adjudicated — all 340
 leads; A1 is its only finding. `pare/tui/app.py` is FULLY adjudicated too
 — all 254 leads; zero findings. `pare/tui/panes/uart.py` is FULLY
@@ -35,7 +40,9 @@ too — all 77 leads; Q1 its only finding.
 `scripts/live_worker_lifecycle.py` is FULLY adjudicated too — all 71
 leads; zero findings. `bench/status_server.py` is FULLY adjudicated too
 — all 68 leads; Q2 its only finding. `pare/tui/panes/base.py` is FULLY
-adjudicated too — all 56 leads; zero findings. Steps 3–8
+adjudicated too — all 56 leads; zero findings.
+`pare/commands/health.py` is FULLY adjudicated too — all 50 leads; W1
+its only finding. Steps 3–8
 pending (see "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
@@ -88,7 +95,9 @@ live on the Pi)
 
 ## W — docs vs code
 
-(none yet — step 6 pending)
+| # | Finding | Where | Severity |
+|---|---|---|---|
+| W1 | The :63 comment on `except NotConfigured` — "cannot happen given the guard above" — is false. The guard (:55, `if not url: return [...]`) rejects only a FALSY url, so a slash-only value (e.g. `PARE_ARCTICBASE_URL=///`) passes it and reaches `client = ArcticBaseClient(url, timeout=_PROBE_TIMEOUT)` :59, built OUTSIDE the :60 try; the constructor (pare/arcticbase.py:70–74) does no I/O and no raise — `(base_url or "").rstrip("/")` (:72) leaves `_base` empty — so the raise happens later, inside the try: `client.health` (arcticbase.py:104–108) → `_request("GET", "/health")` (:105) → `_api` (arcticbase.py:78–86) → `if not self._base: raise NotConfigured(...)` (:79–85), which propagates out of `asyncio.to_thread` (:61) and is caught by the very handler the comment says is dead — `except NotConfigured as exc:` :63 → the informative `not configured: {exc}` line :64. No crash, no traceback, no silent swallow; the except ordering is correct (NotConfigured is a child of ArcticBaseError — arcticbase.py:49 vs :45 — and the child clause :63 precedes the parent :65). Impact is a misleading comment only: for a set-but-blank-stripping URL the operator is told "not configured" when a URL WAS set — confusing, not harmful; hence [W][Low], and not the speculative-future-drift class (the comment affirmatively asserts "cannot happen" of PRESENT code, and a concrete reachable input falsifies it — contrast the dispatch-14 close_fds F1, flipped out as future drift). Derived from p5:10, whose within-file verdict was "consistent" (evidence :55) — the within-file evidence was true and incomplete; synthesis chain-following into pare/arcticbase.py overturned it. Filed by subagent dispatch 19 task 1 (p5:10); synthesis re-adjudicated CONFIRMED 2026-11-19 by ranged reads (health.py:46–77; arcticbase.py:45–86, :104–108). | `pare/commands/health.py:63` (+ `pare/arcticbase.py:70–86`) | Low |
 
 ## X — security
 
@@ -714,6 +723,60 @@ under `docs/audit/qwen/verified/`.
   `docs/audit/qwen/verified/pare_tui_panes_base.1.verified.md`.
   **pare/tui/panes/base.py complete: 56/56 leads adjudicated; zero
   findings.**
+- `pare/commands/health.py` p1(3)+p2(5)+p4(2)+p5(40) (single task 1/1,
+  50 leads): 49 ruled out → W1 (the :63 "cannot happen given the guard
+  above" comment is false — a slash-only URL (e.g. "///") passes the
+  :55 falsy guard and `NotConfigured` is raised from inside
+  `client.health` via arcticbase.py:72/:79–85, caught by the very
+  handler the comment says is dead; the handler itself is safe and
+  informative — a docs-vs-code finding, the first W of the audit). All
+  four passes' leads ruled out: p1 — :16 `_PROBE_TIMEOUT = 2.0`
+  deliberate (rationale :13–15) and bounded (the timeout is enforced at
+  arcticbase.py:94; expiry → `Unreachable` arcticbase.py:99–100 →
+  handled at :65); :59 the constructor does no I/O (nothing can expire
+  at construction); :61 the `to_thread` wait is bounded by the
+  arcticbase.py:94 socket timeout, every failure mode caught
+  :63/:65/:67. p2 — all 5 part A: :63 the handler IS reachable (W1 —
+  the defect is the comment, not the handler; defensive for a
+  near-impossible state, informative at :64); :65 by design
+  (`Unreachable`/`PublishFailed` → the informative "UNREACHABLE — {exc}"
+  line :66); :67 deliberately broad, documented :68–72 (a status command
+  degrades to a bad line, never a traceback); :94 expected fact, not an
+  error (`NoProjectError`, project_slug.py:49 — subclass of
+  `ProjectSlugError` at project_slug.py:45 — raised at
+  project_slug.py:145–148; the rationale :95–97, the informative line
+  :98); :125 documented best-effort (the docstring :121 — "Never
+  guesses" — the `return ""` :126). p4 — :61 guarded inside the
+  :60–73 try (the row's `failure_handled_here: "yes"` is correct); :93
+  `Path.home()` is an environment lookup with no I/O and no external
+  effect — its only theoretical raise (HOME unset AND no pwd entry) is
+  unreachable in the daemon context, and the row's
+  `failure_handled_here: "no"` is a mislabel of a non-effect (the p4
+  kind-mislabel class again). p5 — measured over the kept jsonl (the
+  canonical): 23 consistent / 0 contradicted / 17 cannot_tell; the
+  subagent RETURN matched exactly (no miscount). The one consistent
+  lead overturned: p5:10 (source :63) — within-file "consistent"
+  against the :55 guard, overturned by chain-following into
+  arcticbase.py → W1. The 17 cannot_tell are operator-habit / history /
+  design-intent / cross-file-spec claims (source lines 13–15, 70–72,
+  83, 96–97, 110, 136–137, 157–158, 160–162); the :136–137 "worker
+  bench_status tool does not exist yet" is corroborated in-repo (no
+  worker-side bench_status tool — the only bench_status component is the
+  Pi-local status server, bench/status_server.py, adjudicated as
+  dispatch 17). The p5:133 row's evidence cite is the known one-line-off
+  EV-134 artifact (evidence_line 134 vs the quoted text at :133;
+  notes.md Inventory quality) — the lead is sound. Rejects: 2 rows,
+  both quote_mismatch (the docstring-tail artifact — `beating."""` :51
+  and `away from the bench."""` :84; both claim families covered by
+  kept rows :49/:50 and :83; not lost leads); the p1/p2/p3/p4 rejects
+  files are empty. Mechanical quote check: 50/50 hits, 0 mismatches.
+  Write tool denied (7th denied write); report persisted by synthesis
+  after spot-checks (synthesis's own full re-read of all 188 lines of
+  health.py covers every in-file cite, plus arcticbase.py:40–149 and
+  project_slug.py all 148 lines — no flips):
+  `docs/audit/qwen/verified/pare_commands_health.1.verified.md`.
+  **pare/commands/health.py complete: 50/50 leads adjudicated; W1 its
+  only finding (the first W of the audit).**
 
 ## Inventory quality
 
@@ -803,14 +866,15 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 34 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 33 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
   `scripts/smoke_worker_commands.py` complete — Q1 its only finding;
   `scripts/live_worker_lifecycle.py` complete — zero findings;
   `bench/status_server.py` complete — Q2 its only finding;
-  `pare/tui/panes/base.py` complete — zero findings).
+  `pare/tui/panes/base.py` complete — zero findings;
+  `pare/commands/health.py` complete — W1 its only finding).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -914,7 +978,25 @@ notes.md: the earlier transcript of this list had dropped
   docstring quotes, all genuine, zero new leads); mechanical quote check
   56/56; report persisted by synthesis after spot-checks (6th denied
   write). **FILE COMPLETE: 56/56 leads adjudicated; zero findings**
-- [ ] `pare/commands/health.py` p1(3)+p2(5)+p4(2)+p5(40)=50
+- [x] `pare/commands/health.py` p1(3)+p2(5)+p4(2)+p5(40)=50 (single
+  task) — DONE: W1 filed [W][Low] (the :63 "cannot happen given the
+  guard above" comment is false — a slash-only URL (e.g. "///") passes
+  the :55 falsy guard and `NotConfigured` is raised from inside
+  `client.health` via arcticbase.py:72/:79–85, caught by the very
+  handler the comment says is dead; handler safe and informative —
+  docs-vs-code, first W of the audit), 49 leads ruled out (p1 3/3
+  deliberate :13–15 + bounded by arcticbase.py:94; p2 5/5 part A —
+  :63 the handler IS reachable = W1, :65/:67/:94/:125 by design /
+  documented; p4 2/2 — :61 guarded, :93 `Path.home()` env-lookup
+  no-effect + `failure_handled_here` mislabel); p5 measured over the
+  kept jsonl: 23 consistent / 0 contradicted / 17 cannot_tell —
+  subagent RETURN matched, no miscount; p5:10 → W1 (within-file
+  "consistent" overturned by chain-following into arcticbase.py); 2 p5
+  rejects both quote_mismatch (docstring-tail artifact, claim families
+  covered by kept rows — not lost leads); EV-134 one-line-off evidence
+  cite noted (p5:133 row); mechanical quote check 50/50; report
+  persisted by synthesis after spot-checks (7th denied write). **FILE
+  COMPLETE: 50/50 leads adjudicated; W1 its only finding**
 - [ ] `pare/project_slug.py` p2(2)+p4(4)+p5(43)=49
 - [ ] `pare/arcticbase.py` p1(3)+p2(2)+p4(12)+p5(30)=47
 - [ ] `scripts/smoke_networked_frida.py` p1(3)+p2(2)+p3(21)+p4(11)+p5(10)=47
