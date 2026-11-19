@@ -52,7 +52,9 @@ the 4 "nowhere" evidence rows, hand-checked genuine (notes.md step 1).
 
 ## Q — QoL and stability
 
-(none yet — step 2 in progress)
+| # | Finding | Where | Severity |
+|---|---|---|---|
+| Q1 | main's `finally` has an unguarded post-SIGKILL wait: `proc.wait(timeout=5)` (:240) sits in the `except subprocess.TimeoutExpired` handler (:238) inside the `finally` (:232) with NO nested try — if the child does not exit within 5 s of SIGKILL (uninterruptible kernel state / host wedge; SIGKILL is uncatchable, so the trigger is rare and there is no live misbehavior), the TimeoutExpired propagates out of main, skipping `logf.close()` (:241), the daemon-log print (:242–246), and `os.remove(log_path)` (:248) → the temp log leaks and the operator loses the printed daemon output in exactly the run where the daemon misbehaved (contents survive inside the leaked file — the interpreter's shutdown flush backstops the skipped close). In-repo asymmetry: the codebase's other daemon-kill path, `_terminate_child` (pare/tui/daemon_lifecycle.py:492–495), swallows the identical final post-SIGKILL TimeoutExpired (`except subprocess.TimeoutExpired: pass`); this finally does not. Defensive gap in the same class as A1/A2 — QoL/stability only (a leaked temp file + a lost log tail; never lost data or a false pass). Filed by subagent dispatch 15 task 1 (p1:240); synthesis re-adjudicated CONFIRMED by ranged reads (:213–256; daemon_lifecycle.py:484–495). | `scripts/smoke_worker_commands.py:232–250` (+ `pare/tui/daemon_lifecycle.py:492–495`) | Low |
 
 ## D — config and docs drift
 
@@ -492,6 +494,65 @@ under `docs/audit/qwen/verified/`.
    `docs/audit/qwen/verified/pare_tui_daemon_lifecycle.2.verified.md`.
    **pare/tui/daemon_lifecycle.py complete: 142/142 leads adjudicated
    across tasks 1–2 (66 + 76); zero findings.**
+ - 2026-11-19 dispatch 15/52 (1 of 2) — scripts/smoke_worker_commands.py,
+   task 1 = p1(8)+p2(23) = 31 leads: 1 confirmed (Q1 — the file's only
+   finding and the first Q-category finding of the audit), 30 ruled out.
+   Highlights: the module is an asyncio smoke EXECUTION (docstring
+   "Not a test — an execution") — main() :213–253 spawns the REAL
+   pare-daemon via Popen :218 with stdout/stderr → a temp log
+   :216–217, `asyncio.run(wait_for_socket)` :226 (15 s bounded, :39) and
+   `asyncio.run(run_checks)` :228 (8 numbered wire sections over
+   agent_core's DaemonConnection), and a guaranteed SIGTERM→SIGKILL
+   termination in `finally` :232–250. Q1 [Q][Low]: the post-SIGKILL
+   `proc.wait(timeout=5)` :240 sits in the `finally` inside the
+   `except TimeoutExpired` handler :238 with no nested try — a
+   TimeoutExpired there propagates out of main, skipping the log close
+   :241, the daemon-log print :242–246, and `os.remove` :248 (temp log
+   leaks + lost output in the exact run where the daemon misbehaved);
+   rare trigger (child not exiting 5 s post-SIGKILL); in-repo asymmetry:
+   daemon_lifecycle.py:492–495 swallows the identical error. All other
+   waits bounded (deadline loop :60, 20×0.1 s probe :66–73, wait 10 s
+   :237 with escalation :238); all 16 p2-B leads the
+   mislabeled-plain-await sub-flavor (zero create_task in the file);
+   p2-C:218 Popen result checked via poll/signal/wait :234–240.
+   Synthesis observation (not a lead, no finding): the probe
+   early-return :74 can only cause a FALSE NEGATIVE (the real gate is
+   run_checks' own `conn.connect()` :82 → loud via :229) — no spurious
+   pass possible. Subagent RETURN miscounted the p2 split (7th recorded
+   miscount). Report written by the subagent (second non-denied write),
+   then corrected by synthesis after spot-checks:
+   `docs/audit/qwen/verified/scripts_smoke_worker_commands.1.verified.md`.
+ - 2026-11-19 dispatch 15/52 (2 of 2) — scripts/smoke_worker_commands.py,
+   task 2 = p4(23)+p5(23) = 46 leads: 0 confirmed, 46 ruled out.
+   p5 verdicts (measured mechanically over the input lines, canonical):
+   17 consistent / 6 cannot_tell / 0 contradicted — the subagent RETURN
+   matched (no miscount this dispatch); 5 of the 6 cannot_tell (p5:1,
+   20, 21, 22, 23) RESOLVED to consistent by synthesis cross-file ranged
+   reads — p5:1 (/worker+/health → handle_command,
+   pare/agent.py:557–564, never handle_chat; already adjudicated in the
+   agent.py dispatch), p5:20 (tool column rendered from live
+   `mgr.status()`, pare/commands/worker.py:154/:160), p5:21/22
+   (100-char-budget clipping of the "last error" column,
+   worker.py:165/:168–175), p5:23 (un-clipped error appears only in the
+   footer below the table, worker.py:176–180); 1 remains cannot_tell
+   (p5:14, Task 8 brief design intent). p4: the 12 wire calls + connect
+   fail loudly (→ except :229 → ok=False → non-zero; by design for a
+   smoke execution); :81/:215/:216 zero-I/O local construction;
+   :214/:217 pre-try (try starts :225) → direct loud traceback; :218
+   by-design Popen (result checked :234–240); :203 real workers.yaml
+   read; :209 `conn.close()` idempotent + swallows wait_closed
+   (agent_core/client.py:71–80); :242 own temp-log read, loud on
+   failure; :248 guarded by OSError :249. 16 of the 18 `file_read` kind
+   labels mislabeled (the subagent's :203 mislabel note corrected by
+   synthesis — it is a real file read). Rejects artifact: the 207
+   not_json fragments reconstruct via recover_fragments.py to EXACTLY
+   the 23 kept objects (0 lost, 0 gate failures; known line-split
+   artifact class, cf. daemon_lifecycle's 693). Write tool denied (3rd
+   denied write); full report returned and persisted by synthesis after
+   spot-checks:
+   `docs/audit/qwen/verified/scripts_smoke_worker_commands.2.verified.md`.
+   **scripts/smoke_worker_commands.py complete: 77/77 leads adjudicated
+   across tasks 1–2 (31 + 46); Q1 its only finding.**
 
 ## Inventory quality
 
@@ -635,7 +696,12 @@ notes.md: the earlier transcript of this list had dropped
   (66 + 76); zero findings**
   - [x] task 1/2 (p1+p2+p3+p4, 66 leads) — done 2026-11-18, 0 findings
   - [x] task 2/2 (p5, 76 leads) — done 2026-11-19, 0 findings (70 consistent / 6 cannot_tell / 0 contradicted, mechanically measured); subagent F1 (p5:65 close_fds doc gap) flipped to ruled out by synthesis — second flip; subagent RETURN counts 72/4 corrected to measured 70/6; report persisted by synthesis after spot-checks
-- [ ] `scripts/smoke_worker_commands.py` p1(8)+p2(23)+p4(23)+p5(23)=77 (2 tasks)
+- [x] `scripts/smoke_worker_commands.py` p1(8)+p2(23)+p4(23)+p5(23)=77
+  (2 tasks; task 1 = p1+p2 = 31, task 2 = p4+p5 = 46) — tasks 1–2 all
+  DONE; **FILE COMPLETE: 77 leads fully adjudicated across tasks 1–2
+  (31 + 46); Q1 its only finding**
+  - [x] task 1/2 (p1+p2, 31 leads) — done 2026-11-19: Q1 filed (Low — the post-SIGKILL `proc.wait(timeout=5)` :240 unguarded in finally :232, skipping log close/print/removal; defensive gap, same class as A1/A2), 30 leads ruled out; subagent RETURN p2-split miscount (22 A + 18 B vs measured 6 A / 16 B / 1 C) = 7th miscount; report written by the subagent itself (second non-denied write) then corrected by synthesis
+  - [x] task 2/2 (p4+p5, 46 leads) — done 2026-11-19: 0 findings, 46 leads ruled out (p4 23/23 fail-loudly or zero-I/O; p5 17 consistent / 6 cannot_tell / 0 contradicted, mechanically measured — subagent RETURN matched, no miscount); 5 of 6 cannot_tell resolved cross-file by synthesis (agent.py:557–564 routing; worker.py:154/:160 live status, :165/:168–175 clipping, :176–180 footer), 1 remains (design intent); 207 p5-rejects fragments reconstructed to exactly the 23 kept objects, 0 lost; report persisted by synthesis after spot-checks (write denied)
 - [ ] `scripts/live_worker_lifecycle.py` p1(1)+p2(3)+p3(39)+p4(14)+p5(14)=71
 - [ ] `bench/status_server.py` p1(8)+p2(17)+p4(9)+p5(34)=68
 - [ ] `pare/tui/panes/base.py` p1(11)+p2(4)+p3(28)+p5(13)=56

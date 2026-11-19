@@ -953,3 +953,132 @@ zero findings.**
   lock") (:299–304, :75 — p5:54), close_fds chain (:183–186, :410–421 —
   p5:64/65). A2 (uart.py) and uart.py's adjudicated p4 guards
   (:236–240, :390–391, :466–478) were NOT re-filed.
+scripts/smoke_worker_commands.py (dispatch 15, task 1/2 — 31 leads:
+p1:1-8, p2:1-23; report
+docs/audit/qwen/verified/scripts_smoke_worker_commands.1.verified.md,
+written by the subagent itself — second non-denied write of the audit —
+then corrected by synthesis after spot-checks): 30 ruled out → 1 confirmed
+(Q1, the first Q-category finding of the audit).
+
+- Module character: an asyncio smoke EXECUTION (module docstring: "Not a
+  test — an execution"). main() :213–253 spawns the REAL pare-daemon via
+  Popen (:218, stdout/stderr → a temp log file :216–217),
+  `asyncio.run(wait_for_socket(...))` :226, `asyncio.run(run_checks(cfg))`
+  :228, and a guaranteed SIGTERM→SIGKILL termination in `finally`
+  :232–250. run_checks :79–210 drives 8 numbered wire-protocol sections
+  over agent_core's DaemonConnection (imported :35, connected :81–82,
+  closed in `finally` :208–209). Linear script: zero create_task in the
+  file — all 16 p2-B leads are the mislabeled-plain-await sub-flavor
+  (judge the quote, not the label).
+- p1 (8): every wait bounded. SOCKET_WAIT_TIMEOUT=15.0 (:39) is the
+  constant; wait_for_socket is a deadline loop :60–61 with a 20×0.1 s
+  inner connect-probe :66–73 (max 2 s); the expiry TimeoutError :76 is
+  caught by main's `except Exception` :229; `proc.wait(timeout=10)` :237
+  has TimeoutExpired caught :238 escalating to SIGKILL;
+  `proc.wait(timeout=5)` :240 is the one unguarded wait — Q1.
+- Q1 [Q][Low] (synthesis CONFIRMED on re-adjudication, evidence refined):
+  the post-SIGKILL `proc.wait(timeout=5)` :240 sits in main's `finally`
+  :232 inside the `except subprocess.TimeoutExpired` handler :238 with NO
+  nested try — a TimeoutExpired there propagates out of main, skipping
+  `logf.close()` :241, the daemon-log print :242–246, and
+  `os.remove(log_path)` :248 → the temp log leaks and the operator loses
+  the printed daemon output in exactly the run where the daemon
+  misbehaved (contents survive in the leaked file — the interpreter
+  shutdown flush backstops the skipped close). Trigger = child not exiting
+  within 5 s of SIGKILL (uninterruptible kernel state / host wedge — rare,
+  not live misbehavior). In-repo asymmetry: `_terminate_child`
+  (daemon_lifecycle.py:492–495, adjudicated dispatch 14) swallows the
+  final post-SIGKILL TimeoutExpired (`pass`); this finally does not.
+  Same class as A1/A2 (defensive gap, Low, no live misbehavior).
+- p2-A (all 6): the probe `except (ConnectionRefusedError,
+  FileNotFoundError)` :72 is intentional retry bounded by the deadline;
+  `finally` :208 standard cleanup; `except Exception` :229 prints +
+  ok=False (operator-visible); `finally` :232 the guaranteed termination;
+  TimeoutExpired :238 designed escalation; OSError :249 best-effort
+  removal of the script's own temp log.
+- p2-C:218 ruled out: Popen result kept in `proc`, checked via
+  poll/signal/wait :234–240 — not fire-and-forget.
+- Synthesis observation (recorded, NOT a lead, no finding): the probe
+  early-return :74 (socket exists but 20 connect probes refused → returns
+  success) can only cause a FALSE NEGATIVE — the real gate is
+  run_checks' own `conn.connect()` :82, whose failure fails loudly via
+  :229; no check can spuriously PASS. A slow host gets a spurious
+  failure, not a spurious pass. No lead points at :74.
+- The subagent's RETURN miscounted the p2 split ("22 p2-A + 18 p2-B"; the
+  input has 6 A / 16 B / 1 C; its total "30 ruled out" was correct and its
+  per-lead report lines cover all 31 exactly) — 7th recorded miscount
+  instance (standing count rule).
+- Synthesis spot-checks (6 groups, own ranged reads, all rulings hold):
+  p2-A:72 + the probe loop (:59–76), p2-A:249 (:247–250), p2-C:218
+  (:218–221 + :234–240), p1:73/75 (:59–76), p2-B:226/228 (:225–228),
+  p1:237 + p2-A:238 (:234–240).
+scripts/smoke_worker_commands.py (dispatch 15, task 2/2 — 46 leads:
+p4:1-23, p5:1-23; report
+docs/audit/qwen/verified/scripts_smoke_worker_commands.2.verified.md,
+persisted by synthesis — third denied write; the full report was
+returned in RETURN and persisted verbatim in substance): 0 confirmed,
+46 ruled out. **FILE NOW FULLY ADJUDICATED — 77 leads across tasks 1–2
+(31 + 46); Q1 its only finding (zero W findings anywhere in the file).**
+
+- p5:1–23 verdicts (measured mechanically over the input lines,
+  canonical): consistent=17, cannot_tell_from_this_file=6 (src :3, :16,
+  :97, :198, :199, :200), contradicted=0. The subagent's RETURN matched
+  the measurement — no miscount this dispatch. Of the 6 cannot_tell, 5
+  RESOLVED to consistent by synthesis cross-file ranged reads, 1
+  remains:
+  - p5:1 (src :3): /worker and /health are CommandMessage paths →
+    handle_command (pare/agent.py:557–564, delegates to
+    command_registry), never handle_chat; already adjudicated in the
+    agent.py dispatch (pare_agent.4.verified.md).
+  - p5:20 (src :97): the tool column is rendered from live
+    `mgr.status()` (pare/commands/worker.py:154, :160
+    `str(s.tool_count)`); the script reads that live column at
+    :102–103 rather than hardcoding.
+  - p5:21/22 (src :198/199): worker.py:165 "last error" column +
+    :168–175 comment — eight columns under render_table's 100-char
+    budget clip it to the error's class (p5:22 is the same sentence).
+  - p5:23 (src :200): worker.py:176–180 appends the full `{name}:
+    {err}` footer below the table — the only place the un-clipped error
+    (binary path) appears in /worker list; matches the script's
+    :204–207 assertion. ("Task 4" is a design-doc label; the
+    substantive claim is verified.)
+  - p5:14 (src :16) REMAINS cannot_tell: "needs an inference server and
+    a human reading the transcript" is Task 8 brief design intent;
+    nothing in the codebase proves or contradicts it.
+- p4 (23, all ruled out; group lines as in the report): :81 (
+  DaemonConnection constructor), :215 (dict copy), :216 (os.path.join) —
+  local construction, zero I/O at the quoted line; the 12 wire calls
+  (:82, :85, :108, :118, :127, :134, :157, :162, :172, :181, :190,
+  :194) plus the real workers.yaml read :203 — failure escapes
+  asyncio.run :228 → except :229 → ok=False → loud non-zero exit, by
+  design for a smoke execution; :209 conn.close() in run_checks'
+  finally :208 — close() is idempotent and swallows wait_closed errors
+  internally (agent_core/client.py:71–80); :214/:217 pre-try (try
+  starts :225) → direct loud traceback out of main (group-line fix vs
+  the subagent's "via :229"); :218 Popen of the real daemon is the
+  by-design effect (result checked via poll/signal/wait :234–240; a
+  Popen failure is pre-try → loud traceback, no daemon started); :226
+  asyncio.run(wait_for_socket) bounded (15 s, :39), TimeoutError caught
+  :229; :242 reading the script's own temp log — a failure there still
+  escapes main loudly (residue same best-effort class as Q1); :248
+  os.remove guarded by except OSError :249. 16 of the 18 `file_read`
+  kind labels mislabeled (judge the quote, not the kind); the
+  subagent's note that :203 is a mislabel was CORRECTED by synthesis —
+  a file-path-string target is correct for a real file read.
+- Rejects artifact (recorded per the template, not a gap): the 207
+  not_json fragments of p5_claims__scripts_smoke_worker_commands.rejects.
+  jsonl (known line-split artifact class, cf. daemon_lifecycle's 693)
+  reconstruct via recover_fragments.py to EXACTLY the 23 kept objects —
+  0 lost, 0 gate failures (run by synthesis before dispatch).
+- Quote check: this file's 46 leads are inside step-1's mechanical
+  whole-inventory quote check (2165/2165 exact-line hits, 0 drift) — no
+  re-verification needed.
+- Synthesis spot-checks (own ranged reads, all rulings hold): p4:81/
+  :215/:216 (:81, :215–216), p4:214/217/218 pre-try construction
+  (:213–224), p4:209 (:208–210 + agent_core/client.py:71–80), p4:242/
+  248 (:241–250), p5:16–19 termination claims (:225–253), p5:20/21/22/
+  23 (worker.py:152–180, :165, :168–175, :176–180), p5:1
+  (agent.py:557–569), p5:6–12 section presence (:84–207).
+- worker.py internals are NOT re-filed (open dispatch; its
+  `_render_list` was used only as chain context for this file's
+  claims).
