@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 14 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 16 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -13,13 +13,21 @@ A2 filed (Low), 35 leads ruled out; tasks 2/4–4/4 → no findings, all
 leads ruled out; `pare/tui/daemon_lifecycle.py` task 1/2 (p1+p2+p3+p4,
 66 leads) and task 2/2 (p5, 76 leads) → no findings, all 142 ruled out —
 the subagent's p5 F1 (the close_fds doc gap) flipped to ruled out by
-synthesis: second synthesis-side flip). `pare/agent.py` is FULLY
+synthesis: second synthesis-side flip;
+`scripts/smoke_worker_commands.py` task 1/2 (p1+p2, 31 leads) → Q1 filed
+(Low — the post-SIGKILL `proc.wait(timeout=5)` :240 unguarded in finally
+:232), 30 ruled out; task 2/2 (p4+p5, 46 leads) → no findings, all 46
+ruled out; `scripts/live_worker_lifecycle.py` (single task, 71 leads) →
+no findings, all 71 ruled out). `pare/agent.py` is FULLY
 adjudicated — all 340
 leads; A1 is its only finding. `pare/tui/app.py` is FULLY adjudicated too
 — all 254 leads; zero findings. `pare/tui/panes/uart.py` is FULLY
 adjudicated too — all 208 leads; A2 is its only finding.
 `pare/tui/daemon_lifecycle.py` is FULLY adjudicated too — all 142 leads;
-zero findings. Steps 3–8
+zero findings. `scripts/smoke_worker_commands.py` is FULLY adjudicated
+too — all 77 leads; Q1 its only finding.
+`scripts/live_worker_lifecycle.py` is FULLY adjudicated too — all 71
+leads; zero findings. Steps 3–8
 pending (see "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
@@ -553,6 +561,58 @@ under `docs/audit/qwen/verified/`.
    `docs/audit/qwen/verified/scripts_smoke_worker_commands.2.verified.md`.
    **scripts/smoke_worker_commands.py complete: 77/77 leads adjudicated
    across tasks 1–2 (31 + 46); Q1 its only finding.**
+  - 2026-11-19 dispatch 16/52 (1 of 1) — scripts/live_worker_lifecycle.py,
+    single task = p1(1)+p2(3)+p3(39)+p4(14)+p5(14) = 71 leads: 0 confirmed,
+    71 ruled out. The module is a linear, single-task live-EXECUTION
+    harness (docstring "Not a test — an execution"; `asyncio.run(main())`
+    :168; no `create_task`, no other reader of any state) — the same class
+    as smoke_worker_commands.py. p1:115 the bounded 50×0.1 s poll-wait for
+    subprocess reaping (:112–116, `break` on death); p2: alive()
+    OSError→False :46 (the liveness-probe result, a real consequence), the
+    expected-TypeError duck-type-guard check :77–82 (handler records the
+    success, the no-raise branch records the failure), tail `finally`
+    rmtree :169–170 (guaranteed tempdir cleanup); p3: all 39 local/linear
+    accumulations — 34 `ok &= check(...)` on a local boolean in the single
+    async main, one-time module-level setup :18/:34, `reg.add(WorkerSpec…)`
+    :62 on the script's own registry instance, initial `rc` :166/:168;
+    p4: 14/14 by-design loud live effects or guarded cleanup — load/
+    unload/reload results checked via res.ok :86/:109/:129, the ghost
+    load :134 is the intentional failure-testing step (res.ok False /
+    error_kind spawn_failed checked :135–136), close_all :142 followed by
+    the :143–144 reap/connect checks, rmtree :170 ignore_errors-guarded,
+    :149–150 read the script's own audit rows loud-on-failure — 3 kind-
+    mislabels, instances #5–#7 of the standing p4 class: p4:27 `fs_query`
+    → string-constant assignment, p4:63 `subprocess` → `WorkerSpec`
+    construction, p4:147 `file_read` → `import` statement (judged on the
+    quote, not the kind). p5 verdicts (measured over the kept jsonl,
+    canonical): 10 consistent / 4 cannot_tell / 0 contradicted — the
+    subagent RETURN matched (no miscount). Synthesis cross-file ranged
+    reads resolved 4 claims TRUE: p5:28 (agent_core/workers/audit.py:28
+    `audit-{_today_utc()}.jsonl`, `_today_utc` = UTC date), p5:4
+    (workers.yaml:79 the same `.venv/bin/pare-static-mcp` binary), p5:76
+    (manager.py:152 duck-type guard → TypeError :161), p5:30 (exactly 3
+    successful loads :85/:123/:127; the ghost load :134 emits no
+    worker_loaded). Remaining cannot_tell: p5:3 (the suite's toy-stub
+    claim), p5:7 (design claim — the static worker is a local stdio binary
+    with no model endpoint, workers.yaml:78–83), p5:58 (external plan
+    reference — `hardware` IS now declared at workers.yaml:115 but as a
+    networked streamable_http worker, 100.97.133.126:9102, unusable in
+    this local script, so the synthetic `ghost` stand-in is correct;
+    comment rationale stale, behavior sound, no finding). Mechanical
+    quote check: 71/71 exact-line hits, 0 mismatches. Rejects artifact:
+    the 180 not_json fragments reconstruct to 20 objects = 14 EXACT
+    duplicates of the kept set (0 appended — the kept set fully accounted
+    for) + 6 gate failures, all one sub-flavor of the line-split class:
+    the multi-line emission dropped the literal leading `\n` inside the
+    `print("\n<n>. …")` strings, so the reconstructed quotes no longer
+    match the source exactly (e.g. reconstructed `print("5. unload — …")`
+    vs source `print("\n5. unload — …")` :107) — the gate correctly
+    rejected them; not lost leads. Write tool denied (4th denied write);
+    report persisted by synthesis after spot-checks (synthesis's own
+    ranged reads over all 171 lines confirm all 71 rulings — no flips):
+    `docs/audit/qwen/verified/scripts_live_worker_lifecycle.1.verified.md`.
+    **scripts/live_worker_lifecycle.py complete: 71/71 leads adjudicated;
+    zero findings.**
 
 ## Inventory quality
 
@@ -588,7 +648,11 @@ stopped — cite the commands there):
   leads labeled `db`: an MCP read, a device write, a daemon-session
   send, instance #3; pare/tui/daemon_lifecycle.py p4:485/491/529/532 —
   the `_signal_group` killpg calls labeled `system_info`, and p4:295/306
-  — the two `mkdir` calls labeled `fs_query`, instance #4). Scope
+  — the two `mkdir` calls labeled `fs_query`, instance #4;
+  scripts/live_worker_lifecycle.py p4:27/63/147 — a string-constant
+  assignment labeled `fs_query`, a `WorkerSpec` construction labeled
+  `subprocess`, an `import` statement labeled `file_read`, instances
+  #5–#7). Scope
   overruns accepted and recorded (the
   over-covered rows are excluded from the next task's brief):
   pare/agent.py p3:34–49 (instance #1), pare/tui/app.py p3:36–55
@@ -608,7 +672,16 @@ stopped — cite the commands there):
   `spawn_cmd: list[str] | None = None`, :270 `cmd = list(spawn_cmd) if
   spawn_cmd is not None else ["pare-daemon"]`); it is recorded in the
   task 2 report Notes and NOT re-verified as a lead (the kept 76 covers
-  the same source range). No other pass showed this artifact.
+  the same source range). The class recurred in dispatch 16: the
+  `p5_claims__scripts_live_worker_lifecycle.rejects.jsonl` (180
+  fragments) reconstruct to 20 objects — 14 EXACT duplicates of the
+  kept 14 (0 appended, the kept set fully accounted for) plus 6 gate
+  failures, all one NEW sub-flavor: the multi-line emission dropped the
+  literal leading `\n` inside the `print("\n<n>. …")` strings, so the
+  reconstructed quotes no longer match the source exactly (e.g.
+  reconstructed `print("5. unload — …")` vs source
+  `print("\n5. unload — …")` :107). The gate correctly rejected them;
+  not lost leads, not new leads.
 
 ## Tests
 
@@ -629,10 +702,12 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 38 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 36 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
-  `pare/tui/daemon_lifecycle.py` complete — zero findings).
+  `pare/tui/daemon_lifecycle.py` complete — zero findings;
+  `scripts/smoke_worker_commands.py` complete — Q1 its only finding;
+  `scripts/live_worker_lifecycle.py` complete — zero findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -702,7 +777,16 @@ notes.md: the earlier transcript of this list had dropped
   (31 + 46); Q1 its only finding**
   - [x] task 1/2 (p1+p2, 31 leads) — done 2026-11-19: Q1 filed (Low — the post-SIGKILL `proc.wait(timeout=5)` :240 unguarded in finally :232, skipping log close/print/removal; defensive gap, same class as A1/A2), 30 leads ruled out; subagent RETURN p2-split miscount (22 A + 18 B vs measured 6 A / 16 B / 1 C) = 7th miscount; report written by the subagent itself (second non-denied write) then corrected by synthesis
   - [x] task 2/2 (p4+p5, 46 leads) — done 2026-11-19: 0 findings, 46 leads ruled out (p4 23/23 fail-loudly or zero-I/O; p5 17 consistent / 6 cannot_tell / 0 contradicted, mechanically measured — subagent RETURN matched, no miscount); 5 of 6 cannot_tell resolved cross-file by synthesis (agent.py:557–564 routing; worker.py:154/:160 live status, :165/:168–175 clipping, :176–180 footer), 1 remains (design intent); 207 p5-rejects fragments reconstructed to exactly the 23 kept objects, 0 lost; report persisted by synthesis after spot-checks (write denied)
-- [ ] `scripts/live_worker_lifecycle.py` p1(1)+p2(3)+p3(39)+p4(14)+p5(14)=71
+- [x] `scripts/live_worker_lifecycle.py` p1(1)+p2(3)+p3(39)+p4(14)+p5(14)=71
+  (single task) — DONE: 0 findings, 71 leads ruled out (p5 10 consistent /
+  4 cannot_tell / 0 contradicted, mechanically measured — subagent RETURN
+  matched, no miscount); p5:28/p5:4/p5:76/p5:30 resolved TRUE cross-file by
+  synthesis (agent_core/workers/audit.py:28; workers.yaml:79;
+  manager.py:152→161; three successful loads :85/:123/:127); 180 p5-rejects
+  fragments → 14 dups of kept set + 6 dropped-`\n` print-line gate failures
+  (new sub-flavor); p4 kind-mislabels #5–#7; report persisted by synthesis
+  after spot-checks (4th denied write). **FILE COMPLETE: 71/71 leads
+  adjudicated; zero findings**
 - [ ] `bench/status_server.py` p1(8)+p2(17)+p4(9)+p5(34)=68
 - [ ] `pare/tui/panes/base.py` p1(11)+p2(4)+p3(28)+p5(13)=56
 - [ ] `pare/commands/health.py` p1(3)+p2(5)+p4(2)+p5(40)=50

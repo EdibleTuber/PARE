@@ -288,6 +288,41 @@ inference-server audit. This file is the handoff state for a fresh session.
   that existed only in raw output. Whether out/ stays ignored is an open
   operator decision.
 
+- 2026-11-19: dispatch 16/52 closed — scripts/live_worker_lifecycle.py
+  (71 leads: p1:1 + p2:3 + p3:39 + p4:14 + p5:14, single task 1/1).
+  One foreground reviewer-egpu (Qwen3.6 on the idle egpu slot, checked
+  before dispatch); subagent RETURN: 0 confirmed, 71 ruled out, p5
+  10/0/4 — matched the measured input (no miscount, the first clean
+  p5 RETURN since dispatch 10). Write tool DENIED (4th denied write of
+  the audit) → synthesis persisted the report itself:
+  docs/audit/qwen/verified/scripts_live_worker_lifecycle.1.verified.md
+  (added the p5 Ruled-out lines the subagent covered only in Notes,
+  recorded the cross-file resolutions). Synthesis re-adjudication
+  (own ranged reads over all 171 lines + cross-file targets): all 71
+  rulings hold, no flips; mechanical quote check 71/71. p5:28/p5:4/
+  p5:76/p5:30 resolved TRUE cross-file (audit.py:28; workers.yaml:79;
+  manager.py:152; three successful loads :85/:123/:127); p5:58's
+  "hardware not declared" is STALE (workers.yaml:115 now declares it,
+  networked streamable_http — unusable locally, ghost stand-in
+  correct). Rejects: 180 not_json fragments → 14 exact dups of the
+  kept set + 6 gate failures (new sub-flavor: dropped leading `\n` in
+  `print("\n<n>. …")` strings). p4 kind-mislabels #5–#7 recorded.
+  State files updated (findings.md Status/Not-yet-covered/
+  Ruled-out/Inventory-quality/checklist — the Status counters had been
+  left one dispatch behind by the dispatch 15 close; established_
+  context.md; this entry). Gate: pytest --collect-only -q = 670
+  (including the 15 docs/audit/qwen/test_run_inventory.py gate
+  tests). Commit: audit docs only (the 4 files); the 4 untracked
+  leftovers (docs/superpowers/plans/2026-10-06-artifact-wiring-p4.md,
+  mutants-task-3-and-1.yaml, mutations-task-5.yaml, test-write.txt)
+  stay untracked; out/ stays gitignored. Tally: 16 of 52 closed;
+  fully adjudicated files now 6 (pare/agent.py A1; pare/tui/app.py
+  zero; pare/tui/panes/uart.py A2; pare/tui/daemon_lifecycle.py zero;
+  scripts/smoke_worker_commands.py Q1; scripts/live_worker_lifecycle.
+  py zero). Next dispatch 17/52: bench/status_server.py (68 leads);
+  re-check the egpu slot first (Qwen3.6 may now be idle/unloaded
+  after the subagent finished).
+
 ## Inventory quality
 
 - 3 cap failures at 16k (2 p5 + p6 full); p5 re-runs clean at 32k; p6 split

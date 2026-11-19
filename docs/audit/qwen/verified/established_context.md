@@ -1082,3 +1082,75 @@ returned in RETURN and persisted verbatim in substance): 0 confirmed,
 - worker.py internals are NOT re-filed (open dispatch; its
   `_render_list` was used only as chain context for this file's
   claims).
+
+scripts/live_worker_lifecycle.py (dispatch 16, task 1/1 — 71 leads:
+p1(1)+p2(3)+p3(39)+p4(14)+p5(14); report
+docs/audit/qwen/verified/scripts_live_worker_lifecycle.1.verified.md,
+persisted by synthesis after the 4th denied write): 0 findings, all 71
+ruled out. FILE NOW FULLY ADJUDICATED (71 leads in a single task).
+
+- Module character: a linear, single-task live-EXECUTION harness —
+  "Not a test — an execution", `asyncio.run(main())` :168, no
+  `create_task` anywhere, no other reader of any state. Every p3 write
+  is a local/linear accumulation (the `ok &= check(...)` pattern) or a
+  one-time setup; no concurrency or atomicity issue is possible here.
+  Same class as smoke_worker_commands.py (whose Q1 is that file's only
+  finding).
+- p1:115 the bounded 50×0.1 s poll-wait for subprocess reaping
+  (:112–116, `break` on death); intentional.
+- p2: alive() OSError→False :46 is the liveness-probe result, a real
+  consequence; the :77–82 duck-type-guard check catches the EXPECTED
+  TypeError (handler records the success, the no-raise branch records
+  the failure — not a swallow); tail `finally` :169–170 rmtree is
+  guaranteed tempdir cleanup.
+- p4: 14/14 by-design loud live effects or guarded cleanup — load/
+  unload/reload results checked via res.ok :86/:109/:129; the ghost
+  load :134 is the intentional failure-testing step (res.ok False /
+  error_kind spawn_failed checked :135–136); close_all :142 followed by
+  the :143–144 reap/connect checks; :149–150 read the script's own
+  audit rows loud-on-failure; rmtree :170 ignore_errors-guarded. Kind-
+  mislabels, instances #5–#7 of the standing p4 class: p4:27 `fs_query`
+  → string-constant assignment, p4:63 `subprocess` → `WorkerSpec`
+  construction, p4:147 `file_read` → `import` statement (judge the
+  quote, not the kind).
+- p5 (14): consistent=10, cannot_tell=4, contradicted=0 (measured over
+  the kept jsonl, canonical; the subagent RETURN matched — no miscount).
+  Cross-file resolutions (synthesis, own ranged reads): p5:28 TRUE —
+  agent_core/workers/audit.py:28 `path = self._directory /
+  f"audit-{_today_utc()}.jsonl"`, `_today_utc` :14–16 = UTC `%Y-%m-%d`
+  (resolves the input cannot_tell); p5:4 TRUE — workers.yaml:79
+  `command: …/.venv/bin/pare-static-mcp`, the same binary; p5:76 TRUE —
+  manager.py:152 `if not callable(getattr(tool_pool,
+  "emit_lifecycle", None))` → `raise TypeError` :161; p5:30 TRUE —
+  exactly 3 successful loads (:85, :123, :127); the ghost load :134
+  fails and emits no worker_loaded. Remaining cannot_tell (3): p5:3
+  (the pytest suite's "toy stub" claim — a cross-file claim about the
+  test suite), p5:7 (design claim — "the worker lifecycle never touches
+  the model"; the static worker is a local stdio binary with no model
+  endpoint, workers.yaml:78–83, but the claim is about the suite),
+  p5:58 (external plan reference — "hardware is declared by plan 2's
+  Task 2, which has not run"; STALE: `hardware` IS now declared at
+  workers.yaml:115 but as a networked streamable_http worker,
+  100.97.133.126:9102, unusable in this local "no inference server
+  needed" script — the synthetic `ghost` stdio stand-in is the correct
+  choice; comment rationale stale, behavior sound, no finding). These
+  three do not block anything; they matter for the final dedup pass.
+- Rejects artifact (recorded per the template, not a verification
+  gap): the 180 not_json fragments of
+  p5_claims__scripts_live_worker_lifecycle.rejects.jsonl reconstruct
+  via recover_fragments.py (run by synthesis before dispatch) to 20
+  objects: 14 EXACT duplicates of the 14 kept objects (0 appended — the
+  kept set is fully accounted for) and 6 FAILED the check_object gate,
+  all the same NEW sub-flavor of the line-split class: the multi-line
+  emission dropped the literal leading `\n` inside each
+  `print("\n<n>. …")` string, so the reconstructed quote no longer
+  matches the source line exactly (e.g. reconstructed `print("5.
+  unload — …")` vs source `print("\n5. unload — …")` :107). Not lost
+  leads, not new leads.
+- Mechanical quote check over all 71 leads: 71/71 exact hits, 0
+  mismatches (whitespace-normalized single-line exact match, or up-to-
+  7-line span containment).
+- Synthesis re-adjudication (own ranged reads over all 171 lines plus
+  the cross-file targets above): all 71 rulings hold, no flips.
+- agent_core worker internals (audit.py, manager.py, workers.yaml) are
+  used only as chain context for this file's claims; not re-filed.
