@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 17 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 18 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -23,7 +23,8 @@ no findings, all 71 ruled out; `bench/status_server.py` (single task,
 the payload parses :180–:191 sit outside every try, so a transport or
 payload failure escapes collect's `except ProbeError` and the unguarded
 do_GET with NO HTTP response — the kiosk then blames the local status
-service), 66 ruled out). `pare/agent.py` is FULLY
+service), 66 ruled out; `pare/tui/panes/base.py` (single task, 56 leads) →
+no findings, all 56 ruled out). `pare/agent.py` is FULLY
 adjudicated — all 340
 leads; A1 is its only finding. `pare/tui/app.py` is FULLY adjudicated too
 — all 254 leads; zero findings. `pare/tui/panes/uart.py` is FULLY
@@ -33,7 +34,8 @@ zero findings. `scripts/smoke_worker_commands.py` is FULLY adjudicated
 too — all 77 leads; Q1 its only finding.
 `scripts/live_worker_lifecycle.py` is FULLY adjudicated too — all 71
 leads; zero findings. `bench/status_server.py` is FULLY adjudicated too
-— all 68 leads; Q2 its only finding. Steps 3–8
+— all 68 leads; Q2 its only finding. `pare/tui/panes/base.py` is FULLY
+adjudicated too — all 56 leads; zero findings. Steps 3–8
 pending (see "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
@@ -681,6 +683,37 @@ under `docs/audit/qwen/verified/`.
     `docs/audit/qwen/verified/bench_status_server.1.verified.md`.
     **bench/status_server.py complete: 68/68 leads adjudicated; Q2 its
     only finding.**
+- `pare/tui/panes/base.py` p1(11)+p2(4)+p3(28)+p5(13) (single task 1/1,
+  56 leads): 56 ruled out → none. All four passes' leads ruled out: p1 —
+  the 7 "timeout" leads (:67/:68 constructor defaults, :113/:155/:162/
+  :176/:197 `set_interval` timer setup via `_reschedule`) are not
+  blocking waits; the 4 "event_wait" leads are `await`s wrapped in
+  try/except (:108 → :107–112, :129 → :128–132, :191 → :190–195; :116
+  pass-through wrapped by its callers). p2 — all 4 are part A; the three
+  `except Exception` blocks are the deliberate spec-I3 design (documented
+  in the docstrings at :103–105, :121–126, :185–189: render the error in
+  place, back off on this pane's own timer, never escape to the app); the
+  `except ValueError` at :282 is a defensive focus fallback (current
+  focus not in the list → modulo still yields a valid pane). p3 — 11
+  constructor writes (:75–94, :241) + 17 synchronous single-path writes,
+  none a read-modify-write with an await between read and write; every
+  tick runs sequentially on the single-threaded event loop via
+  `set_interval`. p5 — 13/13 consistent (measured over the kept jsonl,
+  canonical — the subagent RETURN matched, no miscount), confirmed by
+  inspection; no cross-file chain-following needed (all claims internal
+  to this file). Rejects: the 612 not_json fragments of
+  p5_claims__pare_tui_panes_base.rejects.jsonl were reconstructed by
+  synthesis BEFORE dispatch: 68 objects → 13 exact duplicates of the 13
+  kept rows + 55 gate failures (multi-line docstring quotes with wrong
+  line numbers; every quote genuine, within a ≤7-line span; zero new
+  leads) — the known line-split artifact class, no lost leads. Mechanical
+  quote check: 56/56 hits, 0 mismatches. Write tool denied (6th denied
+  write); report persisted by synthesis after spot-checks (own ranged
+  reads over :63–94, :107–113, :118–134, :165–197, :244–284 confirm all
+  56 rulings — no flips):
+  `docs/audit/qwen/verified/pare_tui_panes_base.1.verified.md`.
+  **pare/tui/panes/base.py complete: 56/56 leads adjudicated; zero
+  findings.**
 
 ## Inventory quality
 
@@ -770,13 +803,14 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 35 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 34 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
   `scripts/smoke_worker_commands.py` complete — Q1 its only finding;
   `scripts/live_worker_lifecycle.py` complete — zero findings;
-  `bench/status_server.py` complete — Q2 its only finding).
+  `bench/status_server.py` complete — Q2 its only finding;
+  `pare/tui/panes/base.py` complete — zero findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -871,7 +905,15 @@ notes.md: the earlier transcript of this list had dropped
   categories, not five probes); report persisted by synthesis after
   spot-checks (5th denied write). **FILE COMPLETE: 68/68 leads
   adjudicated; Q2 its only finding**
-- [ ] `pare/tui/panes/base.py` p1(11)+p2(4)+p3(28)+p5(13)=56
+- [x] `pare/tui/panes/base.py` p1(11)+p2(4)+p3(28)+p5(13)=56 (single
+  task) — DONE: 0 findings, 56 leads ruled out (p5 measured over the kept
+  jsonl: 13 consistent / 0 cannot_tell / 0 contradicted — subagent RETURN
+  matched, no miscount); no cross-file chain-following needed (all p5
+  claims internal); 612 p5-rejects fragments reconstructed before
+  dispatch → 13 exact dups of the kept set + 55 gate failures (multi-line
+  docstring quotes, all genuine, zero new leads); mechanical quote check
+  56/56; report persisted by synthesis after spot-checks (6th denied
+  write). **FILE COMPLETE: 56/56 leads adjudicated; zero findings**
 - [ ] `pare/commands/health.py` p1(3)+p2(5)+p4(2)+p5(40)=50
 - [ ] `pare/project_slug.py` p2(2)+p4(4)+p5(43)=49
 - [ ] `pare/arcticbase.py` p1(3)+p2(2)+p4(12)+p5(30)=47

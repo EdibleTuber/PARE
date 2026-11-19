@@ -1271,3 +1271,82 @@ single task).
 - Synthesis re-adjudication (own ranged reads over all cited regions):
   Q2 confirmed with the corrected mechanism and widened region; F2/F3
   demoted; all 66 ruled-out rulings hold — no flips.
+
+pare/tui/panes/base.py (dispatch 18, task 1/1 — 56 leads:
+p1(11)+p2(4)+p3(28)+p5(13); p4 = {"none": true}, zero p4 leads; report
+docs/audit/qwen/verified/pare_tui_panes_base.1.verified.md, persisted by
+synthesis after the 6th denied write): 0 findings, all 56 ruled out. FILE
+NOW FULLY ADJUDICATED (56 leads in a single task).
+
+- Module character: Textual TUI pane base (Pane :35–:218) + dock
+  (PaneDock :221–:284), built only against the ConsoleSource Protocol
+  (:32). Pane owns one source, its cursor, and ONE set_interval timer;
+  the connect-retry chain is _poll_tick :178 → (_attach_failed set?
+  _retry_attach :184 : advance :118) → on failure _fail :136 /
+  _fail_attach :142 → _backoff :152 (min(interval*2, max_backoff)) →
+  _reschedule :165 (stop old timer, set_interval :176) → next tick; on
+  success _succeed :157 (restore normal interval :161–:162).
+  set_interval callbacks fire on Textual's single-threaded event loop,
+  so ticks run sequentially and there is no within-pane concurrency.
+- p1 (11 of 11 ruled out): 7 of the 11 are MISLABELED "timeout" —
+  :67/:68 are constructor default parameters (DEFAULT_POLL_INTERVAL /
+  DEFAULT_MAX_BACKOFF :60–:61) and :113/:155/:162/:176/:197 are
+  _reschedule calls that REPLACE the timer at a new interval
+  (non-blocking; nothing can "time out" or "expire" and lose work).
+  The 4 "event_wait" leads are genuine awaits, all properly wrapped:
+  :108 (on_mount) in try/except Exception :107–:112 → _attach_failed,
+  _fail_attach, return; :116 (attach :115) is pass-through
+  `return await self.source.attach()` — the callers (on_mount :107,
+  _retry_attach :190) wrap it; :129 (advance) in try/except Exception
+  :128–:132 → _fail, on_error, _backoff, return None; :191
+  (_retry_attach) in try/except Exception :190–:195 → same pattern as
+  on_mount.
+- p2 (4 of 4 ruled out, all part A): :109, :130, :192 — all three
+  `except Exception` are deliberate spec-I3 design, documented in the
+  docstrings (:103–:105 "it never escapes to the app", :121–:126
+  "Never raises", :185–:189 retry semantics); a source failure is
+  rendered in place (on_error / on_attach_error) and retried with
+  bounded backoff on THIS pane's own timer only. :282 `except
+  ValueError` — defensive focus fallback in _cycle_focus :276–:284:
+  current focus not in _panes → index() raises → index = -1 (forward)
+  or 0 (back) so the modulo still lands on a valid pane.
+- p3 (28 of 28 ruled out): :75–:94, :241 — constructor __init__
+  assignments (no concurrency); :108/:191 — assignments AFTER the
+  await, not read-modify-write of the same field (session initialized
+  None at :78, read only at :216/:218); :110/:193/:196 — sync
+  assignments in/after exception handlers; :137–:138, :147–:148,
+  :158–:160, :175–:176 — sync methods, sequential writes, no awaits;
+  :256/:265 — _panes.append/.remove in single-path methods. All
+  event-loop safe (no await between a read and a write of the same
+  field anywhere).
+- p5 (13): consistent=13, cannot_tell=0, contradicted=0 (measured over
+  the kept jsonl, canonical; the subagent RETURN matched exactly —
+  no miscount this dispatch). All 13 claims are internal to the file
+  (on_mount attaches once then polls at the normal interval; advance
+  reads from self.cursor and applies the slice; _reschedule replaces
+  the poll timer; PaneDock mounts/lays out/focus-cycles; add_pane /
+  remove_pane mount/unmount at runtime) — no cross-file
+  chain-following needed.
+- p5 rejects artifact (recorded per the template, not a verification
+  gap): p5_claims__pare_tui_panes_base.rejects.jsonl = 612 not_json
+  fragments. Reconstructed BEFORE dispatch via recover_fragments.py:
+  612 fragments → 68 objects → 13 EXACT duplicates of the 13 kept rows
+  + 55 gate failures; all 55 verified as the known line-split
+  artifact class (quotes genuine, within ≤7-line spans, line numbers
+  point elsewhere). Zero new or lost leads — the p5 count of 13 is
+  confirmed. The p1/p2/p3/p4 rejects files are empty.
+- Mechanical quote check over all 56 kept leads at dispatch time:
+  56/56 hits, 0 mismatches (whitespace-normalized single-line exact
+  match, or up-to-7-line span containment).
+- Synthesis re-adjudication (own full read of all 284 lines; spot-
+  checks :63–:94, :107–:113, :118–:134, :165–:197, :244–:284): 0
+  subagent CONFIRMEDs to re-adjudicate; all 56 ruled-out rulings hold
+  — no flips.
+- Context for later dispatches (esp. pare/tui/sources/base.py p5(1) and
+  pare/tui/session.py): base.py adjudicates in-file the retry chain
+  (_poll_tick → _retry_attach → _fail_attach → _backoff → _reschedule
+  :165–:197), the timer replacement :173–:176 → await self.advance()
+  :182, and Pane.send :213–:218 (RuntimeError if not can_send or no
+  session, else `await self.source.send(self.session, data)`); the
+  uart.py/app.py cross-file resolutions earlier in this file remain
+  valid.

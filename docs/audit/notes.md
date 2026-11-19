@@ -390,6 +390,54 @@ inference-server audit. This file is the handoff state for a fresh session.
   scripts/smoke_worker_commands.py Q1; scripts/live_worker_lifecycle.
   py zero; bench/status_server.py Q2). Next dispatch 18/52:
   pare/tui/panes/base.py (56 leads); re-check the egpu slot first.
+- 2026-11-19: dispatch 18/52 closed — pare/tui/panes/base.py (56
+  leads: p1:11 + p2:4 + p3:28 + p5:13, single task 1/1; p4 =
+  {"none": true}). One foreground reviewer-egpu (egpu slot re-verified
+  immediately before dispatch: Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+  loaded_on=["egpu"], Qwen3.8-27B-UD-Q6_K loaded_on=["main"], no third
+  model loaded — correct state). Pre-dispatch: the 612 p5-rejects
+  fragments reconstructed via recover_fragments.py (612 fragments → 68
+  objects → 13 EXACT duplicates of the 13 kept rows + 55 gate
+  failures; all 55 verified as the known line-split artifact class —
+  quotes genuine, within ≤7-line spans, line numbers point elsewhere;
+  zero new or lost leads, p5 count of 13 confirmed). Mechanical quote
+  check over all 56 kept leads: 56/56 hits, 0 mismatches (whitespace-
+  normalized single-line exact match or ≤7-line span containment).
+  Subagent RETURN: 0 CONFIRMED, all 56 ruled out, p5 measured over the
+  kept jsonl = 13 consistent / 0 cannot_tell / 0 contradicted — RETURN
+  matched exactly, NO miscount this dispatch (8th recorded miscount
+  tally unchanged). Write tool DENIED (6th denied write of the audit —
+  6 denied vs 2 non-denied) → synthesis persisted the returned report
+  content after spot-checks (own full read of all 284 lines of
+  base.py at session start covers every ruled-out ruling):
+  docs/audit/qwen/verified/pare_tui_panes_base.1.verified.md.
+  Synthesis re-adjudication: 0 CONFIRMEDs to re-adjudicate; all 56
+  ruled-out rulings hold — no flips. base.py is FILE COMPLETE with
+  zero findings. Notable report content: 7 of the 11 p1 leads are
+  mislabeled "timeout" (they are _reschedule/set_interval timer setup
+  :113/:155/:162/:176/:197 or constructor defaults :67–:68); the 4
+  "event_wait" p1 leads are awaits wrapped in try/except
+  (:108→:107–112, :116 pass-through wrapped by callers :107/:190,
+  :129→:128–132, :191→:190–195); all 3 `except Exception` are
+  deliberate spec-I3 design (docstrings :103–105/:121–126/:185–189);
+  `except ValueError` :282 is the defensive focus fallback in
+  _cycle_focus; all 28 p3 writes are event-loop safe. State files
+  updated (findings.md Status/Ruled-out/Not-yet-covered/checklist;
+  established_context.md; this entry). Gate: pytest --collect-only -q
+  = 670 (including the 15 docs/audit/qwen/test_run_inventory.py gate
+  tests). Commit: audit docs only (findings.md, notes.md,
+  established_context.md, pare_tui_panes_base.1.verified.md); the 4
+  untracked leftovers (docs/superpowers/plans/2026-10-06-artifact-
+  wiring-p4.md, mutants-task-3-and-1.yaml, mutations-task-5.yaml,
+  test-write.txt) stay untracked; out/ stays gitignored. Tally: 18 of
+  52 closed; fully adjudicated files now 8 (pare/agent.py A1;
+  pare/tui/app.py zero; pare/tui/panes/uart.py A2;
+  pare/tui/daemon_lifecycle.py zero; scripts/smoke_worker_commands.py
+  Q1; scripts/live_worker_lifecycle.py zero; bench/status_server.py
+  Q2; pare/tui/panes/base.py zero). Next dispatch 19/52:
+  pare/commands/health.py (50 leads: p1:3 + p2:5 + p4:2 + p5:40 — HAS
+  p4 leads; include the p4 schema in the brief); re-check the egpu
+  slot first.
 
 ## Inventory quality
 
