@@ -634,6 +634,92 @@ inference-server audit. This file is the handoff state for a fresh session.
   22/52: scripts/smoke_networked_frida.py (47 leads: p1:3 + p2:2 +
   p3:21 + p4:11 + p5:10 — HAS p3 leads; include the p3 schema in the
   brief).
+- 2026-11-20: dispatch 22/52 closed — scripts/smoke_networked_frida.py
+  (47 leads: p1:3 + p2:2 + p3:21 + p4:11 + p5:10, single task 1/1).
+  One foreground reviewer-egpu. The first TWO issues of this
+  dispatch were aborted ("Tool execution interrupted: subagent")
+  and delivered nothing; post-abort diagnosis from opencode.db:
+  NO child session was ever created — the stalls were this
+  synthesis session's own ~20-minute brief streams (19 min and
+  17.5 min) carrying the then-1652-line established_context.md
+  verbatim as tool-call arguments from a bloated context; both
+  dispatch messages hit finish=length at the 32k output cap
+  (32768 n-predict), and tool calls execute only at stream end —
+  the user interrupted at the moment each tool call began. At
+  re-issue the egpu slot was verified healthy (P40 server up,
+  Qwen3.6-35B-A3B-UD-IQ4_NL_XL loaded, /health 200 in <1 ms, GPU
+  idle). Third issue used a carry-BY-REFERENCE for the
+  established context: the brief instructs the reviewer to read
+  docs/audit/qwen/verified/established_context.md in full and
+  verify wc -l = 1652 before adjudicating — USER-APPROVED
+  2026-11-20; the content reaching the reviewer is the same full
+  file verbatim, only the transport differs (its own read vs
+  brief text); recorded as a template deviation, distinct from
+  dispatch-21's condensed carry (no content abridged). egpu slot
+  note: gemma-4-26b-a4b-it-q4_k_m no longer appears in the model
+  list at all (previously present with loaded_on=[]);
+  reviewer-egpu is pinned to Qwen3.6-35B-A3B-UD-IQ4_NL_XL, which
+  is loaded and serving — 4th recorded occurrence of the slot
+  deviation, no impact. Pre-dispatch mechanical quote check:
+  47/47 hits, 0 mismatches (script
+  /tmp/opencode/pare-audit/quote_check_smoke_net_frida22.py; 2
+  offset warnings on the repeated line `failures += not ok(` are
+  matcher false-positives — the line repeats at 15 sites).
+  Rejects characterized pre-dispatch: p1/p2/p3 empty (0 bytes);
+  p4 99 fragments = 11 exact dups of kept p4 leads (src lines
+  52/58/61/71/91/102/132/155/167/178/188); p5 126 fragments =
+  10 dups + 4 quote-gate failures (multi-line spans: the :6–7
+  docstring, two :104–106 pseudo-device comment variants, the
+  :190–191 print variant) — all in regions covered by kept leads
+  (p5:5/6, p5:105, p5:191); no lost leads, canonical kept set
+  stays 47. Subagent RETURN: F1 [Q][Low] the :134 broad except
+  in the poll loop (leads p2-A:134, p4:132); "Ruled out: 32"
+  (miscount — see below); p5 verdicts consistent=5
+  contradicted=0 cannot_tell=5 matched the mechanical
+  measurement over the kept jsonl exactly (no verdict
+  miscount); 2 p4 kind mislabels (p4:52 "http" on the WorkerSpec
+  constructor — zero I/O; p4:61 "file_write" on constructor
+  argument passing — AuditLog is a sanctioned effect anyway).
+  Write NOT denied — 4th non-denied write (8 denied vs 4
+  non-denied): report on disk at
+  docs/audit/qwen/verified/scripts_smoke_networked_frida.1.verified.md.
+  Synthesis re-adjudication (own ranged reads :45–80 and
+  :125–203 + spot-checks: p1:53/63/167, p2-A:168,
+  p4:52/58/61/71/167, p4:155/178/188, p5 consistent sample
+  p5:5/6/123/142/147, cannot_tell sample p5:86/105/125/191 —
+  all hold; F1 re-confirmed: :134 `except Exception:` → :135
+  `errors += 1` only, no logging, counter reported at
+  :140–141/:151 — QoL not a bug, [Q][Low] stands; no flips): Q3
+  filed, 45 ruled out. Mechanical coverage check over the
+  report: all 47 jsonl leads cited (47/47, none missing or
+  extra) — so RETURN "Ruled out: 32" is the 10th recorded RETURN
+  miscount (actual ruled out: 45; the report covers all 47). One
+  report fix by synthesis: the title line was missing "p4" in the
+  pass list. p5:191 "keeps running" half resolved cross-file by
+  synthesis (agent_core/workers/manager.py:545–557 — unload =
+  local state removal + client-side pool.disconnect; the timeout
+  error itself concedes "its process may still be running");
+  "attachments survive" remains cannot_tell (the remote frida
+  worker's disconnect cleanup — outside the audit tree);
+  p5:86/105/108/125 remain cannot_tell (empirical/external).
+  State files updated (findings.md Status 21→22 + citation-base
+  HEAD 66c69a7→2758190 + Q3 row + Ruled-out bullet +
+  Not-yet-covered 32→30 with the dropped "pare/arcticbase.py
+  complete" line restored + checklist; established_context.md;
+  this entry). Gate: pytest --collect-only -q = 670. Commit:
+  audit docs only (findings.md, notes.md, established_context.md,
+  scripts_smoke_networked_frida.1.verified.md); the 4 untracked
+  leftovers stay untracked; out/ stays gitignored. Tally: 22 of
+  52 closed; fully adjudicated files now 12 (pare/agent.py A1;
+  pare/tui/app.py zero; pare/tui/panes/uart.py A2;
+  pare/tui/daemon_lifecycle.py zero;
+  scripts/smoke_worker_commands.py Q1;
+  scripts/live_worker_lifecycle.py zero; bench/status_server.py
+  Q2; pare/tui/panes/base.py zero; pare/commands/health.py W1;
+  pare/project_slug.py zero; pare/arcticbase.py zero;
+  scripts/smoke_networked_frida.py Q3). Next dispatch 23/52:
+  pare/capture_store.py (43 leads: p2:3 + p3:11 + p4:11 + p5:18
+  — HAS p3 leads; include the p3 schema in the brief).
 
 ## Inventory quality
 

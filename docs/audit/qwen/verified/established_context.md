@@ -1650,3 +1650,118 @@ FILE NOW FULLY ADJUDICATED (47 leads in a single task; 11th file).
   settled — the one network effect is guarded at :93–100, every
   in-file caller converts an unexpected status to PublishFailed, and
   W1's mechanism lives at :72/:79–85 (do not re-file).
+
+scripts/smoke_networked_frida.py (dispatch 22, task 1/1 — 47
+leads: p1(3)+p2(2)+p3(21)+p4(11)+p5(10); report
+docs/audit/qwen/verified/scripts_smoke_networked_frida.1.verified.md,
+written by the subagent itself — 4th non-denied write; synthesis
+fixed the title line — missing "p4" in the pass list): 1 finding
+(Q3, below), 45 ruled out. FILE NOW FULLY ADJUDICATED (47 leads
+in a single task; 12th file).
+
+- Module character: 203-line async smoke harness — spins up a
+  networked frida worker (WorkerSpec/WorkerManager), checks the
+  device, polls 20 latency samples, checks liveness/status,
+  round-trips MCP tools, unloads the worker. `main()` runs as one
+  linear async task.
+
+- p3 (21/21 ruled out): zero `create_task` (and no
+  gather/TaskGroup) anywhere in the file — `main()` runs as one
+  linear async task, so every p3 "concurrent" write (the
+  `failures`/`samples`/`errors` local accumulators across awaits;
+  the :22 `sys.path` insert and :26–27 `BUILTIN_TOOLS=[]` module
+  writes) is a single-task read-modify-write with no second task
+  to interleave. Same class as smoke_worker_commands.py and
+  live_worker_lifecycle.py (both settled zero on this basis).
+
+- p1 (3/3 ruled out): p1:53/p1:63 are constructor timeout
+  ARGUMENTS (WorkerSpec :52–55, WorkerManager :62–63) — not
+  waits, not loops; p1:167 the interactive `input()`
+  (run_in_executor, by design — operator confirmation) is handled
+  narrowly at :168–171 (EOFError/KeyboardInterrupt → worker
+  stop_liveness + exit code).
+
+- p2 (1/2 part A ruled out; p2-A:134 → Q3): p2-A:168 is the
+  narrow two-named-type handler that cleans up the worker and
+  sets the exit code — correct. p2-A:134 → Q3 below.
+
+- p4 (10/11 ruled out; p4:132 → Q3): p4:71 load failure is
+  checked :73–78 → return 1 with diagnostics; p4:58 mkdtemp
+  fails loud before any check runs (a setup effect, no check
+  depends on its error path); p4:91/102/155/178/188 are awaited
+  MCP calls — a raise crashes the harness loudly, a False return
+  is counted as a failure (`failures += not ok(...)`); p4:167 the
+  input() branch guarded :168–171; p4:52 mislabeled "http" — it
+  is the WorkerSpec constructor (zero I/O); p4:61 mislabeled
+  "file_write" — constructor argument passing (AuditLog is a
+  sanctioned effect anyway); p4:132 → Q3.
+
+- Q3 [Q][Low] (filed; the subagent's F1; leads p2-A:134 +
+  p4:132): the 20-sample poll loop's `except Exception:` (:134)
+  discards the exception — the handler (:135) does only
+  `errors += 1`; no type, message, or traceback kept. The counter
+  IS reported (printed :140–141; drives the samples-empty
+  failure at :150–151), so the smoke verdict is correct either
+  way; what is lost is the reason in the partial-failure branch
+  (some samples ok, some raising) — the only signal the harness
+  has when the link is degrading (the :125–126 comment says
+  compare against the ~5 ms loopback baseline, not against zero).
+  Broad except is defensible in a smoke harness (one flaky sample
+  must not kill the measurement) — observability (Q), not a bug.
+  Synthesis re-adjudicated CONFIRMED by ranged reads (:125–158).
+
+- p5 (10 leads) measured over the kept jsonl (canonical):
+  5 consistent / 0 contradicted / 5 cannot_tell — subagent
+  RETURN matched exactly (no verdict miscount). p5:191 (remote
+  process keeps running after unload and its attachments survive)
+  PARTIALLY resolved by synthesis chain-following: the "keeps
+  running" half TRUE — agent_core/workers/manager.py:545–557,
+  `_unload_locked` = local state removal (`remove_worker` :545,
+  `remove_spec` :546, `_loaded.pop` :547, `_reachable.pop` :549)
+  + client-side `pool.disconnect` with timeout (:552); the
+  timeout error message itself concedes "its process may still be
+  running" (:555–557) — nothing in-tree kills the worker process.
+  The "attachments survive" half depends on the remote frida
+  worker's own disconnect cleanup — outside the audit tree,
+  remains cannot_tell. The other 4 cannot_tells are genuinely
+  unresolvable from this tree: p5:86 (worker-reported version),
+  p5:105/108 (frida pseudo-device enumeration + draft history),
+  p5:125 (the measured ~5 ms loopback baseline itself —
+  empirical).
+
+- Rejects: p1/p2/p3 rejects empty (0 bytes); p4 rejects = 99
+  fragments, all 11 exact dups of kept p4 leads (src lines
+  52/58/61/71/91/102/132/155/167/178/188); p5 rejects = 126
+  fragments = 10 dups + 4 quote-gate failures (multi-line spans:
+  the :6–7 docstring, two :104–106 pseudo-device comment
+  variants, the :190–191 print variant) — all in regions covered
+  by kept leads (p5:5/6, p5:105, p5:191). Not a verification
+  gap; the canonical kept set stays 47.
+
+- Mechanical quote check over all 47 kept leads (pre-dispatch):
+  47/47 hits, 0 mismatches (2 offset warnings on the repeated
+  line `failures += not ok(` are matcher false-positives — the
+  line repeats at 15 sites).
+
+- Synthesis re-adjudication: 1 subagent CONFIRMED (F1) —
+  re-confirmed as Q3 [Q][Low] by own ranged reads (:125–158), no
+  flip; spot-checks (p1:53/63/167, p2-A:168, p4:52/58/61/71/167,
+  p4:155/178/188, p5 consistent sample p5:5/6/123/142/147,
+  cannot_tell sample p5:86/105/125/191) — all hold. Mechanical
+  coverage check: 47/47 jsonl leads cited in the report (none
+  missing or extra) — RETURN "Ruled out: 32" = 10th recorded
+  RETURN miscount (actual ruled out: 45; report covers all 47).
+
+- Context for later dispatches: scripts/smoke_networked_frida.py
+  (22/52) is fully settled. Established for the audit: (1) a
+  single linear async task in main() with zero create_task means
+  every in-file state write is single-task — p3 leads on such a
+  file are ruled out on that basis (third file settled this
+  way); (2) Q3 is filed (Low — the poll loop's
+  `except Exception:` :134 swallows exception details, keeps
+  only the counter); do not re-file the :134 handler or the
+  :168–171 narrow handler; (3) an unload does NOT kill the
+  worker process (manager.py :545–557 — client-side disconnect
+  only; even the timeout error concedes the process may still be
+  running) — future dispatches asserting process lifetime after
+  an unload may cite this as established.

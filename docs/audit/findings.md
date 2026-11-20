@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 21 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 22 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -32,7 +32,11 @@ caught by the very handler the comment declares unreachable), 49 ruled
 out; `pare/project_slug.py` (single task, 49 leads: p2(2)+p4(4)+p5(43))
 → no findings, all 49 ruled out; `pare/arcticbase.py` (single task,
 47 leads: p1(3)+p2(2)+p4(12)+p5(30)) → no findings, all 47 ruled
-out). `pare/agent.py` is FULLY
+out; `scripts/smoke_networked_frida.py` (single task, 47 leads:
+p1(3)+p2(2)+p3(21)+p4(11)+p5(10)) → Q3 filed (Low — the poll
+loop's :134 `except Exception:` keeps only `errors += 1`,
+discarding exception details), 45 ruled out). `pare/agent.py` is
+FULLY
 adjudicated — all 340
 leads; A1 is its only finding. `pare/tui/app.py` is FULLY adjudicated too
 — all 254 leads; zero findings. `pare/tui/panes/uart.py` is FULLY
@@ -47,13 +51,15 @@ adjudicated too — all 56 leads; zero findings.
 `pare/commands/health.py` is FULLY adjudicated too — all 50 leads; W1
 its only finding. `pare/project_slug.py` is FULLY adjudicated too —
 all 49 leads; zero findings. `pare/arcticbase.py` is FULLY
-adjudicated too — all 47 leads; zero findings. Steps 3–8
-pending (see "Not yet covered").
+adjudicated too — all 47 leads; zero findings.
+`scripts/smoke_networked_frida.py` is FULLY adjudicated too —
+all 47 leads; Q3 its only finding. Steps 3–8 pending (see
+"Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `66c69a7`), so the tree is code-identical, and the
+time of writing HEAD is `2758190`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -85,6 +91,7 @@ the 4 "nowhere" evidence rows, hand-checked genuine (notes.md step 1).
 | Q1 | main's `finally` has an unguarded post-SIGKILL wait: `proc.wait(timeout=5)` (:240) sits in the `except subprocess.TimeoutExpired` handler (:238) inside the `finally` (:232) with NO nested try — if the child does not exit within 5 s of SIGKILL (uninterruptible kernel state / host wedge; SIGKILL is uncatchable, so the trigger is rare and there is no live misbehavior), the TimeoutExpired propagates out of main, skipping `logf.close()` (:241), the daemon-log print (:242–246), and `os.remove(log_path)` (:248) → the temp log leaks and the operator loses the printed daemon output in exactly the run where the daemon misbehaved (contents survive inside the leaked file — the interpreter's shutdown flush backstops the skipped close). In-repo asymmetry: the codebase's other daemon-kill path, `_terminate_child` (pare/tui/daemon_lifecycle.py:492–495), swallows the identical final post-SIGKILL TimeoutExpired (`except subprocess.TimeoutExpired: pass`); this finally does not. Defensive gap in the same class as A1/A2 — QoL/stability only (a leaked temp file + a lost log tail; never lost data or a false pass). Filed by subagent dispatch 15 task 1 (p1:240); synthesis re-adjudicated CONFIRMED by ranged reads (:213–256; daemon_lifecycle.py:484–495). | `scripts/smoke_worker_commands.py:232–250` (+ `pare/tui/daemon_lifecycle.py:492–495`) | Low |
 
 | Q2 | `probe_heartbeat`'s second fetch and both payload parses sit outside every try: the first fetch (:171, `fetch(f"{wb}/objects", timeout=PROBE_TIMEOUT)`) is in the try at :170 whose `except Exception` (:172–174) converts failures to `ProbeError`, but the second fetch (:186, `fetch(f"{wb}/objects/{oid}/content", timeout=PROBE_TIMEOUT)`) and the parse sites (`json.loads(body)` :180, the `o["id"]` lookup :181, `json.loads(body)` :189, `float(payload.get("stale_after_seconds") or 180)` :191) are unguarded — `probe_heartbeat` is the only probe with a bare second fetch (sibling contrast: `probe_arcticbase` guards both fetches :129–134/:150–154; `probe_workbench_exists` guards its fetch :250–254 → None). `http_fetch` (:346–351) converts only `HTTPError` to a tuple and propagates transport errors, so a transient failure or a malformed payload at :180–:191 raises `URLError`/`TimeoutError`/`JSONDecodeError`/`KeyError`/`TypeError`/`ValueError` — none a `ProbeError` — escaping `collect`'s per-probe `except ProbeError` (:363/:371/:379/:386) and the unguarded `collect(...)` in `do_GET` (:585–586). The escape ends in the stdlib with NO HTTP response (subagent RETURN's "generic 500" corrected by synthesis): a non-TimeoutError reaches `socketserver.process_request_thread` (socketserver.py:685–696) → `handle_error` (:372–383) — traceback to stderr, connection closed; a body-read `TimeoutError` is caught by `http.server.handle_one_request`'s `except TimeoutError` (http/server.py:403–430) — log only (`log_message` overridden to a no-op at :620–621) and connection closed. Consequence: the kiosk's `fetch('/status.json')` (:453) rejects and its catch (:487–494) paints "LOCAL STATUS SERVICE NOT ANSWERING (pare-bench-status)" (:491–492) — a remote transient or a malformed heartbeat payload is misattributed to LOCAL service death, inverting the distinction the page exists to preserve (docstring :5–10). Only the per-request thread dies (ThreadingHTTPServer, main :644; the kiosk's 10 s poll :527 recovers); no data loss; trigger is a transient failure between/after the fetches or a malformed payload — rare. Same defensive-gap class as A1/A2/Q1. No test pins :186 (tests/test_bench_status.py `_hb_fetch` :147–155 never raises on the content URL; the sibling pin `test_a_refused_connection_is_an_arcticbase_failure` :118–122 covers probe_arcticbase's first fetch only). Filed by subagent dispatch 17 (p1:186 + p4:186 deduped; the p4:186 row's `failure_handled_here: "yes"` is a mislabel absorbed here); the RETURN's F2/F3 label observations demoted to the report's Notes; 5th denied write, report persisted by synthesis after spot-checks (68/68 mechanical quote hits). | `bench/status_server.py:180–191` | Low |
+| Q3 | The 20-sample poll loop's `except Exception:` (:134) discards the exception: the handler (:135) does only `errors += 1` — no type, message, or traceback is kept. The counter is reported, so the smoke verdict is correct either way: the samples-nonempty branch prints `... errors {errors}` (:140–141) and gates the median/p95 checks (:142–149), and the samples-empty branch fails the check with the count (:150–151). What is lost is the reason in the partial-failure branch — some samples succeed and some raise — where the operator sees `errors N` with no reason, which is the only signal the harness has when the link is degrading (the loop's :125–126 comment says compare against the ~5 ms loopback baseline, not against zero). The broad except is defensible in a smoke harness (one flaky sample must not kill the measurement), so this is observability (Q), not a bug: nothing is silently passed — the failure surfaces, just without its details. Filed by subagent dispatch 22 (leads p2-A:134, p4:132); synthesis re-adjudicated CONFIRMED by ranged reads (:125–158). | `scripts/smoke_networked_frida.py:129–135` (+ `:140–141/:151`) | Low |
 
 ## D — config and docs drift
 
@@ -894,6 +901,53 @@ under `docs/audit/qwen/verified/`.
   findings (11th file fully adjudicated).**
   Detail:
   `docs/audit/qwen/verified/pare_arcticbase.1.verified.md`.
+- `scripts/smoke_networked_frida.py` p1(3)+p2(2)+p3(21)+p4(11)+
+  p5(10) (single task 1/1, 47 leads): 45 ruled out → 1 finding
+  (Q3 — the :134 broad except, in the Q table above).
+  Highlights (all confirmed by synthesis ranged reads :45–80 and
+  :125–203 plus spot-checks — no flips): zero `create_task` in the
+  file — `main()` runs as one linear async task, so all 21 p3
+  state writes (`failures`/`samples`/`errors` locals; the :22
+  `sys.path` and :26–27 `BUILTIN_TOOLS=[]` module writes) are
+  single-task accumulations with no concurrent reader (same class
+  as smoke_worker_commands.py / live_worker_lifecycle.py).
+  p1:53/63 are constructor timeout arguments (WorkerSpec :52–55,
+  WorkerManager :62–63), not waits; p1:167 the interactive
+  `input()` in an executor is by design, handled narrowly at
+  :168–171 (EOFError/KeyboardInterrupt → stop_liveness + exit).
+  p4:71 load failure is checked :73–78 → `return 1` with
+  diagnostics; p4:58 `mkdtemp` fails loud before any check runs;
+  p4:91/102/155/178/188 are awaited MCP calls that crash loud on
+  raise and count on False; p4:52/61 mislabeled (WorkerSpec
+  construction / constructor argument passing — zero I/O).
+  p5 measured over the kept jsonl (canonical): 5 consistent /
+  0 contradicted / 5 cannot_tell — subagent RETURN matched
+  exactly; p5:191 partially resolved by synthesis chain-following:
+  "keeps running" TRUE cross-file (agent_core/workers/manager.py
+  :545–557 — unload is local state removal + client-side
+  `pool.disconnect`; the timeout error itself concedes "its
+  process may still be running"), "attachments survive" depends on
+  the remote frida worker's disconnect cleanup — outside the audit
+  tree, remains cannot_tell; the other 4 remain (p5:86
+  worker-reported version; p5:105/108 frida pseudo-devices + draft
+  history; p5:125 the measured ~5 ms loopback baseline —
+  empirical/external). Rejects: p1/p2/p3 empty (0 bytes); p4 99
+  fragments = 11 exact dups of kept leads (src lines 52/58/61/
+  71/91/102/132/155/167/178/188); p5 126 fragments = 10 dups +
+  4 quote-gate failures (multi-line spans: the :6–7 docstring,
+  two :104–106 pseudo-device comment variants, the :190–191
+  print variant) — all in regions covered by kept leads
+  (p5:5/6, p5:105, p5:191); not a verification gap. Quote check
+  47/47. RETURN "Ruled out: 32" = 10th recorded miscount (the
+  report's Ruled-out section lists all 45; mechanical coverage
+  check: 47/47 cited, none missing or extra). Report written by
+  the subagent itself (4th non-denied write — 8 denied vs 4
+  non-denied); one title-line fix by synthesis (missing "p4" in
+  the pass list).
+  **scripts/smoke_networked_frida.py complete: 47/47 leads
+  adjudicated; 1 finding (Q3) — 12th file fully adjudicated.**
+  Detail:
+  `docs/audit/qwen/verified/scripts_smoke_networked_frida.1.verified.md`.
 
 ## Inventory quality
 
@@ -983,7 +1037,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 32 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 30 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -992,7 +1046,10 @@ stopped — cite the commands there):
   `bench/status_server.py` complete — Q2 its only finding;
   `pare/tui/panes/base.py` complete — zero findings;
   `pare/commands/health.py` complete — W1 its only finding;
-  `pare/project_slug.py` complete — zero findings).
+  `pare/project_slug.py` complete — zero findings;
+  `pare/arcticbase.py` complete — zero findings;
+  `scripts/smoke_networked_frida.py` complete — Q3 its only
+  finding).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -1148,7 +1205,30 @@ notes.md: the earlier transcript of this list had dropped
   47/47; report persisted by synthesis after spot-checks (8th denied
   write, 3 Notes cites corrected). **FILE COMPLETE: 47/47 leads
   adjudicated; zero findings (11th file)**
-- [ ] `scripts/smoke_networked_frida.py` p1(3)+p2(2)+p3(21)+p4(11)+p5(10)=47
+- [x] `scripts/smoke_networked_frida.py` p1(3)+p2(2)+p3(21)+p4(11)+p5(10)=47 — DONE:
+  Q3 filed (Low — the :134 `except Exception:` in the 20-sample
+  poll loop keeps only `errors += 1`, discarding exception
+  details; the counter is reported at :140–141/:151, so QoL not
+  a bug; leads p2-A:134 + p4:132), 45 leads ruled out (p1 3/3 —
+  :53/:63 constructor timeout args, :167 by-design interactive
+  input(); p2 1/2 — :168 narrow EOFError/KeyboardInterrupt
+  handler; p3 21/21 — zero create_task in the file, single
+  linear async task, single-task accumulations; p4 10/11 —
+  :52/:61 kind mislabels, :58 mkdtemp fails loud, :71 checked
+  :73–78 → return 1, :91/:102/:155/:178/:188 crash loud on
+  raise, :167 guarded :168–171, :132 → Q3; p5 measured over
+  the kept jsonl: 5 consistent / 0 contradicted / 5
+  cannot_tell — subagent RETURN matched, no verdict miscount;
+  p5:191 "keeps running" half resolved cross-file (agent_core
+  workers/manager.py:545–557 client-side disconnect only),
+  "attachments survive" remains cannot_tell (remote worker);
+  rejects: p4 99 fragments = 11 exact dups, p5 126 = 10 dups +
+  4 multi-line quote-gate failures — not lost leads (regions
+  covered by kept leads); quote check 47/47; RETURN "Ruled
+  out: 32" = 10th recorded miscount (mechanical coverage
+  47/47); report written by the subagent (4th non-denied write;
+  title fixed by synthesis — missing "p4"). **FILE COMPLETE:
+  47/47 leads adjudicated; 1 finding (Q3) — 12th file**
 - [ ] `pare/capture_store.py` p2(3)+p3(11)+p4(11)+p5(18)=43
 - [ ] `pare/handback.py` p2(2)+p5(41)=43
 - [ ] `pare/tui/sources/mcp_console.py` p1(3)+p2(5)+p3(19)+p4(11)+p5(3)=41
