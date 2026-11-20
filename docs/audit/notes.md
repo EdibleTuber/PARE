@@ -720,6 +720,82 @@ inference-server audit. This file is the handoff state for a fresh session.
   scripts/smoke_networked_frida.py Q3). Next dispatch 23/52:
   pare/capture_store.py (43 leads: p2:3 + p3:11 + p4:11 + p5:18
   — HAS p3 leads; include the p3 schema in the brief).
+- 2026-11-20: dispatch 23/52 closed — pare/capture_store.py (43
+  leads: p2:3 + p3:11 + p4:11 + p5:18, single task 1/1; p1 =
+  {"none": true}). One foreground reviewer-egpu.
+  Carry-BY-REFERENCE deviation again: the brief instructs the
+  reviewer to read
+  docs/audit/qwen/verified/established_context.md in full and
+  verify wc -l = 1767 before adjudicating (user-approved deviation
+  since dispatch 22; 1767 verified exactly at dispatch). egpu slot
+  check: Qwen3.6-35B-A3B-UD-IQ4_NL_XL loaded_on=["egpu"],
+  Qwen3.8-27B on main; gemma-4-26b-a4b-it-q4_k_m RE-APPEARED in the
+  model list with loaded_on=[] (dispatch 22 had recorded it as gone
+  from the list entirely) — recurrence recorded, no impact
+  (reviewer-egpu is pinned to the loaded Qwen3.6). Pre-dispatch
+  mechanical quote check over all 43 kept leads: 43/43 hits, 0
+  mismatches (script at
+  /tmp/opencode/pare-audit/quote_check_capture23.py; 1 offset WARN
+  on the repeated `except Exception:` line is a matcher
+  false-positive — the line genuinely repeats at :70 and :134).
+  Rejects characterized pre-dispatch: p1 = {"none": true}; p4 99
+  fragments = 11 exact dups of kept p4 leads (all 11); p5 288
+  fragments = 32 objects = 18 exact dups + 14 gate failures, all
+  the known line-split docstring artifact class (spans at source
+  :7, :43, :110–119; claim families covered by kept leads) — no
+  lost leads; recover_fragments.py appended 0, the canonical kept
+  set stays 43. Subagent RETURN: Confirmed: none; "Ruled out: 39"
+  = 11th recorded RETURN miscount (the report covers all 43; its
+  own formula 3+11+11+14+2+9 does not even sum to 39); p5 verdicts
+  16/0/2 matched the mechanical measurement over the kept jsonl
+  exactly (no verdict miscount). Write DENIED — 9th denied of the
+  audit (9 denied vs 4 non-denied): report returned in the final
+  message and persisted by synthesis after spot-checks to
+  docs/audit/qwen/verified/pare_capture_store.1.verified.md
+  (p5 Ruled-out labels normalized to row indices, 6 duplicate lines
+  merged, and two blemishes corrected: the p4:64 reason wrongly
+  claimed the :66 try guards the :64 open, and the Notes line
+  overclaimed a consistent p4 kind over-label — kinds are mostly
+  accurate here, the only stretch being p4:87). Synthesis
+  re-adjudication (own reads: all 136 lines of capture_store.py +
+  agent_core/capture/store.py :65–115/:140–155/:185–215 +
+  agent.py:380–390/:468–485/:505–512; spot-checks p2-A:134,
+  p4:125, p5:4, p5:9, p5:14 — all hold; 0 CONFIRMEDs to
+  re-adjudicate; no flips): all 43 ruled out — 0 findings.
+  Highlights: the 136-line manager is synchronous except
+  write_async (no awaits in any p3 region); the :64
+  CaptureStore.open sits OUTSIDE the :66 try (which covers only
+  gitignore/lock), so a failure raises loudly with nothing opened
+  — nothing leaks; :124–125 = enqueue (store.py:192) +
+  await-commit (store.get, store.py:211), failure propagates to
+  _pane_activity_worker's except Exception → counter +
+  logger.exception (agent.py:472–483); close_all (p2-A:134) is
+  called only from ashutdown's finally (agent.py:383–386) and the
+  flock releases at process exit. The two p5 cannot_tells resolved
+  TRUE cross-file via agent_core/capture/store.py: p5:4 (per-store
+  writer thread + own sqlite connection — store.py:70–80/:78/:111)
+  and p5:9 (0o700 dir / 0o600 db — store.py:88–94). The
+  docstring's 1.11.0-era cites (store.py:191–208/:210–214) drift
+  ~1 line in installed 1.13.0 (write :192, get :211;
+  call_soon_threadsafe :147/:149) — substance intact, not a
+  finding. State files updated (findings.md Status 22→23 +
+  citation-base HEAD 2758190→dd2e293 + Ruled-out bullet +
+  Not-yet-covered 30→29 + checklist; established_context.md — now
+  1871 lines, so the NEXT dispatch's brief must verify the new
+  wc -l; this entry). Gate: pytest --collect-only -q = 670.
+  Commit: audit docs only (findings.md, notes.md,
+  established_context.md, pare_capture_store.1.verified.md); the 4
+  untracked leftovers stay untracked; out/ stays gitignored.
+  Tally: 23 of 52 closed; fully adjudicated files now 13
+  (pare/agent.py A1; pare/tui/app.py zero;
+  pare/tui/panes/uart.py A2; pare/tui/daemon_lifecycle.py zero;
+  scripts/smoke_worker_commands.py Q1;
+  scripts/live_worker_lifecycle.py zero; bench/status_server.py
+  Q2; pare/tui/panes/base.py zero; pare/commands/health.py W1;
+  pare/project_slug.py zero; pare/arcticbase.py zero;
+  scripts/smoke_networked_frida.py Q3; pare/capture_store.py
+  zero). Next dispatch 24/52: pare/handback.py (43 leads: p2:2 +
+  p5:41, single task).
 
 ## Inventory quality
 

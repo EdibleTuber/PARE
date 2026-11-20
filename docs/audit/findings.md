@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 22 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 23 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -35,7 +35,10 @@ out; `pare/project_slug.py` (single task, 49 leads: p2(2)+p4(4)+p5(43))
 out; `scripts/smoke_networked_frida.py` (single task, 47 leads:
 p1(3)+p2(2)+p3(21)+p4(11)+p5(10)) → Q3 filed (Low — the poll
 loop's :134 `except Exception:` keeps only `errors += 1`,
-discarding exception details), 45 ruled out). `pare/agent.py` is
+discarding exception details), 45 ruled out;
+`pare/capture_store.py` (single task, 43 leads:
+p2(3)+p3(11)+p4(11)+p5(18)) → no findings, all 43 ruled out).
+`pare/agent.py` is
 FULLY
 adjudicated — all 340
 leads; A1 is its only finding. `pare/tui/app.py` is FULLY adjudicated too
@@ -53,13 +56,15 @@ its only finding. `pare/project_slug.py` is FULLY adjudicated too —
 all 49 leads; zero findings. `pare/arcticbase.py` is FULLY
 adjudicated too — all 47 leads; zero findings.
 `scripts/smoke_networked_frida.py` is FULLY adjudicated too —
-all 47 leads; Q3 its only finding. Steps 3–8 pending (see
-"Not yet covered").
+all 47 leads; Q3 its only finding.
+`pare/capture_store.py` is FULLY adjudicated too — all 43
+leads; zero findings. Steps 3–8 pending (see "Not yet
+covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `2758190`), so the tree is code-identical, and the
+time of writing HEAD is `dd2e293`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -948,6 +953,69 @@ under `docs/audit/qwen/verified/`.
   adjudicated; 1 finding (Q3) — 12th file fully adjudicated.**
   Detail:
   `docs/audit/qwen/verified/scripts_smoke_networked_frida.1.verified.md`.
+- `pare/capture_store.py` p2(3)+p3(11)+p4(11)+p5(18) (single task 1/1,
+  43 leads): 0 confirmed, 43 ruled out → none. Highlights (all
+  confirmed by synthesis re-adjudication + spot-checks — no flips):
+  the 136-line manager is synchronous except `write_async` — the six
+  constructor assignments (:30–35), `last_db_path` (:60), the cache
+  insertion (:73), the lock-dict insertion (:94) and both clears
+  (:130/:136) sit in `__init__`/`resolve`/`_take_lock`/`close_all`,
+  none of which awaits, so all 11 p3 leads are single synchronous-path
+  writes with no interleaving (the :61 cache read → :73 insertion has
+  no await between). p2 — A:70 cleans up (`store.close()` :71) and
+  re-raises, not swallows; A:88 converts the flock OSError to a clear
+  RuntimeError with a helpful message (fh closed :89 first); A:134's
+  except-pass on `fh.close()` runs only from `close_all` — called only
+  from `ashutdown`'s `finally` (agent.py:383–386) — and the flock
+  releases at process exit anyway. p4 — :46 `os.getcwd()` is the
+  daemon's own cwd (the process never chdirs); :64
+  `CaptureStore.open` sits OUTSIDE the :66 try (which covers only the
+  gitignore/lock) so a failure raises loudly to the caller with
+  nothing opened — nothing to leak; :68–69/:79–81/:85–87 are all
+  reached from `resolve` inside the :66 try (→ `store.close` :71 then
+  re-raise; the _take_lock OSError path closes fh :89 before raising);
+  :124 `store.write()` only enqueues and returns `ref` (agent_core
+  capture/store.py:192) so the commit failure surfaces at :125 where
+  `store.get(ref)` awaits the pending-writes future (store.py:211) and
+  propagates into `_pane_activity_worker`'s `except Exception` →
+  counter + `logger.exception` (agent.py:472–483, called from
+  `_persist_pane_activity` :510). p5 measured over the kept jsonl
+  (canonical): 16 consistent / 0 contradicted / 2 cannot_tell — the
+  subagent RETURN matched (no verdict miscount); both cannot_tells
+  resolved TRUE cross-file into agent_core/capture/store.py by
+  synthesis: p5:4 (the per-store writer thread with its own sqlite
+  connection — store.py:70–80 `:memory:` comment block +
+  `_start_writer_thread` :78, `_writer_loop`'s own
+  `sqlite3.connect` :111) and p5:9 (`open()` creates the 0o700 dir /
+  0o600 db — store.py:88–94: mkdir mode=0o700 :91, root chmod 0o700
+  :92, db chmod 0o600 :94). p5:14 (no per-manager writer thread left)
+  confirmed in-file: no Thread/threading/Queue anywhere in
+  capture_store.py. The docstring's 1.11.0-era cites (store.py:191–208
+  / :210–214) drift ~1 line in installed 1.13.0 (write :192, get
+  :211; `call_soon_threadsafe` :147/:149) — substance intact, not a
+  finding. Rejects characterized pre-dispatch: p1 = `{"none": true}`;
+  p4 99 fragments = 11 exact dups of kept p4 leads; p5 288 fragments
+  = 32 objects = 18 exact dups + 14 gate failures, all the known
+  line-split docstring artifact class (spans at source :7, :43,
+  :110–119 — claim families covered by kept leads);
+  recover_fragments.py appended 0 — the canonical set stays 43.
+  Mechanical quote check: 43/43 hits, 0 mismatches (1 offset WARN on
+  the repeated `except Exception:` line is a matcher false-positive —
+  it genuinely repeats at :70 and :134). Subagent RETURN "Ruled out:
+  39" = 11th recorded RETURN miscount (the report covers all 43; its
+  own formula 3+11+11+14+2+9 does not even sum to 39). Write denied
+  (9th denied write — 9 denied vs 4 non-denied); report persisted by
+  synthesis after spot-checks (own reads of all 136 lines of
+  capture_store.py plus store.py :65–115/:140–155/:185–215 and
+  agent.py:380–390/:468–485/:505–512 confirm all 43 rulings — no
+  flips; two blemishes in the subagent's draft corrected by synthesis:
+  the p4:64 reason wrongly claimed the :66 try guards the :64 open,
+  and the Notes overclaimed a consistent p4 kind over-label — kinds
+  are mostly accurate here, the only stretch being p4:87, flock
+  labeled file_write):
+  `docs/audit/qwen/verified/pare_capture_store.1.verified.md`.
+  **pare/capture_store.py complete: 43/43 leads adjudicated; zero
+  findings (13th file fully adjudicated).**
 
 ## Inventory quality
 
@@ -1037,7 +1105,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 30 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 29 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -1049,7 +1117,7 @@ stopped — cite the commands there):
   `pare/project_slug.py` complete — zero findings;
   `pare/arcticbase.py` complete — zero findings;
   `scripts/smoke_networked_frida.py` complete — Q3 its only
-  finding).
+  finding; `pare/capture_store.py` complete — zero findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -1229,7 +1297,35 @@ notes.md: the earlier transcript of this list had dropped
   47/47); report written by the subagent (4th non-denied write;
   title fixed by synthesis — missing "p4"). **FILE COMPLETE:
   47/47 leads adjudicated; 1 finding (Q3) — 12th file**
-- [ ] `pare/capture_store.py` p2(3)+p3(11)+p4(11)+p5(18)=43
+- [x] `pare/capture_store.py` p2(3)+p3(11)+p4(11)+p5(18)=43 (single
+  task) — DONE: 0 findings, 43 leads ruled out (p2 3/3 part A —
+  :70 cleanup + re-raise, :88 contention → clear RuntimeError, :134
+  shutdown-only fh.close pass (close_all called only from ashutdown's
+  finally, agent.py:383–386); p3 11/11 — the file is synchronous
+  except write_async, no awaits in any p3 region; p4 11/11 — :64 open
+  OUTSIDE the :66 try (raises loud, nothing opened to leak), :68–69/
+  :79–81/:85–87 inside it (store.close :71 then re-raise), :46 the
+  daemon's own cwd, :124–125 enqueue-then-await-commit with failure →
+  _pane_activity_worker's except Exception → counter +
+  logger.exception (agent.py:472–483); p5 measured 16 consistent /
+  0 contradicted / 2 cannot_tell over the kept jsonl — subagent RETURN
+  matched, no verdict miscount; both cannot_tells resolved TRUE
+  cross-file into agent_core/capture/store.py: p5:4 (per-store writer
+  thread + own sqlite connection, store.py:70–80/:78/:111) and p5:9
+  (0o700 dir / 0o600 db, store.py:88–94); p5:14 in-file (no
+  Thread/threading/Queue); the docstring's 1.11.0-era cites drift ~1
+  line in installed 1.13.0 (write :192, get :211) — substance intact,
+  not a finding); rejects pre-dispatch: p1 = {"none": true}, p4 99
+  fragments = 11 exact dups of kept p4 leads, p5 288 fragments = 32
+  objects = 18 dups + 14 gate failures (known line-split docstring
+  artifact class, spans at source :7/:43/:110–119, families covered by
+  kept leads), recover_fragments.py appended 0; quote check 43/43
+  (1 offset WARN = matcher false-positive on the repeated
+  `except Exception:` at :70/:134); RETURN "Ruled out: 39" = 11th
+  recorded miscount (report covers all 43); report persisted by
+  synthesis after spot-checks (9th denied write; p4:64 reason and
+  p4-Notes line corrected). **FILE COMPLETE: 43/43 leads adjudicated;
+  zero findings (13th file)**
 - [ ] `pare/handback.py` p2(2)+p5(41)=43
 - [ ] `pare/tui/sources/mcp_console.py` p1(3)+p2(5)+p3(19)+p4(11)+p5(3)=41
 - [ ] `pare/commands/worker.py` p2(1)+p5(39)=40

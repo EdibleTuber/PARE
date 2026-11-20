@@ -1765,3 +1765,107 @@ in a single task; 12th file).
   only; even the timeout error concedes the process may still be
   running) — future dispatches asserting process lifetime after
   an unload may cite this as established.
+
+pare/capture_store.py (dispatch 23, task 1/1 — 43 leads:
+p2(3)+p3(11)+p4(11)+p5(18); report
+docs/audit/qwen/verified/pare_capture_store.1.verified.md,
+persisted by synthesis after spot-checks — 9th denied write):
+0 findings, all 43 ruled out. FILE NOW FULLY ADJUDICATED (43
+leads in a single task; 13th file).
+
+- Module character: 136-line manager, synchronous except
+  write_async. Resolves each CLI-stamped cwd to a project capture
+  db (git-style .pare/ walk-up, $HOME ceiling, XDG fallback —
+  resolve_capture_db, agent_core/capture/project.py), opens the
+  CaptureStore once per resolved root, caches it, writes
+  .pare/.gitignore, and holds a flock advisory lock so a second
+  daemon on the same project fails loudly instead of racing FTS
+  writes.
+
+- p2 (3/3 part A ruled out): :70 `store.close()` :71 + re-raise on
+  gitignore/lock failure; :88 the flock OSError is converted to a
+  clear RuntimeError with a helpful message (fh closed :89 first);
+  :134 close_all's except-pass on fh.close() runs only at daemon
+  shutdown — close_all is called only from ashutdown's finally
+  (agent.py:383–386) — and the flock releases at process exit
+  anyway.
+
+- p3 (11/11 ruled out): no awaits in __init__/resolve/
+  _take_lock/close_all — the six constructor assignments (:30–35),
+  last_db_path (:60), the cache insertion (:73 — no await between
+  the :61 read and the write), the lock-dict insertion (:94) and
+  both clears (:130/:136) are all single synchronous-path writes
+  with no interleaving.
+
+- p4 (11/11 ruled out): :46 os.getcwd() is the daemon's own cwd
+  (the process never chdirs); :64 `CaptureStore.open` sits OUTSIDE
+  the :66 try (which covers only the gitignore/lock) — a failure
+  raises loudly to the caller with nothing opened, so nothing
+  leaks; :68–69/:79–81/:85–87 are reached from resolve inside the
+  :66 try → store.close :71 + re-raise (the _take_lock OSError
+  path closes fh :89 before raising); :124 store.write() only
+  enqueues and returns ref (agent_core/capture/store.py:192), so
+  the commit failure surfaces at :125 — store.get(ref) awaits the
+  pending-writes future (store.py:211) — and propagates into
+  _pane_activity_worker's except Exception → counter +
+  logger.exception (agent.py:472–483; write_async called from
+  _persist_pane_activity :510). Only kind stretch: p4:87 (flock
+  labeled file_write — it is a lock acquisition); judged on the
+  quote, not the kind.
+
+- p5 (18 leads) measured over the kept jsonl (canonical): 16
+  consistent / 0 contradicted / 2 cannot_tell — subagent RETURN
+  matched (no verdict miscount). Both cannot_tells resolved TRUE
+  cross-file into agent_core/capture/store.py: p5:4 the per-store
+  writer thread with its own sqlite connection (:70–80 comment
+  block, _start_writer_thread :78, _writer_loop's own
+  sqlite3.connect :111); p5:9 open() creates the 0o700 dir /
+  0o600 db (:88–94: mkdir mode=0o700 :91, root chmod 0o700 :92,
+  db chmod 0o600 :94). p5:14 (no per-manager writer thread left)
+  confirmed in-file: no Thread/threading/Queue anywhere in
+  capture_store.py. The docstring's 1.11.0-era cites (store.py:
+  191–208 / :210–214) drift ~1 line in installed 1.13.0 (write
+  :192, get :211; call_soon_threadsafe :147/:149) — substance
+  intact, not a finding.
+
+- Rejects (characterized pre-dispatch): p1 = {"none": true}; p4
+  99 fragments = 11 exact dups of kept p4 leads; p5 288
+  fragments = 32 objects = 18 exact dups + 14 gate failures — all
+  the known line-split docstring artifact class (spans at source
+  :7, :43, :110–119; claim families covered by kept leads).
+  recover_fragments.py appended 0 — the canonical set stays 43.
+  Mechanical quote check (pre-dispatch): 43/43 hits, 0 mismatches
+  (1 offset WARN on the repeated `except Exception:` line is a
+  matcher false-positive — it genuinely repeats at :70 and :134).
+
+- Synthesis re-adjudication: no CONFIRMEDs to re-adjudicate;
+  spot-checks (p2-A:134, p4:125, p5:4, p5:9, p5:14, plus the
+  cross-file store.py/agent.py reads cited above) — all hold, no
+  flips. Two blemishes in the subagent's draft corrected at
+  persistence: the p4:64 reason wrongly claimed the :66 try
+  guards the :64 open (the try starts after it and covers only
+  gitignore/lock — the ruling itself holds: failure raises loudly,
+  nothing leaks), and the Notes overclaimed a consistent p4 kind
+  over-label (kinds are mostly accurate here; only p4:87 is a
+  stretch). Subagent RETURN "Ruled out: 39" = 11th recorded
+  RETURN miscount (the report covers all 43; its own formula
+  3+11+11+14+2+9 does not even sum to 39).
+
+- Context for later dispatches: pare/capture_store.py (23/52) is
+  fully settled, zero findings. Established for the audit: (1) the
+  manager is now a pure delegate — one writer thread per store,
+  owned by agent_core.CaptureStore (store.py:70–80/:78); the
+  manager holds no writer thread of its own (p5:14); (2)
+  write_async's "wait for the commit" = store.write() (enqueue
+  only, store.py:192) + store.get(ref) (awaits the pending-writes
+  future, store.py:211) — the future is resolved from the writer
+  thread via call_soon_threadsafe (store.py:147/:149), so commit
+  failure propagates to the caller (spec R4 "a write that fails
+  must not be silent" is satisfied); the terminal handler is
+  _pane_activity_worker's except Exception (agent.py:470–485);
+  (3) the daemon.lock flock (capture_store.py:83–94) is the
+  cross-process guard — contention raises RuntimeError ("another
+  PARE daemon holds …"), and close_all's except-pass on
+  fh.close() is safe because close_all runs only from ashutdown's
+  finally (agent.py:383–386) and the flock releases at process
+  exit. Do not re-file any of the 43 leads.
