@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 20 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 21 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -30,7 +30,9 @@ guard above" is false: a slash-only URL (e.g. "///") passes the :55
 falsy guard and `NotConfigured` is raised from inside `client.health`,
 caught by the very handler the comment declares unreachable), 49 ruled
 out; `pare/project_slug.py` (single task, 49 leads: p2(2)+p4(4)+p5(43))
-→ no findings, all 49 ruled out). `pare/agent.py` is FULLY
+→ no findings, all 49 ruled out; `pare/arcticbase.py` (single task,
+47 leads: p1(3)+p2(2)+p4(12)+p5(30)) → no findings, all 47 ruled
+out). `pare/agent.py` is FULLY
 adjudicated — all 340
 leads; A1 is its only finding. `pare/tui/app.py` is FULLY adjudicated too
 — all 254 leads; zero findings. `pare/tui/panes/uart.py` is FULLY
@@ -44,13 +46,14 @@ leads; zero findings. `bench/status_server.py` is FULLY adjudicated too
 adjudicated too — all 56 leads; zero findings.
 `pare/commands/health.py` is FULLY adjudicated too — all 50 leads; W1
 its only finding. `pare/project_slug.py` is FULLY adjudicated too —
-all 49 leads; zero findings. Steps 3–8
+all 49 leads; zero findings. `pare/arcticbase.py` is FULLY
+adjudicated too — all 47 leads; zero findings. Steps 3–8
 pending (see "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `51b9548`), so the tree is code-identical, and the
+time of writing HEAD is `66c69a7`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -845,6 +848,52 @@ under `docs/audit/qwen/verified/`.
   `docs/audit/qwen/verified/pare_project_slug.1.verified.md`.
   **pare/project_slug.py complete: 49/49 leads adjudicated; zero
   findings (10th file fully adjudicated).**
+- `pare/arcticbase.py` p1(3)+p2(2)+p4(12)+p5(30) (single task 1/1,
+  47 leads; p3 = {"none": true}): 47 ruled out → 0 findings.
+  Highlights (all confirmed by synthesis full re-read of all 213 lines
+  + targeted spot-checks — no flips): ONE network effect — the
+  urlopen at :94, guarded by try :93–100 (HTTPError →
+  (e.code, e.read()) :96–98 — by design, the :97 comment "An HTTP
+  error is an answer, not a failure to reach."; URLError/OSError →
+  Unreachable :99–100); every in-file caller converts an unexpected
+  status to PublishFailed (health :106–107, ensure_workbench
+  :126–127, publish :158–160/:166–169, upsert :188–190/:198–201),
+  and the top-level callers catch ArcticBaseError/OSError
+  (health.py:60–73, agent.py:910–914 "Reported, never raised").
+  p1:71 is the constructor default `timeout: float = 5.0` — a default
+  parameter, not a live wait (the dispatch-18 base.py class; the row's
+  `on_expiry: "not caught in this function"` is a label artifact —
+  expiry IS handled by this file's own :99 except); p1:99 is an except
+  line mislabeled kind "timeout" (p1 except-line mislabeled-timeout
+  class); p4:1 is the `_URL_ENV = "PARE_ARCTICBASE_URL"` constant
+  assignment mislabeled env_read — the file never reads os.environ
+  (the constant appears only in the :84 error-message string) — p4
+  kind-mislabel instance #8. W1's mechanism (the :72 no-raise rstrip +
+  the :79–85 `_api` raise) was judged as W1, not re-filed. p5 (30)
+  measured over the kept jsonl (canonical): 30 consistent /
+  0 contradicted / 0 cannot_tell — the subagent RETURN matched exactly
+  (no verdict miscount); all intra-file claims verified in the
+  re-read (the :39 data model, the :46 five-subclass hierarchy, the
+  :50 no-localhost default, the :62 local pre-check — raise :142
+  before any _request, the :111/:113 ensure_workbench True/False +
+  409-as-success, the :130 no-drift, the :150 two-call/oid, the :173
+  create-or-replace, the :176–177 mint-vs-replace, the :181 title
+  match, the :205 always-md, the :211 descriptor). The 7 p5 rejects
+  rows (all quote_mismatch docstring fragments: module docstring
+  :9 ×1, :15 ×1, :23 ×4; publish_report docstring tail :205 ×1) are
+  not lost leads — the no-executable family is verified in code
+  (:131 allowlist + hardcoded kinds :207 md / :212–213 file), the size
+  family by kept rows p5:8–11 + the pre-write check :138–145, and the
+  server-side cap lines (objects.py:151/:170–184/:313) are in the
+  external ArcticBase codebase (cannot_tell from this repo);
+  p1/p2/p3/p4 rejects empty. Quote check 47/47. Report persisted by
+  synthesis after spot-checks (8th denied write — 8 denied vs 3
+  non-denied), with three Notes cites corrected (rejects lines
+  :23 ×4/:205; repeated groups :150 ×3, :173 ×4).
+  **pare/arcticbase.py complete: 47/47 leads adjudicated; zero
+  findings (11th file fully adjudicated).**
+  Detail:
+  `docs/audit/qwen/verified/pare_arcticbase.1.verified.md`.
 
 ## Inventory quality
 
@@ -1084,7 +1133,21 @@ notes.md: the earlier transcript of this list had dropped
   9th recorded miscount (report covers all 49); report written by the
   subagent itself — 3rd non-denied write. **FILE COMPLETE: 49/49 leads
   adjudicated; zero findings (10th file)**
-- [ ] `pare/arcticbase.py` p1(3)+p2(2)+p4(12)+p5(30)=47
+- [x] `pare/arcticbase.py` p1(3)+p2(2)+p4(12)+p5(30)=47 — DONE:
+  0 findings, 47 leads ruled out (p1 3/3 — :71 constructor default
+  parameter, :94 bounded socket timeout, :99 except-line mislabeled
+  timeout; p2 2/2 part A — :96 HTTPError-by-design (the :97 comment),
+  :99 typed re-raise; p4 12/12 — :42 env_read mislabel (#8, the file
+  never reads os.environ), :90 zero-I/O Request construction,
+  :105/:116/:120/:155/:163/:187/:195 all the single guarded network
+  effect — urlopen :94, try :93–100, caller status checks →
+  PublishFailed); p5 measured over the kept jsonl: 30 consistent /
+  0 contradicted / 0 cannot_tell — subagent RETURN matched, no verdict
+  miscount; 7 p5 rejects docstring fragments (:9/:15/:23×4/:205), not
+  lost leads; W1's mechanism (:72/:79–85) not re-filed; quote check
+  47/47; report persisted by synthesis after spot-checks (8th denied
+  write, 3 Notes cites corrected). **FILE COMPLETE: 47/47 leads
+  adjudicated; zero findings (11th file)**
 - [ ] `scripts/smoke_networked_frida.py` p1(3)+p2(2)+p3(21)+p4(11)+p5(10)=47
 - [ ] `pare/capture_store.py` p2(3)+p3(11)+p4(11)+p5(18)=43
 - [ ] `pare/handback.py` p2(2)+p5(41)=43

@@ -573,6 +573,67 @@ inference-server audit. This file is the handoff state for a fresh session.
   mechanism is this file (:72 no-raise rstrip + :79–85 `_api` raise);
   established_context now also records agent_core/capture/project.py
   as fully adjudicated (per-launch fallback keyed by channel_id).
+- 2026-11-20: dispatch 21/52 closed — pare/arcticbase.py (47 leads:
+  p1:3 + p2:2 + p4:12 + p5:30, single task 1/1; p3 = {"none": true}).
+  One foreground reviewer-egpu. Pre-dispatch: the first dispatch-21
+  issue was aborted before/at send (the user asked to check on the
+  agent — verified: no report on disk, git clean at 66c69a7, no live
+  subagent session; nothing had run); re-issued the same brief. egpu
+  slot re-checked: gemma-4-26b-a4b-it-q4_k_m still present,
+  loaded_on=[] (Qwen3.6-35B on egpu, Qwen3.8-27B on main) — proceeded
+  per the dispatch-19 precedent, deviation persists (3rd recorded
+  occurrence), recorded here. Mechanical quote check over all 47 kept
+  leads: 47/47 hits, 0 mismatches (script at
+  /tmp/opencode/pare-audit/quote_check_arcticbase21.py; 4 offset
+  warnings on the repeated line `status, raw = self._request(` are
+  matcher false-positives — the line genuinely repeats at
+  :105/:120/:155/:163/:187/:195). Subagent RETURN: Confirmed: none;
+  "Ruled out: 47" (no total miscount this time); p5 verdicts 30/0/0
+  matched the mechanical measurement exactly (no verdict miscount).
+  Write DENIED — 8th denied of the audit (8 denied vs 3 non-denied):
+  report returned in the final message and persisted by synthesis
+  after spot-checks to
+  docs/audit/qwen/verified/pare_arcticbase.1.verified.md.
+  Synthesis re-adjudication (own full re-read of all 213 lines +
+  targeted spot-checks: p5:1, p5:2–6 group, p5:14, p5:28, p5:29–30,
+  the p4:6–12 group, p2:1/p4:4, p4:1 — all hold; 0 CONFIRMEDs to
+  re-adjudicate; no flips): all 47 ruled out — 0 findings.
+  Highlights: p1:71 constructor default (the dispatch-18 base.py
+  class; the row's on_expiry "not caught in this function" is a label
+  artifact — expiry is handled by this file's own :99 except), p1:99
+  except-line mislabeled kind "timeout", p4:1 `_URL_ENV` constant
+  assignment mislabeled env_read (the file never reads os.environ —
+  the constant appears only in the :84 error-message string — p4
+  kind-mislabel instance #8), the single network effect (urlopen
+  :94) guarded at :93–100 with every in-file caller converting an
+  unexpected status to PublishFailed. W1's mechanism (:72 no-raise
+  rstrip + :79–85 `_api` raise) judged as W1, not re-filed. p5 (30)
+  measured over the kept jsonl (canonical): 30 consistent /
+  0 contradicted / 0 cannot_tell. p5 rejects: 7 rows, all
+  quote_mismatch docstring fragments (module docstring :9 ×1, :15 ×1,
+  :23 ×4; publish_report docstring tail :205 ×1) — not lost leads
+  (families covered by kept rows / verified in code at the :131
+  allowlist + the :138–145 pre-write check + the hardcoded kinds
+  :207/:212–213 / external objects.py cap lines — cannot_tell from
+  this repo); p1/p2/p3/p4 rejects empty. Brief deviation:
+  established_context.md carried in condensed form (all per-file
+  rulings present, abridged) rather than the full 1571 lines —
+  dispatch unaffected (0 CONFIRMEDs, no re-litigated rulings, all
+  spot-checks hold); recorded for the record. State files updated
+  (findings.md Status + citation-base HEAD 51b9548→66c69a7 +
+  Ruled-out + checklist; established_context.md; this entry). Gate:
+  pytest --collect-only -q = 670. Commit: audit docs only (findings.md,
+  notes.md, established_context.md, pare_arcticbase.1.verified.md); the
+  4 untracked leftovers stay untracked; out/ stays gitignored. Tally:
+  21 of 52 closed; fully adjudicated files now 11 (pare/agent.py A1;
+  pare/tui/app.py zero; pare/tui/panes/uart.py A2;
+  pare/tui/daemon_lifecycle.py zero; scripts/smoke_worker_commands.py
+  Q1; scripts/live_worker_lifecycle.py zero; bench/status_server.py
+  Q2; pare/tui/panes/base.py zero; pare/commands/health.py W1;
+  pare/project_slug.py zero; pare/arcticbase.py zero). Next dispatch
+  22/52: scripts/smoke_networked_frida.py (47 leads: p1:3 + p2:2 +
+  p3:21 + p4:11 + p5:10 — HAS p3 leads; include the p3 schema in the
+  brief).
 
 ## Inventory quality
 

@@ -1569,3 +1569,84 @@ task; 10th file).
   future dispatches citing either (e.g. pare/capture_store.py, 23/52)
   may treat the fallback as established: it is per-launch-keyed
   (channel_id), not per-cwd.
+
+pare/arcticbase.py (dispatch 21, task 1/1 — 47 leads:
+p1(3)+p2(2)+p4(12)+p5(30); p3 = {"none": true}, zero leads there; report
+docs/audit/qwen/verified/pare_arcticbase.1.verified.md, persisted by
+synthesis after the 8th denied write): 0 findings, all 47 ruled out.
+FILE NOW FULLY ADJUDICATED (47 leads in a single task; 11th file).
+
+- Module character: synchronous, stdlib-only urllib HTTP client for the
+  ArcticBase artifact store, called via asyncio.to_thread (health.py:61
+  probe; agent.py's publish path). ONE network effect: the urlopen at
+  :94, guarded by try :93–100 (HTTPError → (e.code, e.read())
+  :96–98 — "An HTTP error is an answer, not a failure to reach" :97;
+  URLError/OSError → Unreachable :99–100). Every in-file caller checks
+  status and raises PublishFailed on the unexpected one (health
+  :106–107, ensure_workbench :126–127, publish :158–160/:166–169,
+  upsert :188–190/:198–201); the top-level callers catch
+  ArcticBaseError/OSError (health.py:60–73, agent.py:910–914
+  "Reported, never raised").
+- p1 (3/3 ruled out): :71 the constructor default `timeout: float =
+  5.0` — a default parameter, not a live wait (the dispatch-18 base.py
+  class; the row's `on_expiry: "not caught in this function"` is a
+  label artifact — expiry IS handled by this file's own :99 except);
+  :94 the bounded socket timeout (default 5.0 s) → Unreachable on
+  expiry; :99 the `except (URLError, OSError)` line mislabeled kind
+  "timeout" (p1 except-line mislabeled-timeout class).
+- p2 (2/2 ruled out, both part A): :96 the HTTPError handler returns
+  (e.code, e.read()) — by design, the caller's status check decides
+  (the :97 comment); :99 converts URLError/OSError into Unreachable —
+  a typed re-raise, not a swallow.
+- p4 (12/12 ruled out): :42 the `_URL_ENV = "PARE_ARCTICBASE_URL"`
+  constant assignment mislabeled env_read — the file NEVER reads
+  os.environ (the constant appears only in the :84 error-message
+  string) — p4 kind-mislabel instance #8; :90 Request construction —
+  zero I/O (the effect is the urlopen :94); the 7 `_request` call
+  sites (:105/:116/:120/:155/:163/:187/:195) — the single guarded
+  network effect; failures surface as Unreachable or PublishFailed,
+  never silently.
+- p5 (30): measured over the kept jsonl (canonical): 30 consistent /
+  0 contradicted / 0 cannot_tell — the subagent RETURN matched exactly
+  (no verdict miscount). All intra-file; each verified by the
+  synthesis full re-read: the :39 data-model claim (two-call publish
+  :155/:163), the :46 hierarchy claim (5 subclasses :49/:53/:57/:61/
+  :65 of ArcticBaseError :45), the :50 no-localhost-default claim
+  (:79–85 + the :80 comment), the :62 local-precheck claim (publish
+  :151 before :155; upsert :186 before :187; raise :142), the :111
+  ensure_workbench claim (:117–118/:122–123), the :113 409-as-success
+  claim (:124–125), the :130 no-drift claim (:151/:186), the :150
+  two-call/oid claim (POST :155–157, PUT :163–165, id :161, return
+  :170), the :173 create-or-replace claim (:193–194/:195–197/:202),
+  the :176–177 mint-vs-replace claims, the :181 title-match claim
+  (:191–192), the :205 always-md claim (:207 kind="md" hardcoded), the
+  :211 descriptor claim (:212–213 kind="file" + json.dumps
+  indent=2 sort_keys=True).
+- The 7 p5 rejects rows (all quote_mismatch) are multi-line docstring
+  fragments: module docstring :9 ×1, :15 ×1, :23 ×4; the
+  publish_report docstring tail :205 ×1 — NOT lost leads (the
+  no-executable family is verified in code — :131 allowlist + the
+  hardcoded kinds :207 md / :212–213 file; the size family by kept
+  rows p5:8–11 + the pre-write check :138–145; the server-side cap
+  lines objects.py:151/:170–184/:313 are in the external ArcticBase
+  codebase — cannot_tell from this repo; the :205 row is the same
+  family as kept p5:29). The p1/p2/p3/p4 rejects files are empty (0
+  rows).
+- W1's mechanism was NOT re-filed: the :72 no-raise rstrip + the
+  :79–85 `_api` raise were judged as W1's mechanism (see the W1
+  Confirmed-findings entry).
+- Mechanical quote check over all 47 kept leads (pre-dispatch):
+  47/47 hits, 0 mismatches (4 offset warnings on the repeated line
+  `status, raw = self._request(` are matcher false-positives — the
+  line genuinely repeats at :105/:120/:155/:163/:187/:195).
+- Synthesis re-adjudication: 0 subagent CONFIRMEDs to re-adjudicate;
+  full re-read of all 213 lines + targeted spot-checks (p5:1, p5:2–6,
+  p5:14, p5:28, p5:29–30, the p4:6–12 group, p2:1/p4:4, p4:1) — all
+  hold, no flips; three Notes cites in the subagent's returned report
+  corrected before persisting (rejects lines :23 ×4/:205, not
+  :24/:205–206; repeated groups :150 ×3 and :173 ×4, not ×2).
+- Context for later dispatches: scripts/smoke_networked_frida.py
+  (22/52) and pare/capture_store.py (23/52) see this file fully
+  settled — the one network effect is guarded at :93–100, every
+  in-file caller converts an unexpected status to PublishFailed, and
+  W1's mechanism lives at :72/:79–85 (do not re-file).
