@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 19 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 20 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -29,7 +29,8 @@ no findings, all 56 ruled out; `pare/commands/health.py` (single task,
 guard above" is false: a slash-only URL (e.g. "///") passes the :55
 falsy guard and `NotConfigured` is raised from inside `client.health`,
 caught by the very handler the comment declares unreachable), 49 ruled
-out). `pare/agent.py` is FULLY
+out; `pare/project_slug.py` (single task, 49 leads: p2(2)+p4(4)+p5(43))
+→ no findings, all 49 ruled out). `pare/agent.py` is FULLY
 adjudicated — all 340
 leads; A1 is its only finding. `pare/tui/app.py` is FULLY adjudicated too
 — all 254 leads; zero findings. `pare/tui/panes/uart.py` is FULLY
@@ -42,13 +43,14 @@ leads; zero findings. `bench/status_server.py` is FULLY adjudicated too
 — all 68 leads; Q2 its only finding. `pare/tui/panes/base.py` is FULLY
 adjudicated too — all 56 leads; zero findings.
 `pare/commands/health.py` is FULLY adjudicated too — all 50 leads; W1
-its only finding. Steps 3–8
+its only finding. `pare/project_slug.py` is FULLY adjudicated too —
+all 49 leads; zero findings. Steps 3–8
 pending (see "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `cd6a124`), so the tree is code-identical, and the
+time of writing HEAD is `51b9548`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -777,6 +779,72 @@ under `docs/audit/qwen/verified/`.
   `docs/audit/qwen/verified/pare_commands_health.1.verified.md`.
   **pare/commands/health.py complete: 50/50 leads adjudicated; W1 its
   only finding (the first W of the audit).**
+- `pare/project_slug.py` p2(2)+p4(4)+p5(43) (single task 1/1, 49 leads;
+  p1/p3 = `{"none": true}`): 0 confirmed, 49 ruled out — zero findings.
+  p2 — both part-A exception handlers are correct and intentional: :101
+  the `except FileExistsError` re-reads the existing file via
+  `_read_stored` (:102) and returns it, raising
+  `InvalidStoredSlugError` (:104–105) only when the re-read yields None
+  (the "appeared while deriving and is unreadable" case — comment
+  :98–99); :116 the `except FileNotFoundError` returns None for an
+  absent file, and ONLY FileNotFoundError is caught — other OS errors
+  (PermissionError) propagate. p4 — :100 the `os.open(..., O_EXCL)` is
+  guarded by the try/except FileExistsError at :101 (failure handled
+  here — the race loser returns the winner's file); :108 the unguarded
+  `fh.write` is correct — a failure there is a system-level error (disk
+  full) that should propagate for a critical metadata file, and retries
+  are safe: the slug is deterministic (sha256 of the resolved path,
+  :74), so re-derivation after an absent file converges, and a stored
+  value the regex rejects raises the actionable
+  `InvalidStoredSlugError` (:119 fullmatch fails → :123–125, "Fix the
+  file or delete it to re-derive"); :115 the `read_text` is guarded by
+  the except FileNotFoundError at :116, other OS errors correctly
+  propagate; :143 `(d / marker).is_dir()` — `Path.is_dir()` returns
+  False on a nonexistent path (mechanically verified) and swallows most
+  errors to False, so the walk's stop conditions (:141) are robust; a
+  real OS failure would be a serious issue that should propagate. p5 —
+  measured over the kept jsonl (canonical): 32 consistent / 11
+  cannot_tell / 0 contradicted — the subagent RETURN matched (no
+  verdict miscount). Cross-file resolutions (synthesis, own full read
+  of the 20-line agent_core/capture/project.py — all rulings hold):
+  p5:3 (source :15, "resolve_capture_db falls back to a per-CLI-launch
+  path outside a project") and p5:41 (source :133, "the walk mirrors
+  resolve_capture_db") resolved TRUE — the agent_core walk
+  (project.py:14–16, `for d in [cwd, *cwd.parents]` + `if d == home or
+  d == d.parent: break`) is shape-identical to project_slug.py:140–142,
+  and the fallback IS a per-launch path under xdg_state keyed by
+  channel_id (project.py:9–10, :19) — which also cross-file confirms
+  the in-file-consistent rows p5:42/43 (the $HOME ceiling and
+  filesystem-root stop, source :133/:134) and the docstring "always
+  resolve to the same project" (:133–136). Python-semantics claims
+  mechanically verified TRUE: p5:8 (source :31 — an unanchored
+  `re.match` accepts "proj/../../etc"), p5:10 (source :33 — "evil\n"
+  passes `$` but not `\Z`), p5:11 (source :35 — `re.IGNORECASE` makes
+  `[a-z]` match U+212A AND U+0130). Remaining cannot_tell after
+  chain-following (6), all external: p5:4 (source :16 — per-launch
+  new-workbench consequence, workbench behavior), p5:12 (source :36 —
+  "the byte-level rule ArcticBase actually applies", the external
+  backend codebase backend/.../storage/filesystem.py:54), p5:24 (source
+  :69 — shared workbench/artifact-dir consequence), p5:26 (source :79 —
+  ArcticBase publish-time reject), p5:38/39 (source :120/:121 —
+  repaired-slug / wrong-project-publish consequences). W1's corrected
+  project_slug cites re-verified intact by this dispatch's full read
+  (p5 rows 13–17 consistent with ProjectSlugError :45, NoProjectError
+  :49/:50, raised :145–148 — the corrected cite stands). Rejects: 2
+  rows, both quote_mismatch (docstring-tail fragments of the
+  resolve_project_slug docstring at source :134–135; their claim family
+  — slug/capture-store same-project resolution and the disagreement
+  consequence — is covered by the kept rows 41–43 (source :133–134)
+  plus the in-file substance verified above; not lost leads); the
+  p1/p2/p3/p4 rejects files are empty. Mechanical quote check: 49/49
+  hits, 0 mismatches. Note: the subagent's RETURN miscounted the total
+  ("Ruled out: 6" — it counted only the 6 non-p5 leads; the report's
+  Ruled-out section covers all 49) — 9th recorded RETURN miscount.
+  Report written by the subagent itself (3rd non-denied write of the
+  audit):
+  `docs/audit/qwen/verified/pare_project_slug.1.verified.md`.
+  **pare/project_slug.py complete: 49/49 leads adjudicated; zero
+  findings (10th file fully adjudicated).**
 
 ## Inventory quality
 
@@ -866,7 +934,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 33 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 32 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -874,7 +942,8 @@ stopped — cite the commands there):
   `scripts/live_worker_lifecycle.py` complete — zero findings;
   `bench/status_server.py` complete — Q2 its only finding;
   `pare/tui/panes/base.py` complete — zero findings;
-  `pare/commands/health.py` complete — W1 its only finding).
+  `pare/commands/health.py` complete — W1 its only finding;
+  `pare/project_slug.py` complete — zero findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -997,7 +1066,24 @@ notes.md: the earlier transcript of this list had dropped
   cite noted (p5:133 row); mechanical quote check 50/50; report
   persisted by synthesis after spot-checks (7th denied write). **FILE
   COMPLETE: 50/50 leads adjudicated; W1 its only finding**
-- [ ] `pare/project_slug.py` p2(2)+p4(4)+p5(43)=49
+- [x] `pare/project_slug.py` p2(2)+p4(4)+p5(43)=49 (single task) — DONE:
+  0 findings, 49 leads ruled out (p2 2/2 part A correct + intentional;
+  p4 4/4 guarded-or-correctly-unguarded; p5 measured over the kept jsonl:
+  32 consistent / 11 cannot_tell / 0 contradicted — subagent RETURN
+  matched, no verdict miscount); 5 of 11 cannot_tell resolved by
+  synthesis: p5:3 (source :15) + p5:41 (source :133) TRUE cross-file
+  (agent_core/capture/project.py:14–16 walk shape-identical to
+  :140–142 + per-launch xdg_state fallback keyed by channel_id,
+  :9–10/:19 — rows 42/43 cross-file confirmed), p5:8/10/11 (source
+  :31/:33/:35) TRUE by mechanical Python-semantics checks; 6 remain
+  (source :16/:36/:69/:79/:120/:121 — external workbench / ArcticBase
+  backend claims); W1's corrected project_slug cites re-verified intact
+  (rows 13–17 vs :45/:49/:50/:145–148); rejects 2 rows quote_mismatch
+  docstring-tail (src :134–135, claim families covered by kept rows
+  41–43 — not lost leads); quote check 49/49; RETURN "Ruled out: 6" =
+  9th recorded miscount (report covers all 49); report written by the
+  subagent itself — 3rd non-denied write. **FILE COMPLETE: 49/49 leads
+  adjudicated; zero findings (10th file)**
 - [ ] `pare/arcticbase.py` p1(3)+p2(2)+p4(12)+p5(30)=47
 - [ ] `scripts/smoke_networked_frida.py` p1(3)+p2(2)+p3(21)+p4(11)+p5(10)=47
 - [ ] `pare/capture_store.py` p2(3)+p3(11)+p4(11)+p5(18)=43

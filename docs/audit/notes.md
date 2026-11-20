@@ -516,6 +516,63 @@ inference-server audit. This file is the handoff state for a fresh session.
   p5:43 — HAS p4 leads; include the p4 schema in the brief); re-check
   the egpu slot first (expect only the two Qwen models loaded; gemma
   currently present but unloaded).
+- 2026-11-20: dispatch 20/52 closed — pare/project_slug.py (49 leads:
+  p2:2 + p4:4 + p5:43, single task 1/1; p1 = p3 = {"none": true}).
+  One foreground reviewer-egpu. Pre-dispatch: egpu slot re-checked —
+  gemma-4-26b-a4b-it-q4_k_m STILL present, loaded_on=[] (idle, never
+  loaded) — the dispatch-19 inventory deviation persists (expected-gone
+  did not materialize); proceeded per the dispatch-19 precedent (the
+  slot has the loaded Qwen models reviewer-egpu needs; gemma occupies
+  no GPU), recorded here for close-out. Mechanical quote check over all
+  49 kept leads: 49/49 hits, 0 mismatches (script at
+  /tmp/opencode/pare-audit/quote_check_slug20.py). Subagent RETURN:
+  Confirmed: none; "Ruled out: 6" — the 9th recorded RETURN miscount
+  (it counted only the 6 non-p5 leads; the report's Ruled-out section
+  covers all 49); p5 verdicts 32/0/11 matched the mechanical
+  measurement exactly (no verdict miscount — standing count rule
+  holds). Report written by the subagent itself (3rd non-denied write
+  of the audit — 7 denied vs 3 non-denied):
+  docs/audit/qwen/verified/pare_project_slug.1.verified.md.
+  Synthesis re-adjudication (own full re-reads: project_slug.py all 148
+  lines, agent_core/capture/project.py all 20 lines, mechanical
+  re-runs of the Python-semantics claims; no flips, no CONFIRMEDs to
+  re-adjudicate): all 49 ruled out — 0 findings. p5 (43) measured over
+  the kept jsonl (canonical): 32 consistent / 11 cannot_tell / 0
+  contradicted. Resolutions: (a) p5:3 (source :15) + p5:41 (source
+  :133) resolved TRUE cross-file — agent_core/capture/project.py's
+  resolve_capture_db walk (project.py:14–16) is shape-identical to
+  project_slug.py:140–142 AND the fallback IS a per-launch path under
+  xdg_state keyed by channel_id (project.py:9–10, :19) — cross-file
+  confirms the in-file-consistent rows 42/43 ($HOME ceiling,
+  filesystem-root stop) + the docstring "always resolve to the same
+  project"; (b) p5:8/10/11 (source :31/:33/:35) Python semantics
+  mechanically verified TRUE (unanchored re.match accepts
+  "proj/../../etc"; "evil\n" passes $ not \Z; IGNORECASE [a-z] matches
+  U+212A and U+0130); (c) 6 cannot_tell remain, all external (source
+  :16 workbench consequence; :36 ArcticBase byte-level rule — the
+  external backend codebase; :69 shared-workbench consequence; :79
+  ArcticBase publish-time reject; :120/:121 repaired-slug /
+  wrong-project consequences). W1's corrected project_slug cites
+  re-verified intact (ProjectSlugError :45, NoProjectError :49/:50,
+  raised :145–148). p5 rejects: 2 rows, both quote_mismatch
+  docstring-tail (source :134–135; claim families covered by kept rows
+  41–43 + the in-file substance — not lost leads); p1/p2/p3/p4 rejects
+  empty. State files updated (findings.md Status + citation-base HEAD
+  cd6a124→51b9548 + Ruled-out + Not-yet-covered + checklist;
+  established_context.md; this entry). Gate: pytest --collect-only -q
+  = 670. Commit: audit docs only (findings.md, notes.md,
+  established_context.md, pare_project_slug.1.verified.md); the 4
+  untracked leftovers stay untracked; out/ stays gitignored. Tally: 20
+  of 52 closed; fully adjudicated files now 10 (pare/agent.py A1;
+  pare/tui/app.py zero; pare/tui/panes/uart.py A2;
+  pare/tui/daemon_lifecycle.py zero; scripts/smoke_worker_commands.py
+  Q1; scripts/live_worker_lifecycle.py zero; bench/status_server.py
+  Q2; pare/tui/panes/base.py zero; pare/commands/health.py W1;
+  pare/project_slug.py zero). Next dispatch 21/52: pare/arcticbase.py
+  (47 leads: p1:3 + p2:2 + p4:12 + p5:30, single task) — W1's
+  mechanism is this file (:72 no-raise rstrip + :79–85 `_api` raise);
+  established_context now also records agent_core/capture/project.py
+  as fully adjudicated (per-launch fallback keyed by channel_id).
 
 ## Inventory quality
 

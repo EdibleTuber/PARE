@@ -1468,3 +1468,104 @@ ADJUDICATED (50 leads in a single task).
   raised at project_slug.py:145–148); pare/arcticbase.py (21/52) sees
   W1 via the Confirmed-findings section — the :72 no-raise rstrip and
   the :79–85 `_api` raise are the mechanism.
+
+pare/project_slug.py (dispatch 20, task 1/1 — 49 leads:
+p2(2)+p4(4)+p5(43); p1 = p3 = {"none": true}, zero leads there; report
+docs/audit/qwen/verified/pare_project_slug.1.verified.md, written by
+the subagent itself — 3rd non-denied write of the audit): 0 findings,
+all 49 ruled out. FILE NOW FULLY ADJUDICATED (49 leads in a single
+task; 10th file).
+
+- Module character: the project-slug identity layer (spec §5.2) —
+  "derived once, then stored": `derive_slug` (:65–82, pure — sha256 of
+  `os.fsencode(str(resolved))` [:8] + sanitized basename, :74–76),
+  `read_or_create_slug` (:85–109, O_EXCL create + re-read on
+  FileExistsError), `_read_stored` (:112–126, None if absent,
+  InvalidStoredSlugError if the stored value fails the regex),
+  `resolve_project_slug` (:129–148, walk-up + NoProjectError). The
+  regex `ARCTIC_BASE_SLUG_RE = \A[a-z0-9][a-z0-9_-]{0,63}\Z` (:38)
+  mirrors ArcticBase's byte-level rule (backend/.../storage/
+  filesystem.py:54 — external codebase, not in-repo), the strictest of
+  the three consumers.
+- p2 (2 of 2 ruled out, both part A): :101 `except FileExistsError` —
+  re-reads the existing file via `_read_stored` (:102) and returns it;
+  raises InvalidStoredSlugError (:104–105) only when the re-read
+  yields None (the "appeared while deriving and is unreadable" case —
+  comment :98–99). :116 `except FileNotFoundError` — returns None for
+  an absent file; only FileNotFoundError is caught, other OS errors
+  propagate.
+- p4 (4 of 4 ruled out): :100 the `os.open(..., O_WRONLY|O_CREAT|
+  O_EXCL, 0o600)` is guarded by the try/except FileExistsError at :101
+  (failure handled here — the race loser returns the winner's file).
+  :108 the unguarded `fh.write` is correct — a failure there is a
+  system-level error (disk full) that should propagate for a critical
+  metadata file; retries are safe: the slug is deterministic (sha256 of
+  the resolved path, :74), so re-derivation after an absent file
+  converges, and a stored value the regex rejects raises the actionable
+  InvalidStoredSlugError (:123–125, "Fix the file or delete it to
+  re-derive"). :115 `read_text` is guarded by the except
+  FileNotFoundError at :116; other OS errors (PermissionError)
+  correctly propagate. :143 `(d / marker).is_dir()` — `Path.is_dir()`
+  returns False on a nonexistent path (mechanically verified) and
+  swallows most errors to False, so the walk's stop conditions (:141)
+  are robust; a real OS failure would be a serious issue that should
+  propagate.
+- p5 (43): consistent=32, cannot_tell=11, contradicted=0 (measured
+  over the kept jsonl, canonical — the subagent RETURN matched, no
+  verdict miscount; its "Ruled out: 6" total was the 9th recorded
+  RETURN miscount — it counted only the 6 non-p5 leads, the report's
+  Ruled-out section covers all 49). Synthesis resolutions: (a) p5:3
+  (source :15, "resolve_capture_db falls back to a per-CLI-launch path
+  outside a project") and p5:41 (source :133, "the walk mirrors
+  agent_core's resolve_capture_db") resolved TRUE — own full read of
+  the 20-line agent_core/capture/project.py: the walk
+  (project.py:14–16, `for d in [cwd, *cwd.parents]` + `if d == home or
+  d == d.parent: break`) is shape-identical to project_slug.py:140–142,
+  and the fallback IS a per-launch path under xdg_state keyed by
+  channel_id (project.py:9–10 docstring, :19 `xdg_state/captures/
+  {channel_id}.db`) — which also cross-file confirms the
+  in-file-consistent rows p5:42/43 (source :133/:134 — the $HOME
+  ceiling and filesystem-root stop) and the docstring's "always resolve
+  to the same project" (:133–136); (b) Python-semantics claims
+  mechanically verified TRUE: p5:8 (source :31 — unanchored `re.match`
+  accepts "proj/../../etc": True), p5:10 (source :33 — "evil\n" passes
+  `$`: True, passes `\Z`: False), p5:11 (source :35 — `re.IGNORECASE`
+  `[a-z]` matches U+212A: True and U+0130: True; without the flag:
+  False). Remaining cannot_tell (6), all external: p5:4 (source :16 —
+  per-launch new-workbench consequence, workbench behavior), p5:12
+  (source :36 — "the byte-level rule ArcticBase actually applies" —
+  the external backend codebase, backend/.../storage/filesystem.py:54),
+  p5:24 (source :69 — shared workbench/artifact-dir consequence),
+  p5:26 (source :79 — ArcticBase publish-time reject), p5:38/39 (source
+  :120/:121 — repaired-slug / wrong-project-publish consequences).
+- W1 cite re-verified intact (the must-not-revert rule): the full read
+  confirms ProjectSlugError at :45, NoProjectError at :49 (docstring
+  "Never resolved to a default" :50), raised at :145–148 — the
+  dispatch-19 corrected cite stands.
+- p5 rejects artifact (recorded per the template, not a verification
+  gap): p5_claims__pare_project_slug.rejects.jsonl = 2 rows, both
+  quote_mismatch — the docstring-tail flavor (fragments of the
+  resolve_project_slug docstring at source :134–135). Their claim
+  family (slug/capture-store same-project resolution; the
+  disagreement consequence) is covered by kept rows 41–43 (source
+  :133–134) plus the in-file substance verified in (a) above. Not lost
+  leads. The p1/p2/p3/p4 rejects files are empty (0 rows).
+- Mechanical quote check over all 49 kept leads at dispatch time:
+  49/49 hits, 0 mismatches (whitespace-normalized single-line exact
+  match, or up-to-7-line span containment; script
+  /tmp/opencode/pare-audit/quote_check_slug20.py).
+- Synthesis re-adjudication (own full re-read of all 148 lines of
+  project_slug.py + all 20 lines of agent_core/capture/project.py +
+  mechanical re-runs of the Python-semantics claims): all 49 rulings
+  hold — no flips, no CONFIRMEDs to re-adjudicate.
+- Context for later dispatches: (1) pare/arcticbase.py (21/52) sees
+  W1 via the Confirmed-findings section — the :72 no-raise rstrip and
+  the :79–85 `_api` raise are the mechanism (already recorded in the
+  W1 entry); this dispatch adds nothing new about arcticbase.py.
+  (2) agent_core/capture/project.py is now FULLY ADJUDICATED (20
+  lines): the resolve_capture_db walk ($HOME ceiling :15,
+  filesystem-root stop :15, marker check :17) AND the per-launch
+  fallback (project.py:19, keyed by channel_id) are both settled —
+  future dispatches citing either (e.g. pare/capture_store.py, 23/52)
+  may treat the fallback as established: it is per-launch-keyed
+  (channel_id), not per-cwd.
