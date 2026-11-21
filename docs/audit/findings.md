@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 23 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 24 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -37,7 +37,15 @@ p1(3)+p2(2)+p3(21)+p4(11)+p5(10)) → Q3 filed (Low — the poll
 loop's :134 `except Exception:` keeps only `errors += 1`,
 discarding exception details), 45 ruled out;
 `pare/capture_store.py` (single task, 43 leads:
-p2(3)+p3(11)+p4(11)+p5(18)) → no findings, all 43 ruled out).
+p2(3)+p3(11)+p4(11)+p5(18)) → no findings, all 43 ruled out;
+`pare/handback.py` (single task, 43 leads: p2(2)+p5(41)) →
+no findings, all 43 ruled out — the subagent's 7 mechanical
+cannot_tell all resolved as consistent/TRUE by synthesis
+cross-file reads (the _FAILURE_MARKERS family via agent_core
+tool_factory.py:71–74 + the pin test at
+test_step4_operator_surface.py:132–157; the POLL_TOOLS
+spin-guard exemption via agent.py:809; the gemma grep forms via
+the test_handback.py:33–48 smoke-test-1 regression)).
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -58,13 +66,14 @@ adjudicated too — all 47 leads; zero findings.
 `scripts/smoke_networked_frida.py` is FULLY adjudicated too —
 all 47 leads; Q3 its only finding.
 `pare/capture_store.py` is FULLY adjudicated too — all 43
-leads; zero findings. Steps 3–8 pending (see "Not yet
-covered").
+leads; zero findings. `pare/handback.py` is FULLY adjudicated
+too — all 43 leads; zero findings. Steps 3–8 pending (see
+"Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `dd2e293`), so the tree is code-identical, and the
+time of writing HEAD is `26d4d00`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -1016,6 +1025,56 @@ under `docs/audit/qwen/verified/`.
   `docs/audit/qwen/verified/pare_capture_store.1.verified.md`.
   **pare/capture_store.py complete: 43/43 leads adjudicated; zero
   findings (13th file fully adjudicated).**
+- `pare/handback.py` p2(2)+p5(41) (single task; p1/p3/p4 =
+  {"none": true}): 43 ruled out → none. p2 2/2 part A: both
+  `except (TypeError, ValueError)` in `_rows_from` are
+  intentional JSON-parser boundaries — :106 wraps
+  `json.loads(result)`, :118 wraps the inner
+  `json.loads(rec["body"])` on the capture body; an unparseable
+  result/body means no candidate classes (disambiguation does not
+  arm), no state is mutated, and nothing user-visible is lost —
+  not swallowed errors. p5 measured over the kept jsonl
+  (canonical): 34 consistent / 0 contradicted / 7 cannot_tell —
+  the subagent RETURN miscounted (27/0/7, summing to 34 not 41);
+  all 7 cannot_tell resolved as consistent/TRUE by synthesis
+  cross-file reads: p5:4 the whole-row L...; scan (mechanism
+  :135–136; test_handback.py:7–30 — the variant is found from the
+  const-class token in `insn`, not the class column); p5:6 the
+  POLL_TOOLS spin-guard exemption (pare/agent.py:809
+  `tc.name not in POLL_TOOLS and guard.tripped(...)`, with the
+  consecutive-failure reset on any success at :796–800;
+  test_step4_operator_surface.py:119–124); p5:11–13 the
+  _FAILURE_MARKERS family (agent_core/workers/tool_factory.py:71–72
+  `call failed: {exc}` and :73–74 isError → `returned an error:
+  ...` — exact format matches; the pin test exists at
+  tests/test_step4_operator_surface.py:132–157 — a real DynamicTool
+  built by make_tool_class against a _FailingPool that raises
+  ConnectionError, asserting is_worker_failure catches it);
+  p5:27–28 the gemma grep forms (tests/test_handback.py:33–48 —
+  the "smoke test 1" live regression whose docstring records the
+  same observation and pins exactly the four forms the docstring
+  enumerates). Rejects characterized pre-dispatch: p1–p4 empty;
+  p5 414 fragments = 46 objects = 41 exact dups + 5 gate failures,
+  all quote_mismatch citing source :141–145 (the NOTE comment
+  inside candidate_classes — the known line-split artifact class;
+  families covered by kept rows 34 and 35–37 +
+  test_handback.py:65–110); recover_fragments.py appended 0.
+  Mechanical quote check: 43/43 hits, 0 mismatches (1 offset WARN
+  on the p2-A line-122 claim — the except line genuinely repeats
+  at :108/:122 — matcher false-positive). Subagent RETURN "Ruled
+  out: 9" = 12th recorded RETURN miscount (the report's Ruled-out
+  section listed only 9 of 43; its p5 labels mixed row indices and
+  source lines — "p5:5" was a source-line cite for jsonl row 4).
+  Write denied (10th denied write — 10 denied vs 4 non-denied);
+  report persisted by synthesis after spot-checks (own reads of
+  all 201 lines of handback.py + tool_factory.py:55–78 +
+  test_step4_operator_surface.py:115–164 + agent.py:795–819 +
+  test_handback.py in full; spot-checks p5:2, p5:14–16, p5:23,
+  p5:30, p5:34, p5:38–41 — all hold; no flips; Ruled-out section
+  extended to all 43 leads, labels normalized to row indices):
+  `docs/audit/qwen/verified/pare_handback.1.verified.md`.
+  **pare/handback.py complete: 43/43 leads adjudicated; zero
+  findings (14th file fully adjudicated).**
 
 ## Inventory quality
 
@@ -1105,7 +1164,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 29 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 28 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -1117,7 +1176,8 @@ stopped — cite the commands there):
   `pare/project_slug.py` complete — zero findings;
   `pare/arcticbase.py` complete — zero findings;
   `scripts/smoke_networked_frida.py` complete — Q3 its only
-  finding; `pare/capture_store.py` complete — zero findings).
+  finding; `pare/capture_store.py` complete — zero findings;
+  `pare/handback.py` complete — zero findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -1326,7 +1386,30 @@ notes.md: the earlier transcript of this list had dropped
   synthesis after spot-checks (9th denied write; p4:64 reason and
   p4-Notes line corrected). **FILE COMPLETE: 43/43 leads adjudicated;
   zero findings (13th file)**
-- [ ] `pare/handback.py` p2(2)+p5(41)=43
+- [x] `pare/handback.py` p2(2)+p5(41)=43 (single task) — DONE:
+  0 findings, 43 leads ruled out (p2 2/2 part A — both
+  `except (TypeError, ValueError)` in _rows_from are the
+  intentional JSON-parser boundary: unparseable result/body →
+  no candidate classes, not swallowed; p5 measured 34
+  consistent / 0 contradicted / 7 cannot_tell over the kept
+  jsonl — subagent RETURN miscounted 27/0/7; all 7
+  cannot_tells resolved as consistent/TRUE cross-file by
+  synthesis: p5:4 whole-row scan (test_handback.py:7–30),
+  p5:6 spin-guard exemption (agent.py:809), p5:11–13
+  _FAILURE_MARKERS (tool_factory.py:71–74 + pin test
+  test_step4_operator_surface.py:132–157), p5:27–28 gemma
+  grep forms (test_handback.py:33–48 smoke-test-1 regression);
+  rejects: p1–p4 empty, p5 414 fragments = 46 objects = 41
+  dups + 5 gate failures (src :141–145 NOTE comment, known
+  line-split class, families covered by kept rows), recover
+  appended 0; quote check 43/43 (1 offset WARN = matcher
+  false-positive on the except line repeated at :108/:122);
+  RETURN "Ruled out: 9" = 12th recorded miscount (section
+  listed 9 of 43; labels mixed row indices vs source lines);
+  report persisted by synthesis after spot-checks (10th denied
+  write; Ruled-out extended to all 43, labels normalized to
+  row indices). **FILE COMPLETE: 43/43 leads adjudicated;
+  zero findings (14th file)**
 - [ ] `pare/tui/sources/mcp_console.py` p1(3)+p2(5)+p3(19)+p4(11)+p5(3)=41
 - [ ] `pare/commands/worker.py` p2(1)+p5(39)=40
 - [ ] `pare/tui/widgets/transcript.py` p2(1)+p3(24)+p5(11)=36

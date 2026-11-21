@@ -796,6 +796,99 @@ inference-server audit. This file is the handoff state for a fresh session.
   scripts/smoke_networked_frida.py Q3; pare/capture_store.py
   zero). Next dispatch 24/52: pare/handback.py (43 leads: p2:2 +
   p5:41, single task).
+- 2026-11-21: dispatch 24/52 closed — pare/handback.py (43
+  leads: p2:2 + p5:41, single task 1/1; p1/p3/p4 = {"none":
+  true}). One foreground reviewer-egpu. Carry-BY-REFERENCE
+  deviation again: the brief instructs the reviewer to read
+  docs/audit/qwen/verified/established_context.md in full and
+  verify wc -l = 1871 before adjudicating (user-approved
+  deviation since dispatch 22; 1871 verified exactly at
+  dispatch). egpu slot check: Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+  loaded_on=["egpu"], Qwen3.8-27B on main; gemma-4-26b-a4b-it-
+  q4_k_m present with loaded_on=[] (5th recorded slot deviation;
+  no impact — reviewer-egpu is pinned to the loaded Qwen3.6).
+  Pre-dispatch mechanical quote check over all 43 kept leads:
+  43/43 hits, 0 mismatches (script at
+  /tmp/opencode/pare-audit/quote_check_handback24.py; 1 offset
+  WARN on the p2-A line-122 claim — first match :108 — the
+  except line genuinely repeats at :108 and :122 at different
+  indents; matcher false-positive, same class as dispatch 23).
+  Rejects characterized pre-dispatch: p1–p4 empty (0 bytes);
+  p5 414 not_json fragments → 46 reconstructed objects = 41
+  exact dups + 5 gate failures, all quote_mismatch with verdict
+  "consistent" (evidence cites :146/:155/:160), all five citing
+  source :141–145 — the NOTE comment inside candidate_classes
+  (framework-noise filtering belongs at the downstream
+  near_duplicate >=2 gate; a lone framework class never arms;
+  keep the dumb extractor; grep MainActivity must still yield
+  MainActivity) — the known line-split artifact class; families
+  covered by kept rows 34 and 35–37; no lost leads;
+  recover_fragments.py appended 0 (idempotent — the canonical
+  kept set stays 41). Subagent RETURN: Confirmed: none; "Ruled
+  out: 9" = 12th recorded RETURN miscount (the report's
+  Ruled-out section listed only 9 of 43: p2-A:108, p2-A:122,
+  and p5 rows 6/11/12/13/27/28 plus a mislabeled row 4 — its
+  "p5:5" was a source-line cite, and its description of that
+  row was inaccurate); p5 verdicts seen 27/0/7 (sums to 34, not
+  41 — verdict miscount; canonical mechanical measurement over
+  the kept jsonl: 34/0/7). Write DENIED — 10th denied of the
+  audit (10 denied vs 4 non-denied): report returned in the
+  final message and persisted by synthesis after spot-checks to
+  docs/audit/qwen/verified/pare_handback.1.verified.md (Ruled-
+  out section extended from 9 to all 43 leads; p5 labels
+  normalized to 1-based row indices; verdict counts corrected
+  to the mechanical 34/0/7). Synthesis re-adjudication (own
+  reads: all 201 lines of handback.py + both kept jsonls +
+  agent_core/workers/tool_factory.py:55–78 +
+  test_step4_operator_surface.py:115–164 + agent.py:795–819 +
+  test_handback.py in full; spot-checks p5:2, p5:14–16, p5:23,
+  p5:30, p5:34, p5:38–41 — all hold; 0 CONFIRMEDs to
+  re-adjudicate; no flips): all 43 ruled out — 0 findings.
+  Highlights: both p2-A excepts (:108/:122) are the intentional
+  JSON-parser boundary of _rows_from (an unparseable grep result
+  or capture body → no candidate classes — disambiguation simply
+  does not arm; no state mutated, nothing user-visible lost).
+  All 7 mechanical cannot_tell resolved as consistent/TRUE
+  cross-file: p5:4 (whole-row L...; scan — mechanism :135–136 +
+  test_handback.py:7–30: the variant is found from the
+  const-class token in `insn`, not the class column); p5:6
+  (POLL_TOOLS spin-guard exemption — agent.py:809 `tc.name not
+  in POLL_TOOLS and guard.tripped(...)`, consecutive-failure
+  reset on any success :796–800, pinned at
+  test_step4_operator_surface.py:119–124); p5:11–13 (the
+  _FAILURE_MARKERS family — tool_factory.py:71–72
+  `f"{prefixed} call failed: {exc}"` and :73–74 isError →
+  `f"{prefixed} returned an error: {_stringify_result(result)}"`
+  — exact format matches to the comment at handback.py:34–42;
+  the pin test exists at test_step4_operator_surface.py:132–157
+  exactly as claimed — a real DynamicTool via make_tool_class
+  against a _FailingPool raising ConnectionError, asserting
+  is_worker_failure catches its output); p5:27–28 (the gemma
+  grep forms — tests/test_handback.py:33–48 is the "smoke test
+  1" live regression whose docstring records the same
+  observation and whose test iterates exactly the four forms the
+  docstring enumerates). State files updated (findings.md
+  Status 23→24 + citation-base HEAD dd2e293→26d4d00 (verified:
+  the only commit since is 26d4d00, dispatch-23 audit docs) +
+  Ruled-out bullet + Not-yet-covered 29→28 + checklist;
+  established_context.md — now 1981 lines, so the NEXT
+  dispatch's brief must verify the new wc -l; this entry).
+  Gate: pytest --collect-only -q = 670. Commit: audit docs only
+  (findings.md, notes.md, established_context.md,
+  pare_handback.1.verified.md); the 4 untracked leftovers stay
+  untracked; out/ stays gitignored. Tally: 24 of 52 closed;
+  fully adjudicated files now 14 (pare/agent.py A1;
+  pare/tui/app.py zero; pare/tui/panes/uart.py A2;
+  pare/tui/daemon_lifecycle.py zero;
+  scripts/smoke_worker_commands.py Q1;
+  scripts/live_worker_lifecycle.py zero; bench/status_server.py
+  Q2; pare/tui/panes/base.py zero; pare/commands/health.py W1;
+  pare/project_slug.py zero; pare/arcticbase.py zero;
+  scripts/smoke_networked_frida.py Q3; pare/capture_store.py
+  zero; pare/handback.py zero). Next dispatch 25/52:
+  pare/tui/sources/mcp_console.py (41 leads: p1:3 + p2:5 +
+  p3:19 + p4:11 + p5:3 — HAS p3 AND p4 leads; include both
+  schemas in the brief); re-check the egpu slot first.
 
 ## Inventory quality
 

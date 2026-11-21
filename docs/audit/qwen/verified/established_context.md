@@ -1869,3 +1869,113 @@ leads in a single task; 13th file).
   fh.close() is safe because close_all runs only from ashutdown's
   finally (agent.py:383–386) and the flock releases at process
   exit. Do not re-file any of the 43 leads.
+
+pare/handback.py (dispatch 24, task 1/1 — 43 leads:
+p2(2)+p5(41); report
+docs/audit/qwen/verified/pare_handback.1.verified.md,
+persisted by synthesis after spot-checks — 10th denied write):
+0 findings, all 43 ruled out. FILE NOW FULLY ADJUDICATED (43
+leads in a single task; 14th file).
+
+- Module character: 201-line pure-helper file for
+  operator-handback checkpoints. Imports are only json/os/re
+  (:8–10) — no agent_core/worker code; the only await is the
+  caller-injected `capture_store.get` (:116). Candidate classes
+  are parsed from a grep result (or its capture body) by scanning
+  L...; tokens across the WHOLE row (`_LTOKEN.findall(blob)`,
+  :135–136), so a variant is found whether it is the enclosing
+  class or a referenced type.
+
+- p2 (2/2 part A ruled out): both `except (TypeError,
+  ValueError)` in `_rows_from` are the intentional JSON-parser
+  boundary — :108 (try :106, `json.loads(result)`) and :122 (try
+  :118, the inner `json.loads(rec["body"])` on the capture body).
+  An unparseable result/body means no candidate classes —
+  disambiguation simply does not arm; no state is mutated and
+  nothing user-visible is lost. Not swallowed errors. Future
+  dispatches flagging these two excepts may cite this as
+  established.
+
+- p5 (41 leads) measured over the kept jsonl (canonical): 34
+  consistent / 0 contradicted / 7 cannot_tell — subagent RETURN
+  miscounted (27/0/7, summing to 34 not 41). All 7 cannot_tells
+  resolved as consistent/TRUE cross-file by synthesis: p5:4 (src
+  :5) the whole-row scan — mechanism :135–136 +
+  tests/test_handback.py:7–30 (fixture rows carry the class
+  column = the MyActivity dispatcher and the variants as
+  const-class type tokens in `insn`; the test asserts the variant
+  is found from the referenced type, not the class column); p5:6
+  (src :23) the POLL_TOOLS spin-guard exemption —
+  pare/agent.py:809 `if tc.name not in POLL_TOOLS and
+  guard.tripped(tc.name, tc.arguments):`, with the
+  consecutive-failure counter reset on any success at :796–800,
+  pinned by test_step4_operator_surface.py:119–124; p5:11–13
+  (src :36/:37/:40) the _FAILURE_MARKERS family —
+  agent_core/workers/tool_factory.py:71–72 `except Exception as
+  exc: return f"{prefixed} call failed: {exc}"` and :73–74
+  isError → `f"{prefixed} returned an error:
+  {_stringify_result(result)}"` (exact format matches to the
+  comment at handback.py:34–42; the comment's
+  "transport/protocol error" wording is narrower than the code's
+  `except Exception`, but the pin test exercises the
+  ConnectionError path); the pin test exists exactly as the
+  comment claims — test_step4_operator_surface.py:132–157
+  `test_the_failure_markers_still_match_what_agent_core_actually_
+  emits`: a real DynamicTool via make_tool_class against a
+  _FailingPool (call_tool raises ConnectionError, :144–147),
+  asserting is_worker_failure catches its output (:155–157);
+  p5:27–28 (src :97/:98) the gemma grep forms — a runtime
+  observation about the model, but the repo records it:
+  tests/test_handback.py:33–48
+  `test_candidate_classes_matches_qualified_smali_pattern` is the
+  "Live regression (smoke test 1)" whose docstring says "gemma
+  greps the FULLY-QUALIFIED pattern `Lsg/.../OMTG_DATAST_001_
+  SQLite`, not the bare name" and which iterates exactly the four
+  forms the docstring enumerates (:43–46: bare, smali-qualified
+  no trailing ;, smali-qualified with ;, dotted-qualified).
+  Future dispatches citing the failure-marker strings, the
+  spin-guard exemption, or the gemma grep forms may cite this as
+  established.
+
+- Rejects (characterized pre-dispatch): p1–p4 empty (0 bytes);
+  p5 414 not_json fragments → 46 reconstructed objects = 41
+  exact dups + 5 gate failures, all quote_mismatch with verdict
+  "consistent" (evidence cites :146/:155/:160), all five citing
+  source :141–145 — the NOTE comment inside candidate_classes
+  (the known line-split artifact class; families covered by kept
+  rows 34 and 35–37 + test_handback.py:65–110).
+  recover_fragments.py appended 0 (idempotent) — the canonical
+  kept set stays 41. Mechanical quote check (pre-dispatch):
+  43/43 hits, 0 mismatches (1 offset WARN on the p2-A line-122
+  claim — first match :108 — the except line genuinely repeats
+  at :108/:122 at different indents; matcher false-positive,
+  same class as dispatch 23).
+
+- Synthesis re-adjudication: no CONFIRMEDs to re-adjudicate;
+  spot-checks (p5:2, p5:14–16, p5:23, p5:30, p5:34, p5:38–41,
+  plus the cross-file reads cited above) — all hold, no flips.
+  Subagent RETURN "Ruled out: 9" = 12th recorded RETURN
+  miscount (the report's Ruled-out section listed only 9 of 43 —
+  p2-A:108, p2-A:122, and p5 rows 6/11/12/13/27/28 plus a
+  mislabeled row 4: its "p5:5" was a source-line cite, and its
+  description of that row was inaccurate — row 4's claim is
+  about the whole-row scan, not make_tool_class._run); its other
+  six p5 labels are row indices and match the cannot_tell rows.
+  At persistence the Ruled-out section was extended to all 43
+  leads and p5 labels normalized to 1-based jsonl row indices.
+
+- Context for later dispatches: pare/handback.py (24/52) is
+  fully settled, zero findings. Established for the audit: (1)
+  the handback chain is poll-failure → is_worker_failure (the
+  _FAILURE_MARKERS text match pinned to agent_core by
+  test_step4_operator_surface.py:132–157) → poll_failure_question;
+  spin (identical-call) handback is gated at agent.py:809 with
+  POLL_TOOLS exempt; (2) candidate_classes is deliberately a DUMB
+  extractor (pure `stem in _simple_name(dotted)` at :146) — the
+  :138–145 NOTE documents the brief's self-contradiction and the
+  ruling (framework-noise filtering belongs at the downstream
+  near_duplicate >=2 gate, test-corroborated by
+  test_handback.py:65–110); (3) _pattern_stem exists so gemma's
+  qualified grep forms compare against class simple names — the
+  four pinned forms at test_handback.py:43–46 are the smoke-
+  test-1 regression surface. Do not re-file any of the 43 leads.
