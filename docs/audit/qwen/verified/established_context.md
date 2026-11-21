@@ -2253,3 +2253,107 @@ FULLY ADJUDICATED (40 leads in a single task; 16th file).
   WARNs (scratch /tmp/opencode/pare-audit/
   quote_check_worker26.py). Do not re-file any of the 40 leads;
   W2 and W3 are this file's only findings.
+
+pare/tui/widgets/transcript.py (dispatch 27, task 1/1 — 36
+leads: p2(1)+p3(24)+p5(11); p1/p4 are `{"none": true}`; report
+docs/audit/qwen/verified/pare_tui_widgets_transcript.1.
+verified.md, persisted by synthesis after re-adjudication —
+13th denied write): zero findings, all 36 ruled out. FILE NOW
+FULLY ADJUDICATED (36 leads in a single task; 17th file).
+
+- Rulings (36 ruled out; no re-filing): p2 — :236 the
+  `finally:` in `_rewrap` (the try opens at :232): the body is
+  only `self._rewrapping = False` (:237) — a finally does not
+  catch or swallow, the exception propagates, and the flag is
+  cleared on every path, which is the intended reset (a stuck
+  `_rewrapping=True` would stop history recording via `record`
+  at :182). (The p2 row mislabels it `catches: "Exception"` —
+  cosmetic; it is a finally, not an except.) p3 24/24 — the
+  file contains ZERO `async def` / `await` (verified by count),
+  so every state write is a synchronous method on Textual's
+  single event loop and no write can be interleaved with
+  another; all rows carry locks_held: none +
+  awaits_between_read_and_write: none (accurate). The 20
+  non-constructor writes (:43/:47/:95/:102/:110/:116/:125/:127/
+  :128/:188/:201/:209/:219/:220/:223/:224/:229/:230/:238/:239)
+  are single synchronous assignments or deque operations; :125's
+  `out` is a local, not widget state. The 4 constructor writes
+  (:173–176: _history, _history_width, _rewrapping,
+  _rewrap_timer) are init-only. p5 11/11 — mechanical
+  consistent=9 (lines 30/51/59/79/81/141/145/147/148) /
+  cannot_tell=2 (lines 37, 136) / contradicted=0; all 9
+  consistent spot-checked TRUE (evidence cites in the report);
+  both cannot_tells resolved TRUE: line 37 "reset() is called
+  between turns" — the call sites are IN this file
+  (TurnRenderer.end_turn :109, TurnRenderer.feed :127 — the
+  is_turn_end branch), with the app-level triggers at app.py:380
+  (`self._turn = TurnRenderer()` at session construction),
+  app.py:833 (`self._commit(self._turn.end_turn())` on
+  DaemonDisconnected), app.py:845 (`self._turn.feed(msg)` per
+  daemon message via `_append_transcript`); the subagent's
+  "cannot verify the call site from this file alone" is an
+  underclaim. Line 136 "RichLog never revisits earlier lines
+  after rendered" — verified against installed textual
+  (textual/widgets/_rich_log.py): `write()` (:175) renders each
+  content ONCE at the width it has then (:252–262 —
+  `self.app.console.render(...)` → `Segment.split_lines` →
+  `self.lines.extend(strips)`, i.e. stored Strips) and
+  `_render_line` (:309–320) only does `crop_extend` on the
+  stored strip (:317) plus a cache lookup — it never re-renders
+  content.
+
+- Established cross-file facts for future dispatches (verified
+  this session; cite, do not re-derive): (1) Textual's RichLog
+  renders each write once into stored Strips at write time; the
+  per-line render path on resize/scroll is crop/extend of the
+  stored strips only (_rich_log.py:252–262, :309–320) — the
+  premise of TranscriptLog's re-wrap design and of the p5:136
+  ruling. (2) RichLog appends `Strip.blank(render_width)` when a
+  render yields no lines (_rich_log.py:255–257), so every
+  written entry occupies at least one line — the basis of the
+  TranscriptLog docstring's maxlen/line-cap ceiling argument
+  (transcript.py:151–153). (3) RichLog's max_lines trim advances
+  `_start_line` and keeps `self.lines[-self.max_lines:]`
+  (_rich_log.py:263–267) — the basis of the history-pruning
+  invariant (transcript.py:192–201). (4) transcript.py is fully
+  synchronous — zero async def/await — so its p3 surface is the
+  single-event-loop class (all writes atomic within the loop);
+  TurnAccumulator.reset() is called between turns from within
+  the file (TurnRenderer.end_turn :109, TurnRenderer.feed :127),
+  with a fresh TurnRenderer per session at app.py:380.
+
+- Audit record: established_context.md wc -l verified 2255
+  before adjudicating (brief requirement; confirmed in the
+  RETURN). Quote check 36/36, 0 mismatches, 4 offset WARNs (p3
+  rows 4/5/8/9 — claimed :102/:110/:127/:128; the matcher hit
+  earlier duplicate lines, `self.live = ""` :88,
+  `self._command_turn = False` :89 ×2, `self._acc.reset()` :109;
+  the claimed lines verified correct) — scratch
+  /tmp/opencode/pare-audit/quote_check_transcript27.py. Rejects
+  characterized pre-dispatch (scratch
+  /tmp/opencode/pare-audit/char_rejects27.py): p2 9 not_json
+  fragments → 1 object = exact dup of the kept p2 lead; p5 126
+  not_json fragments → 14 objects = 11 exact dups of kept + 3
+  gate failures (all [consistent]: the L80 "Every non-stream
+  message first commits the current `live` text." sentence, the
+  L82 "The dedup rule is TurnAccumulator's, unchanged: ..."
+  sentence, the L151 "every entry renders to at least one line"
+  sentence — all in docstrings that carry kept leads, no lost
+  leads); bonus: the rejected L151 claim resolves TRUE (the
+  _rich_log.py:255–257 blank-line append above). Subagent
+  RETURN miscount — 15th recorded: "Ruled out: 26 leads (1
+  p2-A + 22 p3 + 2 p5 cannot_tell)" vs actual 36 = 1+24+11 (its
+  own parenthetical sums to 25); "p5 verdicts seen:
+  consistent=7" vs actual 9 (jsonl measured; its own Notes list
+  9 consistent spot-checks); its p3 group-1 Leads: line omits
+  :188/:201 though the prose covers them ("18 non-constructor"
+  vs actual 20); the 9 p5 consistent leads sit in its Notes
+  rather than ruled-out lines. Write DENIED — 13th of the audit
+  (13 denied vs 4 non-denied). Slot state: Qwen3.6-35B-
+  A3B-UD-IQ4_NL_XL loaded on egpu (used), Qwen3.8-27B-UD-Q6_K on
+  main, gemma unloaded — 8th recorded slot deviation; proceeded
+  per the dispatch-19 precedent (no impact — reviewer-egpu is
+  pinned to the loaded Qwen3.6). Citation base 6ae3c0a→5002ae9
+  (tree code-identical; 0 commits touch pare/ bench/ scripts/
+  since 050751e). Do not re-file any of the 36 leads; zero
+  findings for this file.

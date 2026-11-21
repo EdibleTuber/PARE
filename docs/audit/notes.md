@@ -1094,6 +1094,119 @@ inference-server audit. This file is the handoff state for a fresh session.
   pare/tui/widgets/transcript.py (36 leads: p2(1)+p3(24)+
   p5(11) — HAS p3 leads; include the p3 schema in the brief);
   re-check the egpu slot first.
+- 2026-11-21: dispatch 27/52 closed — pare/tui/widgets/transcript.py
+  (36 leads: p2:1 + p3:24 + p5:11, single task 1/1; p1/p4 =
+  {"none": true}). One foreground reviewer-egpu (session
+  ses_dffcafc77ffeZMFBkyxaQvd6I8). Carry-BY-REFERENCE deviation
+  again: the brief instructs the reviewer to read
+  docs/audit/qwen/verified/established_context.md in full and
+  verify wc -l = 2255 before adjudicating (user-approved
+  deviation since dispatch 22; 2255 verified exactly at dispatch
+  and confirmed in the RETURN). egpu slot check: Qwen3.6-35B-
+  A3B-UD-IQ4_NL_XL loaded on egpu (used); Qwen3.8-27B-UD-Q6_K on
+  main; gemma-4-26b-a4b-it-q4_k_m unloaded — 8th recorded slot
+  deviation; proceeded per the dispatch-19 precedent (no impact —
+  reviewer-egpu is pinned to the loaded Qwen3.6). Pre-dispatch
+  mechanical quote check over all 36 kept leads: 36/36 hits, 0
+  mismatches, 4 offset WARNs (script at
+  /tmp/opencode/pare-audit/quote_check_transcript27.py,
+  whitespace-normalized exact-line or up-to-7-line span
+  containment) — p3 rows 4/5/8/9 (claimed :102/:110/:127/:128):
+  the matcher hit earlier duplicate lines (`self.live = ""` :88;
+  `self._command_turn = False` :89 ×2; `self._acc.reset()` :109)
+  — all benign, the claimed lines verified correct. Rejects
+  characterized pre-dispatch
+  (/tmp/opencode/pare-audit/char_rejects27.py): p2 9 not_json
+  fragments → 1 object = exact dup of the kept p2 lead; p5 126
+  not_json fragments → 14 objects = 11 exact dups of kept leads +
+  3 gate failures (all [consistent]: the L80 "Every non-stream
+  message first commits the current `live` text." sentence, the
+  L82 "The dedup rule is TurnAccumulator's, unchanged: ..."
+  sentence, the L151 "every entry renders to at least one line"
+  sentence) + 0 unparsed; all 3 sit in docstrings that carry kept
+  leads (the :76–84 TurnRenderer docstring and the :147–153
+  HISTORY_LIMIT docstring) → no lost leads; bonus: the rejected
+  L151 claim resolves TRUE — textual's _rich_log.py:255–257
+  appends Strip.blank(render_width) when a render yields no
+  lines, so every entry does occupy at least one line. Citation
+  base: findings.md 6ae3c0a→5002ae9 (verified: `git log
+  050751e..HEAD -- pare bench scripts` is empty — the tree is
+  code-identical; 5002ae9 is the dispatch-26 audit-docs close).
+  Subagent RETURN: Report written: no (write DENIED — 13th
+  denied write of the audit, 13 denied vs 4 non-denied);
+  established_context.md wc -l: 2255; Confirmed: 0 findings;
+  "Ruled out: 26 leads (1 p2-A + 22 p3 + 2 p5 cannot_tell)" =
+  15th recorded RETURN miscount (actual 36 = 1+24+11; its own
+  parenthetical sums to 25, not even 26); "p5 verdicts seen:
+  consistent=7 contradicted=0 cannot_tell=2" vs measured 9
+  consistent (jsonl; its own Notes list 9 consistent spot-
+  checks); its p3 group-1 Leads: line omits :188/:201 though the
+  prose covers them ("18 non-constructor" vs actual 20); the 9
+  p5 consistent leads sit in its Notes rather than ruled-out
+  lines. Report returned in the final message and persisted by
+  synthesis, with re-adjudication, to
+  docs/audit/qwen/verified/pare_tui_widgets_transcript.1.
+  verified.md. Synthesis re-adjudication (own ranged reads —
+  full re-read of transcript.py, all 242 lines, so every in-file
+  cite verified; grep -c "async def|await" = 0; pare/tui/app.py
+  :375–385 (the `self._turn = TurnRenderer()` construction
+  :380), :828–848 (end_turn :833 on DaemonDisconnected, feed
+  :845 in _append_transcript) + all self._turn. sites (:733
+  flush, :810 mark_command_turn, :833, :845); textual/widgets/
+  _rich_log.py:175–270 (write/render :252–262, blank-line append
+  :255–257, strips extend :262, max_lines trim :263–267) +
+  :301–320 (render_line/_render_line, crop_extend :317); p5
+  kept-jsonl verdicts re-counted — all rulings hold, no flips):
+  p2-A:236 ruled out — the finally: body is only
+  self._rewrapping = False (:237); a finally does not catch or
+  swallow, the exception propagates, and the flag is cleared on
+  every path (the row's catches: "Exception" is a mislabel of a
+  finally — cosmetic). p3 24/24 ruled out — the file has ZERO
+  async def/await (verified by count), every write is a
+  synchronous method on Textual's single event loop; all rows
+  locks_held: none + awaits_between_read_and_write: none
+  (accurate); the 4 constructor writes (:173–176) are init-only;
+  :125's out is a local, not widget state. p5 11/11 ruled out —
+  mechanical consistent=9 (lines 30/51/59/79/81/141/145/147/148)
+  / cannot_tell=2 (lines 37, 136) / contradicted=0; the 9
+  consistent spot-checked TRUE; both cannot_tells resolved
+  TRUE: :37 "reset() is called between turns" — the call sites
+  are IN this file (TurnRenderer.end_turn :109,
+  TurnRenderer.feed :127 — the is_turn_end branch) plus
+  app.py:380 (fresh TurnRenderer per session), app.py:833
+  (end_turn() on DaemonDisconnected), app.py:845 (feed() per
+  daemon message via _append_transcript) — the subagent's
+  "cannot verify the call site from this file alone" is an
+  underclaim; :136 "RichLog never revisits earlier lines" —
+  verified against installed textual: write() (_rich_log.py:175)
+  renders each content once at the width it then has
+  (:252–262, storing Strips) and _render_line (:309–320) only
+  crop_extend's the stored strip (:317) + cache — never
+  re-renders. Final tallies: 36 leads = 0 findings + 36 ruled
+  out (p2:1 + p3:24 + p5:11). State files updated (findings.md
+  Status 26→27 + transcript.py sentence + FULLY-adjudicated line
+  + citation base 6ae3c0a→5002ae9 + Not-yet-covered 26→25 +
+  checklist line marked [x]; established_context.md
+  dispatch-27 block appended — now 2359 lines, so the NEXT
+  dispatch's brief must verify the new wc -l; this entry).
+  Gate: pytest --collect-only -q = 670. Commit: audit docs
+  only (findings.md, notes.md, established_context.md,
+  pare_tui_widgets_transcript.1.verified.md); the 4 untracked
+  leftovers stay untracked; out/ stays gitignored. Tally: 27 of
+  52 closed; fully adjudicated files now 17 (pare/agent.py A1;
+  pare/tui/app.py zero; pare/tui/panes/uart.py A2;
+  pare/tui/daemon_lifecycle.py zero;
+  scripts/smoke_worker_commands.py Q1;
+  scripts/live_worker_lifecycle.py zero; bench/status_server.py
+  Q2; pare/tui/panes/base.py zero; pare/commands/health.py W1;
+  pare/project_slug.py zero; pare/arcticbase.py zero;
+  scripts/smoke_networked_frida.py Q3; pare/capture_store.py
+  zero; pare/handback.py zero; pare/tui/sources/mcp_console.py
+  A3; pare/commands/worker.py W2+W3;
+  pare/tui/widgets/transcript.py zero). Next dispatch 28/52:
+  pare/heartbeat.py (31 leads: p2(2)+p3(5)+p4(2)+p5(22) — HAS
+  p3 AND p4 leads; include both schemas in the brief);
+  re-check the egpu slot first.
 
 ## Inventory quality
 

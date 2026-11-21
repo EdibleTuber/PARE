@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 26 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 27 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -80,6 +80,18 @@ fixture and in code paths the case never reaches; the footer design is
 unaffected), 38 ruled out — 12th subagent write denial; synthesis persisted
 the report; the RETURN's "Ruled out: 40" = 14th recorded RETURN miscount,
 and its cannot_tell p5:21 became W3 under synthesis measurement.
+`pare/tui/widgets/transcript.py` (single task, 36 leads:
+p2(1)+p3(24)+p5(11)) → no findings, all 36 ruled out (p2 the
+:236 `finally:` — the body is only `self._rewrapping = False`
+:237, it propagates rather than catches; p3 all synchronous —
+the file has zero async/await, every write atomic on Textual's
+single event loop; p5 9 consistent + both cannot_tells resolved
+TRUE: :37 reset() call sites in-file :109/:127 + app.py:380/
+:833/:845, :136 RichLog renders each write once and
+_render_line only crops/extends stored strips (textual
+_rich_log.py:252–262, :309–320)) — 13th subagent write denial;
+synthesis persisted the report; the RETURN's "Ruled out: 26
+leads" (actual 36) = 15th recorded RETURN miscount.
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -105,13 +117,15 @@ too — all 43 leads; zero findings. `pare/tui/sources/mcp_console.py`
 is FULLY adjudicated too — all 41 leads; A3 its only finding.
 `pare/commands/worker.py` is FULLY adjudicated too — all 40 leads; W2 and
 W3 its only findings.
+`pare/tui/widgets/transcript.py` is FULLY adjudicated too —
+all 36 leads; zero findings.
 Steps 3–8 pending (see
 "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `6ae3c0a`), so the tree is code-identical, and the
+time of writing HEAD is `5002ae9`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -1331,7 +1345,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 26 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 25 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -1347,6 +1361,7 @@ stopped — cite the commands there):
   `pare/handback.py` complete — zero findings;
   `pare/tui/sources/mcp_console.py` complete — A3 its only
   finding; `pare/commands/worker.py` complete — W2 and W3 its only
+  findings; `pare/tui/widgets/transcript.py` complete — zero
   findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
@@ -1619,7 +1634,27 @@ notes.md: the earlier transcript of this list had dropped
   persisted by synthesis after re-adjudication + spot-checks (12th denied
   write). **FILE COMPLETE: 40/40 leads adjudicated; W2 and W3 its only
   findings (16th file)**
-- [ ] `pare/tui/widgets/transcript.py` p2(1)+p3(24)+p5(11)=36
+- [x] `pare/tui/widgets/transcript.py` p2(1)+p3(24)+p5(11)=36 — done
+  2026-11-21: no findings, all 36 ruled out (p2 1/1 — the :236
+  finally: body is only `self._rewrapping = False` :237; it
+  propagates, does not catch; p3 24/24 — the file has zero
+  async/await, all writes synchronous on Textual's single event
+  loop, the 4 constructor writes :173–176 init-only; p5 11/11 —
+  mechanical 9 consistent / 2 cannot_tell / 0 contradicted, both
+  cannot_tells resolved TRUE: :37 reset() call sites in-file
+  (:109/:127) + app.py:380/:833/:845, :136 RichLog renders each
+  write once and _render_line only crops/extends stored strips
+  (textual _rich_log.py:252–262, :309–320)); quote check 36/36
+  hits, 0 mismatches, 4 offset WARNs (all benign — matcher hit
+  earlier duplicate lines); rejects p2 9 fragments = 1 exact dup,
+  p5 126 fragments = 11 exact dups + 3 gate failures (docstring
+  sentences adjacent to kept leads — no lost leads; the rejected
+  :151 "every entry renders to at least one line" resolves TRUE
+  via _rich_log.py:255–257 blank-line append); RETURN "Ruled
+  out: 26" + "consistent=7" (actual 36 = 1+24+11; consistent=9)
+  = 15th recorded miscount; report persisted by synthesis after
+  re-adjudication + spot-checks (13th denied write). **FILE
+  COMPLETE: 36/36 leads adjudicated; zero findings (17th file)**
 - [ ] `pare/heartbeat.py` p2(2)+p3(5)+p4(2)+p5(22)=31
 - [ ] `pare/repeat_guard.py` p2(1)+p3(8)+p5(22)=31
 - [ ] `pare/commands/mitm.py` p2(9)+p4(4)+p5(17)=30
