@@ -968,6 +968,132 @@ inference-server audit. This file is the handoff state for a fresh session.
   zero; pare/handback.py zero; pare/tui/sources/mcp_console.py
   A3). Next dispatch 26/52: pare/commands/worker.py (40 leads:
   p2(1)+p5(39)); re-check the egpu slot first.
+- 2026-11-21: dispatch 26/52 closed — pare/commands/worker.py
+  (40 leads: p2:1 + p5:39, single task 1/1; p1/p3/p4 =
+  {"none": true}). One foreground reviewer-egpu (session
+  ses_e00ae2ed6ffeB4CAw5arJP6tUa). Carry-BY-REFERENCE deviation
+  again: the brief instructs the reviewer to read
+  docs/audit/qwen/verified/established_context.md in full and
+  verify wc -l = 2114 before adjudicating (user-approved
+  deviation since dispatch 22; 2114 verified exactly at
+  dispatch). egpu slot check: Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+  loaded on egpu (used); Qwen3.8-27B-UD-Q6_K on main; gemma
+  unloaded — 7th recorded slot deviation; proceeded per the
+  dispatch-19 precedent (no impact — reviewer-egpu is pinned to
+  the loaded Qwen3.6). Pre-dispatch mechanical quote check over
+  all 40 kept leads: 40/40 hits, 0 mismatches, 0 offset WARNs
+  (script at /tmp/opencode/pare-audit/quote_check_worker26.py,
+  whitespace-normalized exact-line or up-to-7-line span
+  containment). Rejects characterized pre-dispatch
+  (/tmp/opencode/pare-audit/char_p5_fail26.py): p1–p4 empty
+  (0 rows); p5 441 not_json fragments → 49 objects = 39 exact
+  dups of kept leads + 10 gate failures + 0 unparsed (3 unique
+  docstring/comment sentences — the module-docstring reprocess
+  claim ×6, evidence at :133/:140/:149/:202/:217/:238; the
+  "only the disconnect's own outcome is conditional" sentence
+  at :212; the "Claiming 'client disconnected' on a
+  disconnect_timeout would contradict the very warning printed
+  right after it" sentence at :213 ×2); all sit adjacent to
+  kept cite spans → no lost leads; bonus: the rejected :213
+  sentence's claim resolves TRUE cross-file (the warning is
+  manager.py:555–557, "its process may still be running").
+  Citation base: findings.md 12a3918→6ae3c0a (verified: the
+  only commit since is 6ae3c0a, the dispatch-25 audit docs;
+  0 commits touch pare/ bench/ scripts/ since 050751e).
+  Subagent RETURN: Confirmed: 1 (F1, filed [W][Low]); "Ruled
+  out: 40" = 14th recorded RETURN miscount (the actual split
+  is 1 confirmed + 39 ruled out; having left p5:21
+  cannot_tell, it reported only 1 confirmed vs the final 2 —
+  F2/W3 is a synthesis resolution, not a subagent filing);
+  coverage gap: the RETURN's ruled-out p5 list omitted p5:18
+  (synthesis ruled it — manager.py:582–583, :545–546); the
+  RETURN's cannot_tell list swapped the row-13 ↔ row-16 labels
+  (both sit in the :106–111 comment block; normalized to the
+  jsonl row indices). Write DENIED — 12th denied write of the
+  audit (12 denied vs 4 non-denied): report returned in the
+  final message and persisted by synthesis, with
+  re-adjudication, to
+  docs/audit/qwen/verified/pare_commands_worker.1.verified.md.
+  Synthesis re-adjudication (own ranged reads — full re-read of
+  worker.py, all 264 lines, so every p2/p5 in-file cite
+  verified; manager.py:103–115/:280–300/:368–376/:395–420/
+  :492–530/:534–568/:570–597; client_pool.py:290–305/:415–426;
+  risk_pool.py:300–315; mcp/client/stdio/__init__.py:105–140;
+  agent_core/workers/client.py:150–170 (the PARE worker client —
+  NOT agent_core/mcp/client.py, which does not exist);
+  agent_core/daemon.py:55–85; agent_core/runtime.py:25–60;
+  pare/commands/health.py:30–42; pare/commands/_frida.py:25–40;
+  pare/agent.py:180–250; tests/test_worker_command.py:170–195;
+  workers.yaml:55–102; char measurements re-run at persistence
+  time — all rulings hold, no flips): F1 (p5:17) CONFIRMED,
+  filed W2 (Low): worker.py:135–137 "the worker is gone from
+  status() afterwards" is false — status() (manager.py:283–298)
+  iterates _registry.all() (:285) and sets transport=
+  spec.transport (:290); _unload_locked (:534–568) pops only
+  _executor (:545), _pool (:546), _loaded (:547), _reachable
+  (:549) — never _registry — so the unloaded worker is still
+  listed (loaded=False, tool_count=0, transport set) and
+  _transport_of (:190–196) would return the identical value
+  post-unload; the resolve-before-unload ordering is redundant,
+  not required — only the stated rationale is wrong; the
+  adjacent reload-branch comment :142–145 IS accurate (reload
+  :570–597 holds one lock :582, unloads first :583, "unload
+  half failed:" prefix :585, tool_count default 0 :111); same
+  class as W1. W3 (p5:21, synthesis filing — the RETURN left it
+  cannot_tell): the :169–171 "well over 100 chars on its own"
+  is contradicted by measurement — for the exact named case (a
+  stale command: path, spec 8.4) the production last_error is
+  the raw str(FileNotFoundError) (chain: mcp stdio spawn
+  :124–130 → except OSError raw re-raise :131–137 →
+  agent_core/workers/client.py:162–169 raw re-raise →
+  client_pool _own raw store :298–299, connect raw raise exc
+  :426 → risk_pool :307–311 pure delegate → manager FNE catch
+  :403–405 → _fail verbatim :515 → status() :295); measured:
+  93 (static, workers.yaml:79) / 91 (mitm, :97) / 92 (frida,
+  :57 — commented out) for the current paths; 91/89/90 for
+  spec 8.4's original paths — all under 100; the class-prefixed
+  form (+18) = 109–111 exists only via two unreachable paths
+  (BaseException rollback :370–374; non-FNE describe_failure
+  :406–417); the 114-char prefixed fixture
+  (tests/test_worker_command.py:184–186) does not occur in
+  production; the footer design is unaffected (clipped cell
+  ~22 chars; the footer :176–180 remains the only un-clipped
+  occurrence) — [W][Low], quantitative rationale only.
+  cannot_tell resolutions: p5:13 TRUE (base.py:21 ClassVar;
+  runtime.py:32–38 hasattr, :55–58; agent.py:183–192);
+  p5:14 TRUE (agent.py:192, :244–246); p5:15 TRUE
+  (daemon.py:62–79); p5:16 TRUE (health.py:36–38,
+  _frida.py:31–32); p5:19 TRUE (manager.py:584–587 + :111);
+  p5:21 → W3. Dispatch-15 established worker.py rulings
+  (:154/:160; the :165/:168–175 clipping mechanism; the
+  :176–180 footer) NOT re-litigated — W3 targets only the
+  quantitative sub-claim at :169–171. Final tallies: 40 leads
+  = 2 findings (p5:17→W2, p5:21→W3) + 38 ruled out (p2:1 +
+  p5:37); p5 mechanical: consistent=34 / cannot_tell=5 (rows
+  14, 15, 16, 19, 21) / contradicted=0. State files updated
+  (findings.md Status 25→26 + worker.py sentence +
+  FULLY-adjudicated line + citation base 12a3918→6ae3c0a +
+  W2/W3 rows + Ruled-out bullet + Not-yet-covered 27→26 +
+  checklist line marked [x]; established_context.md
+  dispatch-26 block appended — now 2255 lines, so the NEXT
+  dispatch's brief must verify the new wc -l; this entry).
+  Gate: pytest --collect-only -q = 670. Commit: audit docs
+  only (findings.md, notes.md, established_context.md,
+  pare_commands_worker.1.verified.md); the 4 untracked
+  leftovers stay untracked; out/ stays gitignored. Tally: 26
+  of 52 closed; fully adjudicated files now 16 (pare/agent.py
+  A1; pare/tui/app.py zero; pare/tui/panes/uart.py A2;
+  pare/tui/daemon_lifecycle.py zero;
+  scripts/smoke_worker_commands.py Q1;
+  scripts/live_worker_lifecycle.py zero; bench/status_server.py
+  Q2; pare/tui/panes/base.py zero; pare/commands/health.py W1;
+  pare/project_slug.py zero; pare/arcticbase.py zero;
+  scripts/smoke_networked_frida.py Q3; pare/capture_store.py
+  zero; pare/handback.py zero; pare/tui/sources/mcp_console.py
+  A3; pare/commands/worker.py W2+W3). Next dispatch 27/52:
+  pare/tui/widgets/transcript.py (36 leads: p2(1)+p3(24)+
+  p5(11) — HAS p3 leads; include the p3 schema in the brief);
+  re-check the egpu slot first.
 
 ## Inventory quality
 

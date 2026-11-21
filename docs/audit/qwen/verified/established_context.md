@@ -2112,3 +2112,144 @@ ADJUDICATED (41 leads in a single task; 15th file).
   leads. Quote check 41/41, 0 mismatches (6 offset WARNs, all
   matcher false-positives on repeated lines). Do not re-file any
   of the 41 leads; A3 is this file's only finding.
+
+pare/commands/worker.py (dispatch 26, task 1/1 — 40 leads:
+p2(1)+p5(39); p1/p3/p4 are `{"none": true}`; report
+docs/audit/qwen/verified/pare_commands_worker.1.verified.md,
+persisted by synthesis after re-adjudication — 12th denied
+write): W2 and W3 filed (both Low), 38 ruled out. FILE NOW
+FULLY ADJUDICATED (40 leads in a single task; 16th file).
+
+- W2 (filed, Low): the :135–137 comment — "Resolved BEFORE the
+  unload: the worker is gone from status() afterwards, and the
+  copy that depends on it describes what the unload just did" —
+  is false on its first clause. `status()` (manager.py:283–298)
+  iterates `self._registry.all()` (:285) and builds a row per
+  spec (`loaded` from `is_loaded` :280–281 = `name in
+  self._loaded`; `tool_count` from `self._loaded`;
+  `transport=spec.transport` :290). `_unload_locked`
+  (manager.py:534–568) removes the executor entry (:545), the
+  pool spec (:546), the loaded-map entry (:547) and the
+  reachable flag (:549) — and NEVER touches `_registry` (nor
+  does `_fail`'s load-rollback, :506–510). So post-unload the
+  worker is STILL listed in status() (loaded=False, tool_count=0,
+  transport set), and `_transport_of` (worker.py:190–196) would
+  return the identical value if called after the unload. The
+  resolve-before-unload is therefore redundant, not required —
+  only the comment's rationale is wrong; the code is harmless.
+  Contrast (accurate, established): the reload-branch comment
+  (:142–145) is TRUE — `reload` (manager.py:570–597) holds one
+  lock (:582), calls `_unload_locked` first (:583), and the
+  unload-half-failure result (:584–587) omits tool_count → the
+  dataclass default 0 (manager.py:111) and discards the unload
+  half's `removed` count (:545) — so the pre-call snapshot
+  (worker.py:146–147) is genuinely needed there.
+
+- W3 (filed, Low, SYNTHESIS filing — the subagent left the lead
+  cannot_tell): the :169–171 comment — "a realistic spawn_failed
+  message (a stale `command:` path in workers.yaml, spec 8.4) is
+  well over 100 chars on its own" — is contradicted by
+  measurement. For exactly that case the production chain is raw
+  end-to-end: mcp stdio spawn (mcp/client/stdio/__init__.py:124–130)
+  raises FileNotFoundError before the task group that opens at
+  :182; its `except OSError:` handler (:131–137) re-raises the
+  original unmodified; agent_core/workers/client.py:162–169
+  re-raises raw; `MCPClientPool._own` stores it raw
+  (client_pool.py:298–299); `connect` wraps ONLY a
+  BaseExceptionGroup in ConnectionError and otherwise does
+  `raise exc` raw (client_pool.py:426); the risk pool's connect
+  is a pure delegate (risk_pool.py:307–311); `_load_body`'s
+  `except FileNotFoundError` (manager.py:403–405) calls
+  `_fail(name, "spawn_failed", str(exc))`; `_fail` stores it
+  VERBATIM (`self._errors[name] = message`, manager.py:515) — and
+  that is exactly `status()`'s `last_error` (:295). So the
+  production message is `str(FileNotFoundError)` = `[Errno 2] No
+  such file or directory: '<path>'` — measured (python len(),
+  re-run at persistence): 93 (static, workers.yaml:79) / 91
+  (mitm, :97) / 92 (frida, :57 — currently commented out) for the
+  current paths; 91/89/90 for spec 8.4's original
+  /home/edible/Projects/PARE/.venv/bin/... paths — ALL under 100.
+  The class-prefixed form (109–111) exists only in two paths the
+  stale-path case never reaches: the BaseException rollback
+  (manager.py:370–374 — a plain FNE is an Exception, caught at
+  :403 first) and the non-FNE `describe_failure` branch
+  (:406–417). The 114-char class-prefixed fixture
+  (tests/test_worker_command.py:184–186, docstring :177–183) is
+  exactly that unreachable form. The footer's design is
+  UNAFFECTED (the cell clips to ~22 chars — dispatch-15
+  established — so 91–93 ≫ cell, and the un-clipped footer
+  :176–180 remains the only full-path surface): only the
+  quantitative rationale is wrong.
+
+- Established cross-file facts for future dispatches (verified
+  this session; cite, do not re-derive): (1) `requires`
+  validation is a hasattr check at build time — `requires` is a
+  `ClassVar[tuple[str, ...]]` (agent_core/commands/base.py:21,
+  annotation only) and the check lives in `_attach_registries`
+  (agent_core/runtime.py:32–38, whose own comment says "pass the
+  hasattr check at build time" :55–58), which runs BEFORE
+  astartup (pare/agent.py:183–185) when `worker_manager` is the
+  None sentinel set in setup() (agent.py:192; the real
+  `WorkerManager` bind is in astartup, agent.py:244–246) — so
+  `requires` proves attribute EXISTENCE at boot, nothing more.
+  (2) The daemon accepts connections only after astartup returns:
+  `start_unix_server(..., start_serving=False)` (agent_core/
+  daemon.py:62–66), `await self.agent.astartup()` :69,
+  `serve_forever()` :79 — a client in the window gets
+  ECONNREFUSED (daemon comment :55–61). (3) Unload semantics:
+  the spec STAYS in the registry (status() keeps listing the
+  worker post-unload with loaded=False); reload is one lock,
+  unload-half-first, with the "unload half failed:" error prefix
+  (manager.py:585, consumed by worker.py:248); the
+  disconnect-timeout warning text is "worker {name!r} did not
+  shut down within {N}s; its process may still be running"
+  (manager.py:555–557). (4) A stdio spawn failure surfaces as
+  raw `str(FileNotFoundError)` in `last_error` (no class prefix)
+  per the chain in W3 — the prefixed form only occurs for
+  non-Exception BaseExceptions (:370–374) or non-FNE failures
+  (:406–417).
+
+- Rulings (38 ruled out; no re-filing): p2 — :194 the
+  `except Exception: pass` in `_transport_of` is the documented
+  best-effort (docstring :186–188: "rendering must never fail
+  because a status lookup did. None flows through to the remote
+  wording, which over-warns rather than under-warns"); the try
+  does no I/O; degradation over-warns — the safe direction. p5
+  37/39 — mechanical 34 consistent / 5 cannot_tell (rows
+  14, 15, 16, 19, 21) / 0 contradicted; synthesis resolved all
+  five: row 14 TRUE (agent.py:192 sentinel, :244–246 real bind);
+  row 15 TRUE (daemon.py:62–79 per above); row 16 TRUE
+  (health.py:36–38 + _frida.py:31–32 `mgr is not None` guards);
+  row 19 TRUE (manager.py:584–587 + :111 per the W2 contrast
+  above); row 21 → W3 (see above). Row 13 was mechanically
+  "consistent" and stays so, now with its cross-file basis
+  recorded (base.py:21 + runtime.py:32–38/:55–58 + agent.py:192).
+  The reload-transaction, destruction-body, table, unload-
+  semantics and wording-precision claim families all match the
+  code (per-lead lines in the report; the quoted "Order matters:
+  everything before the disconnect is unconditional and cannot
+  hang" is verbatim at manager.py:542–543 — worker.py calls it a
+  docstring, a trivial citation imprecision).
+
+- Audit record: subagent RETURN "Ruled out: 40" = 14th recorded
+  RETURN miscount (actual split: 1 confirmed + 39 ruled out = 40
+  = the full lead count; the RETURN also left p5:21
+  cannot_tell, so it reported only 1 confirmed vs the final 2 —
+  W3 is a synthesis resolution). Coverage gap: the RETURN's
+  ruled-out p5 list omitted p5:18 (synthesis ruled it —
+  manager.py:582–583, :545–546); the RETURN's cannot_tell list
+  swapped the row-13 ↔ row-16 labels (normalized to the jsonl
+  row indices). Write DENIED — 12th of the audit (12 denied vs
+  4 non-denied). Rejects characterized pre-dispatch: p1–p4
+  empty; p5 441 fragments = 49 objects = 39 exact dups of kept
+  leads + 10 gate failures (3 unique docstring/comment sentences
+  — the module-docstring reprocess claim ×6 at :133/:140/:149/
+  :202/:217/:238, the :212 "only the disconnect's own outcome is
+  conditional" sentence, the :213 "Claiming 'client disconnected'
+  … would contradict the very warning" sentence ×2 — all
+  adjacent to kept cite spans); no lost leads; and the rejected
+  :213 sentence's claim resolves TRUE cross-file (the warning is
+  manager.py:555–557). Quote check 40/40, 0 mismatches, 0 offset
+  WARNs (scratch /tmp/opencode/pare-audit/
+  quote_check_worker26.py). Do not re-file any of the 40 leads;
+  W2 and W3 are this file's only findings.

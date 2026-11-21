@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 25 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 26 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -64,6 +64,22 @@ silent, non-self-healing hang of a long-lived async lifecycle task is
 A-class availability, the "defensive gap, not live misbehavior" class of
 A1/A2, not a Q-class loud/self-limiting observability gap), 40 ruled out —
 11th subagent write denial; synthesis persisted the report.
+`pare/commands/worker.py` (single task, 40 leads: p2(1)+p5(39)) → W2 and
+W3 filed (both Low — W2: the :135–137 comment "the worker is gone from
+status() afterwards" is false — `status()` (manager.py:283–298) iterates
+`_registry.all()`, which `_unload_locked` (:534–568) never mutates, so the
+worker is still listed post-unload (loaded=False, tool_count=0, transport
+set); the resolve-before-unload is redundant, not required, and only the
+comment's rationale is wrong; W3: the :169–171 comment — a realistic
+spawn_failed message "is well over 100 chars on its own" — is contradicted
+by measurement — the production `last_error` for the named spec-8.4 case (a
+stale `command:` path) is `str(FileNotFoundError)` (manager.py:403–405,
+stored verbatim :515), which measures 91–93 chars for every current
+workers.yaml path; the class-prefixed 114-char form exists only in a test
+fixture and in code paths the case never reaches; the footer design is
+unaffected), 38 ruled out — 12th subagent write denial; synthesis persisted
+the report; the RETURN's "Ruled out: 40" = 14th recorded RETURN miscount,
+and its cannot_tell p5:21 became W3 under synthesis measurement.
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -87,13 +103,15 @@ all 47 leads; Q3 its only finding.
 leads; zero findings. `pare/handback.py` is FULLY adjudicated
 too — all 43 leads; zero findings. `pare/tui/sources/mcp_console.py`
 is FULLY adjudicated too — all 41 leads; A3 its only finding.
+`pare/commands/worker.py` is FULLY adjudicated too — all 40 leads; W2 and
+W3 its only findings.
 Steps 3–8 pending (see
 "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `12a3918`), so the tree is code-identical, and the
+time of writing HEAD is `6ae3c0a`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -145,6 +163,8 @@ live on the Pi)
 | # | Finding | Where | Severity |
 |---|---|---|---|
 | W1 | The :63 comment on `except NotConfigured` — "cannot happen given the guard above" — is false. The guard (:55, `if not url: return [...]`) rejects only a FALSY url, so a slash-only value (e.g. `PARE_ARCTICBASE_URL=///`) passes it and reaches `client = ArcticBaseClient(url, timeout=_PROBE_TIMEOUT)` :59, built OUTSIDE the :60 try; the constructor (pare/arcticbase.py:70–74) does no I/O and no raise — `(base_url or "").rstrip("/")` (:72) leaves `_base` empty — so the raise happens later, inside the try: `client.health` (arcticbase.py:104–108) → `_request("GET", "/health")` (:105) → `_api` (arcticbase.py:78–86) → `if not self._base: raise NotConfigured(...)` (:79–85), which propagates out of `asyncio.to_thread` (:61) and is caught by the very handler the comment says is dead — `except NotConfigured as exc:` :63 → the informative `not configured: {exc}` line :64. No crash, no traceback, no silent swallow; the except ordering is correct (NotConfigured is a child of ArcticBaseError — arcticbase.py:49 vs :45 — and the child clause :63 precedes the parent :65). Impact is a misleading comment only: for a set-but-blank-stripping URL the operator is told "not configured" when a URL WAS set — confusing, not harmful; hence [W][Low], and not the speculative-future-drift class (the comment affirmatively asserts "cannot happen" of PRESENT code, and a concrete reachable input falsifies it — contrast the dispatch-14 close_fds F1, flipped out as future drift). Derived from p5:10, whose within-file verdict was "consistent" (evidence :55) — the within-file evidence was true and incomplete; synthesis chain-following into pare/arcticbase.py overturned it. Filed by subagent dispatch 19 task 1 (p5:10); synthesis re-adjudicated CONFIRMED 2026-11-19 by ranged reads (health.py:46–77; arcticbase.py:45–86, :104–108). | `pare/commands/health.py:63` (+ `pare/arcticbase.py:70–86`) | Low |
+| W2 | The :135–137 comment — "Resolved BEFORE the unload: the worker is gone from status() afterwards, and the copy that depends on it describes what the unload just did" — is false on its first clause. `status()` (manager.py:283–298) iterates `self._registry.all()` (:285) and builds a row per spec (`loaded` from `is_loaded` :280–281, `tool_count` from `self._loaded`, `transport=spec.transport` :290); `_unload_locked` (manager.py:534–568) removes the executor entry (:545), the pool spec (:546), the loaded-map entry (:547) and the reachable flag (:549) — and never touches `_registry` (nor does `_fail`'s load-rollback, :506–510) — so after an unload the worker is STILL listed (loaded=False, tool_count=0, transport set), and `_transport_of` (worker.py:190–196) would return the identical value if called post-unload. The ordering is redundant, not required; only the stated rationale is wrong, and the code is harmless (a hypothetical future manager that DID drop the spec from the registry on unload would degrade the post-resolve to None → the remote wording, which per the :186–188 docstring over-warns — the safe direction). Contrast: the adjacent reload-branch comment (:142–145) IS accurate — reload's unload-half-failure result (manager.py:584–587) omits tool_count → the dataclass default 0 (:111) and discards the unload half's `removed` count (:545), so the pre-call snapshot at worker.py:146–147 is genuinely needed there. Same class as W1: a comment affirmatively asserting present code behavior, falsified by a direct read of that code, with harmless code underneath — not the speculative-future-drift class. Derived from p5:17, whose mechanical verdict was "consistent" — the within-file evidence (the code's ordering) was true; synthesis's cross-file read of manager.py falsified the comment's stated reason. Filed by subagent dispatch 26; synthesis re-adjudicated CONFIRMED 2026-11-21 by ranged reads (worker.py full file; manager.py:103–115, :280–300, :492–530, :534–568, :570–597). | `pare/commands/worker.py:135–137` (+ `agent_core/workers/manager.py:283–298, 534–568`) | Low |
+| W3 | The :169–171 comment — "a realistic spawn_failed message (a stale `command:` path in workers.yaml, spec 8.4) is well over 100 chars on its own" — is contradicted by measurement. For exactly that case the production chain is raw end-to-end: the mcp stdio spawn (mcp/client/stdio/__init__.py:124–130) raises FileNotFoundError before the task group that opens at :182, and its `except OSError:` handler (:131–137) re-raises the original unmodified → agent_core/workers/client.py:162–169 re-raises raw → `MCPClientPool._own` stores it raw (client_pool.py:298–299) → `connect` wraps ONLY a BaseExceptionGroup and otherwise does `raise exc` raw (:426) → the risk pool's connect is a pure delegate (risk_pool.py:307–311) → `_load_body`'s `except FileNotFoundError` calls `_fail(name, "spawn_failed", str(exc))` (manager.py:403–405) → stored VERBATIM (`self._errors[name] = message`, manager.py:515) → that is exactly what `status()` surfaces as `last_error` (:295). The production message is therefore `str(FileNotFoundError)` = `[Errno 2] No such file or directory: '<path>'` = 93 (static, workers.yaml:79) / 91 (mitm, :97) / 92 (frida, :57 — currently commented out) chars for the current workers.yaml paths; 91/89/90 for spec 8.4's original /home/edible/Projects/PARE/.venv/bin/... paths — ALL under 100. The class-prefixed form exists only in two code paths the stale-path case never reaches: the BaseException rollback (manager.py:370–374, `f"{type(exc).__name__}: {exc}"` — a plain FileNotFoundError is an Exception, caught at :403 first) and the non-FNE `describe_failure` branch (:406–417); with the prefix (+18) it would be 109–111 chars, but it is not produced for this case. The 114-char class-prefixed fixture in tests/test_worker_command.py:184–186 (docstring :177–183, "114 chars on its own") is exactly that unreachable form — the test pins the footer behavior correctly, but its fixture value does not occur in production for the case it purports to model. The footer's design is UNAFFECTED: the cell clips to the error's class (~22 chars — dispatch-15 established ruling: eight columns share render_table's 100-char row budget), so a 91–93-char message still never shows the path in a cell, and the un-clipped footer (:176–180, emitted only when at least one worker has an error) remains the only place the full string appears in /worker list's output — only the quantitative rationale is wrong, no code impact. Derived from p5:21, whose mechanical verdict was cannot_tell_from_this_file (correct within the file); synthesis's cross-file chain trace + python len() measurement resolved it as contradicted. Filed by synthesis dispatch 26; verified 2026-11-21 by ranged reads (worker.py full file; the chain files above; workers.yaml:55–102) with measurements re-run at persistence time. | `pare/commands/worker.py:169–171` (+ `agent_core/workers/manager.py:403–405, 515`) | Low |
 
 ## X — security
 
@@ -1175,6 +1195,53 @@ under `docs/audit/qwen/verified/`.
   observability gap.
   **pare/tui/sources/mcp_console.py complete: 41/41 leads adjudicated;
   A3 its only finding (15th file fully adjudicated).**
+- `pare/commands/worker.py` p2(1)+p5(39) (single task; 40 leads): 38 ruled
+  out → W2, W3. p2: :194 the `except Exception: pass` in `_transport_of`
+  is the documented best-effort (docstring :186–188 — "rendering must never
+  fail because a status lookup did … over-warns rather than under-warns");
+  the try does no I/O and the degradation (None → the remote wording)
+  over-warns — the safe direction. p5: 37/39 — the mechanical split was
+  34 consistent / 5 cannot_tell / 0 contradicted; synthesis resolved all
+  five cannot_tells: rows 14/15/16/19 → consistent/TRUE by cross-file
+  reads (agent.py:192 None sentinel + :244–246 the real WorkerManager
+  bind; daemon.py:62–79 start_serving=False → await astartup() →
+  serve_forever, corroborated by the daemon's own :55–61 comment;
+  health.py:36–38 + _frida.py:31–32 the `mgr is not None` guards;
+  manager.py:584–587 + :111 the failed-reload result omits tool_count →
+  default 0); row 21 → W3 by cross-file chain trace + measurement.
+  Highlights (all confirmed by synthesis spot-checks — full worker.py
+  re-read + the ranged reads listed in the report): the
+  reload-transaction claims (rows 1/4/18/31–34) match manager.py:570–597
+  — one lock :582, `_unload_locked` first :583, the "unload half failed:"
+  prefix :585; the destruction-body claims (rows 2–8) match :32–59
+  (including the remote wording's survival claims and the unknown
+  transport → remote fallback :58–59); the table claims (rows 11/12/20)
+  match the eight row keys :157–166 (dispatch-15 established); the
+  unload-semantics claims (rows 27–30) match manager.py:540–561,
+  including the verbatim quoted "Order matters: everything before the
+  disconnect is unconditional and cannot hang" comment :542–543 (worker.py
+  calls it a docstring — a trivial citation imprecision, same function);
+  the wording-precision claims (rows 35–39) match :241–263, including
+  both "may still be running" branches :253–255, which agree with the
+  manager's own disconnect-timeout text manager.py:555–557. Mechanical
+  quote check: 40/40 hits, 0 mismatches, 0 offset WARNs (script
+  `/tmp/opencode/pare-audit/quote_check_worker26.py`). Rejects
+  characterized pre-dispatch (`/tmp/opencode/pare-audit/char_p5_fail26.py`):
+  p1–p4 empty; p5 441 fragments = 49 objects = 39 exact dups + 10 gate
+  failures (3 unique docstring/comment sentences, all adjacent to kept
+  cite spans); no lost leads — and the rejected :213 sentence's claim
+  (claiming "client disconnected" on a disconnect_timeout would contradict
+  the warning printed right after it) resolves TRUE cross-file via
+  manager.py:555–557. Subagent RETURN "Ruled out: 40" = 14th recorded
+  RETURN miscount (actual: 1 confirmed + 39 ruled out = the full lead
+  count; the RETURN also left p5:21 cannot_tell, so it reported only 1
+  confirmed vs the final 2), and its ruled-out p5 list omitted p5:18
+  (synthesis ruled it — manager.py:582–583, :545–546); the 13↔16 cannot_tell
+  label swap normalized. Write DENIED (12th — 12 denied vs 4 non-denied);
+  report persisted by synthesis after re-adjudication (all 40 leads, own
+  ranged reads — no flips) and spot-checks.
+  **pare/commands/worker.py complete: 40/40 leads adjudicated; W2 and W3
+  its only findings (16th file fully adjudicated).**
 
 ## Inventory quality
 
@@ -1264,7 +1331,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 27 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 26 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -1279,7 +1346,8 @@ stopped — cite the commands there):
   finding; `pare/capture_store.py` complete — zero findings;
   `pare/handback.py` complete — zero findings;
   `pare/tui/sources/mcp_console.py` complete — A3 its only
-  finding).
+  finding; `pare/commands/worker.py` complete — W2 and W3 its only
+  findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -1531,7 +1599,26 @@ notes.md: the earlier transcript of this list had dropped
   p3:199 rationale normalized; p5 labels normalized to row indices).
   **FILE COMPLETE: 41/41 leads adjudicated; A3 its only finding
   (15th file)**
-- [ ] `pare/commands/worker.py` p2(1)+p5(39)=40
+- [x] `pare/commands/worker.py` p2(1)+p5(39)=40 — done 2026-11-21: W2 +
+  W3 filed (both Low — W2: the :135–137 "the worker is gone from status()
+  afterwards" comment is false — status() reads `_registry.all()`, which
+  unload never mutates, so the worker is still listed post-unload and the
+  resolve-before-unload is redundant; W3: the :169–171 "well over 100
+  chars on its own" claim is contradicted by measurement — the production
+  spec-8.4 last_error is `str(FileNotFoundError)` = 91–93 chars for every
+  current workers.yaml path; the class-prefixed 114-char form exists only
+  in a test fixture and in code paths the case never reaches; footer
+  design unaffected), 38 leads ruled out (p2 1/1 the documented
+  best-effort except; p5 37/39 — mechanical 34 consistent / 5 cannot_tell
+  / 0 contradicted, all 5 cannot_tells resolved cross-file: 4 →
+  consistent/TRUE, 1 → W3); quote check 40/40 hits, 0 mismatches, 0 offset
+  WARNs; rejects p1–p4 empty, p5 441 fragments = 39 exact dups + 10 gate
+  failures (no lost leads; the rejected :213 sentence's claim resolves
+  TRUE via manager.py:555–557); RETURN "Ruled out: 40" = 14th recorded
+  miscount (+ p5:18 coverage gap, 13↔16 label swap normalized); report
+  persisted by synthesis after re-adjudication + spot-checks (12th denied
+  write). **FILE COMPLETE: 40/40 leads adjudicated; W2 and W3 its only
+  findings (16th file)**
 - [ ] `pare/tui/widgets/transcript.py` p2(1)+p3(24)+p5(11)=36
 - [ ] `pare/heartbeat.py` p2(2)+p3(5)+p4(2)+p5(22)=31
 - [ ] `pare/repeat_guard.py` p2(1)+p3(8)+p5(22)=31
