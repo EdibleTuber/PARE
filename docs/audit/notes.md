@@ -889,6 +889,85 @@ inference-server audit. This file is the handoff state for a fresh session.
   pare/tui/sources/mcp_console.py (41 leads: p1:3 + p2:5 +
   p3:19 + p4:11 + p5:3 — HAS p3 AND p4 leads; include both
   schemas in the brief); re-check the egpu slot first.
+- 2026-11-21: dispatch 25/52 closed — pare/tui/sources/
+  mcp_console.py (41 leads: p1:3 + p2:5 + p3:19 + p4:11 + p5:3,
+  single task 1/1). One foreground reviewer-egpu (session
+  ses_e01149bc2ffe7cpzJqEmwganQF). Carry-BY-REFERENCE deviation
+  again: the brief instructs the reviewer to read
+  docs/audit/qwen/verified/established_context.md in full and
+  verify wc -l = 1981 before adjudicating (user-approved
+  deviation since dispatch 22; 1981 verified exactly at
+  dispatch). egpu slot check: Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+  loaded_on=["egpu"] ✓; gemma-4-26b-a4b-it-q4_k_m present with
+  loaded_on=[] (6th recorded slot deviation; no impact —
+  reviewer-egpu is pinned to the loaded Qwen3.6; proceeded per
+  dispatch-19 precedent). Pre-dispatch mechanical quote check
+  over all 41 kept leads: 41/41 hits, 0 mismatches (script at
+  /tmp/opencode/pare-audit/quote_check_mcp_console25.py; 6 offset
+  WARNs, all matcher false-positives on repeated lines). Rejects
+  characterized pre-dispatch
+  (/tmp/opencode/pare-audit/char_p5_fail25.py): p1–p4 empty (0
+  bytes); p5 180 not_json fragments → 19 objects = 3 exact dups +
+  16 gate failures, all genuine multi-line docstring/comment
+  quotes (src :7/:14/:17/:20/:22/:42/:51/:70/:73/:110/:129/:138/
+  :157/:159/:193/:236); no lost leads. Subagent RETURN:
+  Confirmed: 1 (F1, filed [Q][Low]); "Ruled out: 30" = 13th
+  recorded RETURN miscount (the report's Ruled-out section
+  actually covers 40 = 2+5+19+11+3; confirmed 1 + ruled out 40 =
+  41 = the full lead count); p5 verdicts 3/0/0 over the kept
+  jsonl — clean, no verdict miscount. Write DENIED — 11th denied
+  of the audit (11 denied vs 4 non-denied): report returned in
+  the final message and persisted by synthesis, with
+  re-adjudication, to
+  docs/audit/qwen/verified/pare_tui_sources_mcp_console.1.
+  verified.md. Synthesis re-adjudication (own ranged reads:
+  mcp_console.py in full (262 lines) + app.py:120–158 & :452–470
+  + agent_core/workers/client.py:54–95 +
+  tests/test_tui_mcp_console.py; spot-checks 8 ruled-out leads —
+  all hold, no flips): F1 CONFIRMED but category CORRECTED
+  [Q]→[A], filed as A3 (Low): `_own()`'s factory call :132 sits
+  OUTSIDE the `try` that opens at :133, so a factory raise never
+  sets `_connect_error` and never reaches either `_ready.set()`
+  (:143/:146) → `start()`'s unbounded `await self._ready.wait()`
+  (:121) never completes → the pane's on_mount → attach() (:196,
+  self-start per :189–194) → start() hangs permanently and
+  silently (the failed owner task stays referenced via
+  `self._owner` :118, so asyncio never emits "exception was never
+  retrieved", and `_own` has no logger call on the path). Why [A]
+  not [Q]: a permanent, silent, non-self-healing hang of a
+  long-lived async lifecycle task is A-class availability (the
+  same "defensive gap, not live misbehavior" class as A1/A2),
+  unlike the loud/self-limiting Q1/Q3. Reachability (established
+  in established_context.md): NOT reachable via the shipped path
+  (app.py:456–463 constructs only when `hardware_endpoint`
+  (app.py:120–158) is non-None — empty env value and non-string/
+  empty YAML endpoint both resolve to None → FakeConsoleSource;
+  and `MCPClient.__init__` (client.py:60–79) raises ValueError
+  only on a falsy endpoint or endpoint+command, neither possible
+  through that construction); reachable via the public API
+  (`McpConsoleSource(endpoint="").start()`) and the documented
+  `client_factory` test seam (:83, :88–92). State files updated
+  (findings.md Status 24→25 + mcp_console sentence + citation-
+  base HEAD 26d4d00→12a3918 (verified: the only commit since is
+  12a3918, dispatch-24 audit docs) + A3 row + Ruled-out bullet +
+  Not-yet-covered 28→27 + checklist line marked [x];
+  established_context.md dispatch-25 block appended — now 2114
+  lines, so the NEXT dispatch's brief must verify the new wc -l;
+  this entry). Gate: pytest --collect-only -q = 670. Commit:
+  audit docs only (findings.md, notes.md, established_context.md,
+  pare_tui_sources_mcp_console.1.verified.md); the 4 untracked
+  leftovers stay untracked; out/ stays gitignored. Tally: 25 of
+  52 closed; fully adjudicated files now 15 (pare/agent.py A1;
+  pare/tui/app.py zero; pare/tui/panes/uart.py A2;
+  pare/tui/daemon_lifecycle.py zero;
+  scripts/smoke_worker_commands.py Q1;
+  scripts/live_worker_lifecycle.py zero; bench/status_server.py
+  Q2; pare/tui/panes/base.py zero; pare/commands/health.py W1;
+  pare/project_slug.py zero; pare/arcticbase.py zero;
+  scripts/smoke_networked_frida.py Q3; pare/capture_store.py
+  zero; pare/handback.py zero; pare/tui/sources/mcp_console.py
+  A3). Next dispatch 26/52: pare/commands/worker.py (40 leads:
+  p2(1)+p5(39)); re-check the egpu slot first.
 
 ## Inventory quality
 

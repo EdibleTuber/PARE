@@ -1979,3 +1979,136 @@ leads in a single task; 14th file).
   qualified grep forms compare against class simple names — the
   four pinned forms at test_handback.py:43–46 are the smoke-
   test-1 regression surface. Do not re-file any of the 43 leads.
+
+pare/tui/sources/mcp_console.py (dispatch 25, task 1/1 — 41
+leads: p1(3)+p2(5)+p3(19)+p4(11)+p5(3); report
+docs/audit/qwen/verified/pare_tui_sources_mcp_console.1.verified.md,
+persisted by synthesis after re-adjudication — 11th denied
+write): A3 filed (Low; the subagent filed it [Q] — synthesis
+corrected the category to [A]), 40 ruled out. FILE NOW FULLY
+ADJUDICATED (41 leads in a single task; 15th file).
+
+- Module character: 262-line `McpConsoleSource`, the real
+  `ConsoleSource` over MCP `streamable_http` for the TUI UART
+  pane. The central invariant (module docstring :1–25):
+  `MCPClient.connect()` enters two nested anyio cancel scopes
+  bound to the TASK that entered them, so `close()` MUST run in
+  the same task — closing from a different task raises
+  RuntimeError and leaves the connection alive. The shape: one
+  OWNER TASK per source, spawned by `start()` (:118–120), which
+  connects (:134–135), parks on `_stop.wait()` (:148), and closes
+  in its own `finally` (:149–152); `stop()` never closes itself —
+  it sets `_stop` (:167) and waits for the owner with an explicit
+  `wait_for(shield(owner), timeout=stop_timeout)` (:169;
+  DEFAULT_STOP_TIMEOUT 5.0, :45), so the timeout cancels only the
+  wrapper future and `owner.cancel()` is then explicit (:176) —
+  the sanctioned abort path, with the connection deliberately
+  abandoned on timeout (warn log :171–175). Future dispatches
+  touching this module (or the mirrored `MCPClientPool._own`
+  design) may cite this as established.
+
+- A3 (filed, Low): `_own()` runs `client =
+  self._client_factory(self.endpoint)` at :132 OUTSIDE the `try`
+  that opens at :133. If the factory raises, `_connect_error` is
+  never set and `_ready.set()` (only at :143/:146) is never
+  reached, so `start()`'s unbounded `await self._ready.wait()`
+  (:121) never completes → the pane's `on_mount` → `attach()`
+  (:196, self-start per :189–194) hangs forever and silently.
+  Silent because `start()` holds the failed Task in `self._owner`
+  (:118) — no "Task exception was never retrieved" — and `_own`
+  has no logger call on the path. Sibling paths are correctly
+  guarded: connect/initialize failures ARE caught by `except
+  BaseException` (:136), surfaced via `_connect_error` (:137) →
+  same-task `close()` (:141–142) → re-raised by `start()`
+  (:122–124). Category corrected [Q]→[A] by synthesis: a
+  permanent, silent, non-self-healing hang of a long-lived async
+  lifecycle task is A-class availability (the defensive-gap class
+  of A1/A2), not a Q-class loud/self-limiting observability gap.
+
+- A3 reachability (established — do not re-derive): NOT reachable
+  via the shipped path — `app.py:_build_uart_pane` (:456–463)
+  constructs `McpConsoleSource` only when `hardware_endpoint(
+  os.environ)` is non-None; `hardware_endpoint` (app.py:120–158)
+  is lenient-toward-None (empty `PARE_TUI_HARDWARE_ENDPOINT` =
+  unset :143; unparseable registry / missing workers-hardware /
+  non-string or empty YAML `endpoint` → None :158) and the caller
+  falls back to `FakeConsoleSource` (:463); the default factory
+  `lambda endpoint: MCPClient(endpoint=endpoint)` (:93–95)
+  cannot raise, since `MCPClient.__init__` (agent_core/workers/
+  client.py:60–79) raises ValueError only for a falsy endpoint or
+  endpoint+command both set. Reachable via the public API
+  (`McpConsoleSource(endpoint="").start()`) and the documented
+  `client_factory` test seam (:83, "Test seam only" :88–92;
+  tests/test_tui_mcp_console.py wraps the real client to observe
+  connect/close task affinity).
+
+- Single-pane/single-task pattern (established): the source is
+  constructed synchronously per pane in `app.py:_build_uart_pane`
+  (:456–463); `start`/`stop`/`attach` are driven from that
+  pane's single Textual task. Cross-task ordering is carried by
+  events, not locks: `_connect_error` written :137 BEFORE
+  `_ready.set()` :143, so `start()`'s read-clear-raise
+  (:122–124) sees it (the tuple form avoids a re-entrant re-read
+  between the :122 check and the :124 raise); `_client` written
+  :145 before `_ready.set()` :146, so readers (`attach` :195,
+  `_call` :241) run only past `start()`'s `_ready.wait()`.
+  `self._session` is written only in `attach()` (:199) — the
+  pane's first source interaction (docstring :189–194) — and
+  `read()` (:207) takes one synchronous reference snapshot. The
+  broad `except BaseException` at :136 is intentional: every
+  exception is surfaced (never swallowed), and the same-task
+  close preserves the affinity invariant even when `connect()`
+  raised after partially entering the scopes.
+
+- Error contract (established): `_call` (:233–253) raises
+  `McpConsoleSourceError` for every failure mode (not started
+  :241–242; isError :246–247; no text :248–249; `{"error": ...}`
+  reply :251–252) — an error reply is a FAILED call, never an
+  empty/successful-looking read; failures propagate to the
+  uart.py pane, which displays them (pane-side handling
+  established dispatch 10 / A2 context) — the device write
+  (`console_send`, :224–227) is NOT best-effort. `call_tool`
+  dispatch is safe from any task (module docstring :14–15;
+  `_call` docstring :236–237) — only start/stop carry the
+  affinity requirement.
+
+- Rulings (40 ruled out; no re-filing): p1 — :148 the owner
+  parking is bounded by the stop protocol (set :167 → bounded
+  wait :169 → cancel :176; the cancellation propagates through
+  the `finally`, which still closes); :169 IS the bound (explicit
+  timeout around shield). p2 — :136 the intentional surfaced
+  broad catch (see above); :149 the teardown `finally`; :170 the
+  intended bounded abandonment; :177 re-raises stop()'s own
+  CancelledError (shield leaves the owner unaffected —
+  documented, not swallowed); :182 synchronous idempotent
+  cleanup. p3 — all 19 single-task writes (see pattern above;
+  :199 set-before-first-read on a single writer). p4 — :35/:37
+  imports (zero per-call I/O); :134/:135 the intended network
+  I/O under the :136 guard + same-task close; :142 the
+  suppress-guarded close so a cleanup failure cannot MASK the
+  surfaced connect error; :152 the teardown close with the
+  bounded-abandonment valve; :197/:210/:224/:230 via `_call`
+  (loud failure, pane displays it); :244 `call_tool` safe from
+  any task. p5 3/0/0 — all three docstring claims hold: row 1
+  (src :61) the `worker_prefix` default/rationale matches
+  `worker_prefix: str = ""` :80 + `_tool_name` :103–104; row 2
+  (src :108) "connected (or failed)" holds on every handled
+  path — the one unhandled path (factory raise :132) is A3, not
+  a false claim; row 3 (src :155) "BOUNDED" matches the explicit
+  timeout :169. Row 1's evidence_line (77) is the known NOWHERE
+  evidence row (multi-line `def __init__(` :77–84 folded onto
+  one line) — hand-checked genuine in step 1; the ruling quotes
+  actual source, not the evidence quote.
+
+- Audit record: subagent RETURN "Ruled out: 30" = 13th recorded
+  RETURN miscount (the Ruled-out section actually covers 40;
+  confirmed 1 + ruled out 40 = 41 = the full lead count; p5
+  verdicts 3/0/0 clean — no verdict miscount). Write DENIED —
+  11th of the audit (11 denied vs 4 non-denied). Rejects
+  characterized pre-dispatch: p1–p4 empty; p5 180 fragments =
+  19 objects = 3 exact dups + 16 gate failures, all genuine
+  multi-line docstring/comment quotes (src :7/:14/:17/:20/:22/
+  :42/:51/:70/:73/:110/:129/:138/:157/:159/:193/:236); no lost
+  leads. Quote check 41/41, 0 mismatches (6 offset WARNs, all
+  matcher false-positives on repeated lines). Do not re-file any
+  of the 41 leads; A3 is this file's only finding.

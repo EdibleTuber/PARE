@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 24 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 25 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -46,6 +46,24 @@ tool_factory.py:71–74 + the pin test at
 test_step4_operator_surface.py:132–157; the POLL_TOOLS
 spin-guard exemption via agent.py:809; the gemma grep forms via
 the test_handback.py:33–48 smoke-test-1 regression)).
+`pare/tui/sources/mcp_console.py` (single task, 41 leads:
+p1(3)+p2(5)+p3(19)+p4(11)+p5(3)) → A3 filed (Low — `start()`'s
+`await self._ready.wait()` :121 is unbounded and `_own()`'s factory call
+:132 sits OUTSIDE the `try` at :133, so a factory raise never sets
+`_ready`: the pane's `on_mount` → `attach()` → `start()` hangs forever and
+silently — the failed owner task stays referenced via `self._owner`, so
+asyncio never even emits "exception was never retrieved". NOT reachable via
+the shipped path: `app.py` :456–460 constructs `McpConsoleSource` only when
+`hardware_endpoint` (app.py:120–158) resolves a non-None endpoint, and
+`MCPClient.__init__` (client.py:60–79) raises only on a falsy endpoint or
+endpoint+command — neither possible through that construction. Reachable
+via the public API (`McpConsoleSource(endpoint="").start()`) and the
+documented `client_factory` test seam (:83, :88–92). Subagent filed [Q];
+synthesis re-adjudicated and corrected the category to [A] — a permanent,
+silent, non-self-healing hang of a long-lived async lifecycle task is
+A-class availability, the "defensive gap, not live misbehavior" class of
+A1/A2, not a Q-class loud/self-limiting observability gap), 40 ruled out —
+11th subagent write denial; synthesis persisted the report.
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -67,13 +85,15 @@ adjudicated too — all 47 leads; zero findings.
 all 47 leads; Q3 its only finding.
 `pare/capture_store.py` is FULLY adjudicated too — all 43
 leads; zero findings. `pare/handback.py` is FULLY adjudicated
-too — all 43 leads; zero findings. Steps 3–8 pending (see
+too — all 43 leads; zero findings. `pare/tui/sources/mcp_console.py`
+is FULLY adjudicated too — all 41 leads; A3 its only finding.
+Steps 3–8 pending (see
 "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `26d4d00`), so the tree is code-identical, and the
+time of writing HEAD is `12a3918`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -93,6 +113,7 @@ the 4 "nowhere" evidence rows, hand-checked genuine (notes.md step 1).
 |---|---|---|---|
 | A1 | `ashutdown` has no `except` between its `try` and `finally`: the `await self._drain_pane_activity_queue(timeout=5.0)` at :368 sits in a bare try/finally (:349–386), and `_drain_pane_activity_queue` catches only `asyncio.TimeoutError` internally (:426). Any other exception escaping the drain propagates out of the try, skipping the pane-activity task cancellation (:369–373) and `worker_manager.stop_liveness()`/`close_all()` (:374–382) — worker subprocesses could be left running — while the `finally` (:383–386) still closes the capture stores. The only exception the drain realistically raises today is `CancelledError` (ashutdown's own task cancelled mid-drain), which correctly propagates — a defensive gap, not live misbehavior. Filed by subagent dispatch 1; synthesis re-adjudicated CONFIRMED by ranged reads (agent.py:348–386, 402–437). | `pare/agent.py:349–386` (+ `:402–437`) | Low |
 | A2 | `submit`'s `finally`-await is unguarded: the write attempt's `except` (:390) captures the send failure into `error` without re-raising, and the `await self._log_activity("sent", ...)` in the `finally` (:392–393) is NOT covered by that except — if `_log_activity` raised, the operator's "send failed" marker (:394–395) would be skipped and the captured send exception lost from the pane (the `_log_activity` exception would surface through Textual's handler machinery instead). No realistic trigger today: `PaneActivityMessage` is a plain `@dataclass` with no validation (pare/protocol.py:13–33), so the construction at :456–465 cannot raise, and `_log_activity`'s only await — the daemon-session send (:467) — is itself `try/except Exception`-guarded (:466–478). A defensive gap, not live misbehavior; the mirror of A1 (there a MISSING except skips daemon cleanup; here an UNGUARDED finally-await skips the error display). The file's own comment (:131–138) anticipated the session-send raise and guarded it — the one remaining unguarded await is the finally-await. Filed by subagent dispatch 10 task 1 (p2:B:10, mislabeled part-B — the await sits in a try/finally); synthesis re-adjudicated CONFIRMED by ranged reads (uart.py:386–395, :444–481, :131–138; pare/protocol.py:13–33; base.py:213–218). | `pare/tui/panes/uart.py:386–395` (+ `:444–481`) | Low |
+| A3 | `start()` hangs forever and silently when the client factory raises: `_own()` runs `client = self._client_factory(self.endpoint)` at :132 OUTSIDE the `try` that opens at :133, so a factory exception never sets `_connect_error` and never reaches either `_ready.set()` (:143 error path / :146 success) — `start()`'s `await self._ready.wait()` (:121, NO timeout) then never completes. In production terms the pane's `on_mount` → `attach()` (:196, self-start per :189–194) → `start()` hangs permanently (until the mount task itself is cancelled, e.g. app shutdown); nothing displays an error on this path. The failure is also invisible: `start()` holds the failed Task in `self._owner` (:118) for the source's lifetime, so asyncio never emits "Task exception was never retrieved", and `_own` has no logger call on the path. The sibling paths are correctly guarded — connect/initialize failures ARE caught by `except BaseException` (:136), stored (:137), same-task-closed (:141–142, the module's anyio-scope affinity invariant), and re-raised to `start()`'s caller (:122–124); only the factory call precedes the guard. NOT reachable via the shipped path: `app.py:_build_uart_pane` (:456–463) constructs `McpConsoleSource` only when `hardware_endpoint(os.environ)` (app.py:120–158) is non-None — empty env value and non-string/empty YAML endpoint both resolve to None → `FakeConsoleSource` — and `MCPClient.__init__` (agent_core/workers/client.py:60–79) raises `ValueError` only on a falsy endpoint or endpoint+command, neither possible through that construction. Reachable via the public API (`McpConsoleSource(endpoint="").start()`) and the documented `client_factory` test seam (:83, :88–92). A defensive gap, not live misbehavior; the category is A (not the Q the subagent filed) because the consequence is a permanent, silent, non-self-healing hang of a long-lived async lifecycle task — A-class availability, the same "defensive gap" class as A1/A2, unlike the loud/self-limiting Q1/Q3. Filed by subagent dispatch 25 (p1:121, filed [Q][Low]); synthesis re-adjudicated CONFIRMED with category correction Q→A by ranged reads (mcp_console.py:107–152, app.py:120–158 & :456–463, agent_core/workers/client.py:54–95, tests/test_tui_mcp_console.py). | `pare/tui/sources/mcp_console.py:132` (+ `:107–124`) | Low |
 
 ## O — ordering
 
@@ -1075,6 +1096,85 @@ under `docs/audit/qwen/verified/`.
   `docs/audit/qwen/verified/pare_handback.1.verified.md`.
   **pare/handback.py complete: 43/43 leads adjudicated; zero
   findings (14th file fully adjudicated).**
+- `pare/tui/sources/mcp_console.py` p1(3)+p2(5)+p3(19)+p4(11)+p5(3)
+  (single task; 41 leads): 40 ruled out → A3. p1: :148 the owner's
+  parking `await self._stop.wait()` is bounded by design (`stop()`
+  sets `_stop` :167 before its explicit-timeout `wait_for` :169; an
+  owner that never checks the event is cancelled :176 — the
+  cancellation propagates through the `finally`, which still runs the
+  same-task `close()` :149–152); :169 IS the bound (explicit
+  `stop_timeout` 5.0, :45, around `asyncio.shield`, so the timeout
+  cancels only the wrapper future, never the owner — timeout → warn +
+  explicit `owner.cancel()`, the sanctioned abort path per docstring
+  :155–163 and :41–44). p2: :136 the broad `except BaseException` is
+  intentional and not a swallow — every exception is surfaced via
+  `_connect_error` (:137) and re-raised by `start()` (:122–124), and
+  the same-task `close()` (:141–142) preserves the module's anyio-scope
+  affinity invariant (a partially-entered scope MUST close in the task
+  that entered it — module docstring :1–25); :149 is the teardown
+  `finally` the module exists for (docstring :21–24); :170 is the
+  intended bounded abandonment (warn + cancel + caller-side cleanup
+  :182–185); :177 re-raises `stop()`'s own `CancelledError` (shield
+  leaves the owner unaffected — documented, not swallowed); :182 is
+  synchronous idempotent cleanup. p3: all 19 are single-task state
+  writes — the source is constructed per pane
+  (`app.py:_build_uart_pane` :456–463) and `start`/`stop`/`attach` are
+  driven from that pane's single Textual task; cross-task ordering is
+  carried by the events, not locks: `_connect_error` written :137
+  BEFORE `_ready.set()` :143 → :123's read-clear-raise sees it
+  (tuple form avoids a re-entrant re-read between :122 and :124);
+  `_client` written :145 before `_ready.set()` :146 → every reader
+  (`attach` :195, `_call` :241) runs only past `start()`'s
+  `_ready.wait()` :121; p3:199 `self._session = session` (attach) is
+  set-before-first-read on a single writer (docstring :189–194;
+  `read()` :207 takes one synchronous reference snapshot) — rationale
+  normalized at synthesis: the subagent's "no await between write and
+  read" was loose, :121 does sit between, but the only other task
+  (the owner) never touches `_session`. p4: :35/:37 imports (kind
+  "unknown", zero per-call I/O); :134/:135 the intended network I/O
+  (connect/initialize), guarded by :136 + same-task close; :142 the
+  failure-path close is suppress-guarded so a cleanup failure cannot
+  MASK the connect error about to be surfaced; :152 the teardown close
+  — if `close()` itself hangs, `stop()`'s bounded wait + cancel is the
+  documented abandonment valve; :197/:210/:224/:230 all flow through
+  `_call`, which raises `McpConsoleSourceError` on every failure
+  (:241–252) and propagates to the pane, which displays it (pane-side
+  handling established dispatch 10 / A2 context — the device write is
+  NOT best-effort); :244 `call_tool` is "safe from any task — only
+  start/stop carry the task-affinity requirement" (module docstring
+  :14–15; `_call`'s docstring :236–237). p5: 3/0/0 — all three
+  docstring claims hold: row 1 (src :61) the `worker_prefix` default
+  and "explicit, not hard-coded" rationale match `worker_prefix: str =
+  ""` :80 and `_tool_name` :103–104; row 2 (src :108) "wait until it
+  has connected (or failed)" holds on every handled path (connect
+  failure, initialize failure, success all end with `_ready` set) —
+  the one unhandled path (factory raise :132) is A3, not a false
+  claim; row 3 (src :155) "BOUNDED" matches the explicit timeout :169.
+  Row 1's evidence_line (77) is the known NOWHERE evidence row
+  hand-checked genuine in step 1 (multi-line `def __init__(` signature
+  folded onto one line); the ruling quotes actual source, not the
+  evidence quote. Mechanical quote check: 41/41 hits, 0 mismatches (6
+  offset WARNs, all matcher false-positives on repeated lines; script
+  `/tmp/opencode/pare-audit/quote_check_mcp_console25.py`). Rejects
+  characterized pre-dispatch (`/tmp/opencode/pare-audit/char_p5_fail25.py`):
+  p1–p4 empty; p5 180 fragments = 19 objects = 3 exact dups + 16 gate
+  failures, all genuine multi-line docstring/comment quotes (src
+  :7/:14/:17/:20/:22/:42/:51/:70/:73/:110/:129/:138/:157/:159/:193/:236);
+  no lost leads. Subagent RETURN "Ruled out: 30" = 13th recorded
+  RETURN miscount (the report's Ruled-out section actually covers 40;
+  confirmed 1 + ruled out 40 = 41 = the full lead count; p5 verdicts
+  3/0/0 clean — no verdict miscount). Write denied (11th — 11 denied
+  vs 4 non-denied); report persisted by synthesis after re-adjudication
+  (ranged reads mcp_console.py:107–152, app.py:120–158 & :456–463,
+  agent_core/workers/client.py:54–95, tests/test_tui_mcp_console.py)
+  and spot-checks (8 ruled-out leads, own ranged reads — all hold, no
+  flips; p3:199 rationale normalized). F1 category corrected [Q]→[A]
+  at synthesis: a permanent, silent, non-self-healing hang of a
+  long-lived async lifecycle task is A-class availability (the
+  defensive-gap class of A1/A2), not a Q-class loud/self-limiting
+  observability gap.
+  **pare/tui/sources/mcp_console.py complete: 41/41 leads adjudicated;
+  A3 its only finding (15th file fully adjudicated).**
 
 ## Inventory quality
 
@@ -1164,7 +1264,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 28 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 27 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -1177,7 +1277,9 @@ stopped — cite the commands there):
   `pare/arcticbase.py` complete — zero findings;
   `scripts/smoke_networked_frida.py` complete — Q3 its only
   finding; `pare/capture_store.py` complete — zero findings;
-  `pare/handback.py` complete — zero findings).
+  `pare/handback.py` complete — zero findings;
+  `pare/tui/sources/mcp_console.py` complete — A3 its only
+  finding).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -1410,7 +1512,25 @@ notes.md: the earlier transcript of this list had dropped
   write; Ruled-out extended to all 43, labels normalized to
   row indices). **FILE COMPLETE: 43/43 leads adjudicated;
   zero findings (14th file)**
-- [ ] `pare/tui/sources/mcp_console.py` p1(3)+p2(5)+p3(19)+p4(11)+p5(3)=41
+- [x] `pare/tui/sources/mcp_console.py` p1(3)+p2(5)+p3(19)+p4(11)+p5(3)=41
+  (single task) — DONE: A3 filed (Low; subagent filed [Q], synthesis
+  re-adjudicated CONFIRMED and corrected the category to [A]: the
+  unbounded `await self._ready.wait()` :121 + the factory call :132
+  OUTSIDE the try at :133 → a factory raise hangs the pane's on_mount
+  forever and silently, the failed owner task invisible via
+  `self._owner`; NOT reachable via the shipped path — app.py:456–463
+  + `hardware_endpoint` (app.py:120–158) + `MCPClient.__init__`
+  (client.py:60–79) — reachable via the public API and the documented
+  `client_factory` test seam), 40 ruled out; quote check 41/41
+  (6 offset WARNs = matcher false-positives on repeated lines);
+  rejects p1–p4 empty, p5 180 fragments = 3 exact dups + 16 gate
+  failures (genuine multi-line docstring/comment quotes; no lost
+  leads); RETURN "Ruled out: 30" = 13th recorded miscount (section
+  actually covers 40; p5 verdicts 3/0/0 clean); report persisted by
+  synthesis after re-adjudication + 8 spot-checks (11th denied write;
+  p3:199 rationale normalized; p5 labels normalized to row indices).
+  **FILE COMPLETE: 41/41 leads adjudicated; A3 its only finding
+  (15th file)**
 - [ ] `pare/commands/worker.py` p2(1)+p5(39)=40
 - [ ] `pare/tui/widgets/transcript.py` p2(1)+p3(24)+p5(11)=36
 - [ ] `pare/heartbeat.py` p2(2)+p3(5)+p4(2)+p5(22)=31
