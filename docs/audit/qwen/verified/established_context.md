@@ -2591,3 +2591,192 @@ pare/repeat_guard.py (dispatch 29, task 1/1 — 31 leads:
   code-identical; 0 commits touch pare/ bench/ scripts/ since
   050751e). Do not re-file any of the 31 leads; zero findings
   for this file.
+
+pare/commands/mitm.py (dispatch 30, task 1/1 — 30 leads:
+ p2(9)+p4(4)+p5(17); p1 and p3 are `{"none": true}`; report
+ docs/audit/qwen/verified/pare_commands_mitm.1.verified.md,
+ persisted by synthesis after re-adjudication — 16th denied
+ write): zero findings, 29 ruled out + 1 cannot_tell (p5:24
+ — the `up` docstring claim that the daemon prints the
+ mitmweb UI URL on its own line: the external pare-mitm-
+ daemon binary is not in this repo and the test suite mocks
+ `_launch_daemon`, so NOT resolvable in-repo; closed, not a
+ finding). FILE NOW FULLY ADJUDICATED (30 leads in a single
+ task; 20th file).
+
+- Rulings (30 closed: 29 ruled out + 1 cannot_tell; no re-
+  filing): p2 9/9 — p2-A:32 the FileNotFoundError arm
+  re-raises as DaemonNotFound(_NOT_FOUND) (:33) — the
+  install hint (_NOT_FOUND, :12–14) delivered by the :64
+  handler — deliberate error conversion with a helpful
+  message, not a swallow; p2-A:64 the (DaemonNotFound,
+  FileNotFoundError) handler — the FileNotFoundError arm is
+  UNREACHABLE (the only spawn is _launch_daemon :28–33,
+  which converts FNE→DaemonNotFound at :32–33; communicate()
+  :34 does not spawn) — defensive redundancy only, both arms
+  yield the same correct message, no reachable trigger, no
+  consequence, no skipped step — the subagent's proposed F2
+  [Q] ruled out (not the Q1/Q2 gap class — a gap that would
+  skip cleanup or misattribute a failure if a rare trigger
+  fired — and not the speculative-future-drift class this
+  audit declines to file); p2-A:83 the (JSONDecodeError,
+  ValueError) arm yields "mitm capture_health returned
+  no/invalid JSON — is the daemon running? (/mitm up)"
+  (:84–86) — controlled, honest, nothing swallowed or passed
+  (the ValueError alongside its subclass JSONDecodeError is
+  a standard idiom); p2-B:29 the create_subprocess_exec sits
+  INSIDE the try at :28–31 (awaited; result assigned to proc
+  and used at :34–35); p2-B:63 inside the try at :62–66
+  (awaited; rc checked at :67, output relayed at :68);
+  p2-B:34 genuinely un-try'd (subagent HOLDS) — the only
+  realistic raise is CancelledError, which propagates
+  correctly; any other raise propagates out of
+  _launch_daemon, past the :62–66 try (which catches only
+  DaemonNotFound/FileNotFoundError), through
+  CommandRegistry.dispatch (agent_core/
+  commands/registry.py:49 — no guard) and handle_command
+  (pare/agent.py:557–564 — no guard) to the daemon's
+  standard handler error path: logged, no false success, and
+  NO in-file cleanup step to skip (the daemon's lifetime is
+  operator-managed via /mitm down — the :51 description — so
+  an orphaned daemon after a cancelled `up`, reachable only
+  via cancellation, is the daemon's intended lifetime
+  model); not the A1 class (no skipped cancellation /
+  stop_liveness / close_all); p2-B:77 genuinely un-try'd
+  (subagent HOLDS) — upstream the :73–76 unavailable() guard
+  yields the reason and returns before the call when the
+  worker cannot serve it (pare/commands/_frida.py:20–32 —
+  advisory; enforcement stays in RiskAwareToolPool.call_tool,
+  whose refusals — denial / undeliverable / timeout — return
+  error-shaped results, risk_pool.py:518–523, rather than
+  raising) and any residual raise propagates to the
+  framework's standard command error path (registry.py:49 /
+  agent.py:557–564 — no guard, logged, no false success, no
+  cleanup step to skip); downstream isError handled :78–80
+  and the result parsed in the guarded try :81–87; p2-B:82
+  NOT an await at all — a synchronous json.loads inside the
+  guarded try at :81–87 (p2 part-B synchronous-call
+  mislabel, instance #1); p2-C:29 proc kept (assigned) and
+  used at :34–35 (communicate + returncode) — properly
+  tracked, not fire-and-forget. p4 4/4 — p4:29 spawns the
+  external pare-mitm-daemon binary, fully handled (FNE →
+  DaemonNotFound → the :64–66 friendly message; rc surfaced
+  at :67 as the "(exit {rc}) " prefix; full output relayed
+  :68, per the :22–27 docstring's stated design); p4:72 a
+  lazy in-repo import inside run — no external effect (kind
+  "unknown" under-label, instance #11); p4:73 a local call
+  to the in-repo advisory guard (_frida.py:20–32:
+  mgr.unavailable_reason(worker)) — no external effect; its
+  result is consumed at :74–76 (yield reason, return)
+  (instance #12); p4:77 the MCP tool call to the pare-mitm-
+  mcp worker (the worker's command path is the W3-covered
+  workers.yaml:97 91-char entry) — guarded by the :73–76
+  unavailable check, isError :78–80, JSON :81–87; risk
+  gating and operator approvals run inside call_tool itself
+  (risk_pool.py:502–523) — a high/critical tier still
+  prompts the operator (instance #13). p5 17/17 closed — raw
+  consistent=16 (rows 1–4, 6–17) / cannot_tell=1 (row 5 —
+  line 24) / contradicted=0; all 16 consistent verified TRUE
+  by synthesis (full re-read, all 88 lines; every evidence
+  quote re-checked); the single cannot_tell — p5:24 (line
+  24, "The `up` subcommand prints the mitmweb UI URL on its
+  own line") — is NOT resolvable in-repo: whether the
+  external pare-mitm-daemon binary prints the UI URL is the
+  binary's behavior, and the binary is not in this repo
+  (_NOT_FOUND :12–14 points at `pip install -e
+  ~/Projects/pare-mitm-mcp`, out-of-repo); the suite does
+  not verify it either — tests/test_mitm_commands.py:51–61
+  (test_up_invokes_launcher) mocks _launch_daemon to return a
+  canned "mitm daemon up (proxy :8080, ui :8081, control
+  :8788)" and asserts only that "daemon up" is in the
+  relayed text (the mock's "ui :8081" is the test's own
+  string, not the daemon's); the docstring (:22–27)
+  documents external behavior and no in-repo contradiction
+  exists (the W1–W4 class requires a comment affirmatively
+  asserting PRESENT in-repo behavior, falsified by a direct
+  read) — stays cannot_tell; closed; not a finding.
+
+- Established cross-file facts for future dispatches
+  (verified this session; cite, do not re-derive): (1) The
+  standard command exception flow is UNGUARDED:
+  CommandRegistry.dispatch (agent_core/
+  commands/registry.py:49) and pare/agent.py:557–564
+  (handle_command) — a raise out of any command propagates
+  to the daemon's standard handler error path: logged, no
+  false success; commands that need friendly operator-facing
+  messages catch in-file (mitm.py's :62–66 and :81–87 are
+  that pattern). (2) pare/commands/_frida.py's unavailable()
+  (:20–32) is ADVISORY ONLY — it returns
+  mgr.unavailable_reason(worker) (getattr-guarded) and never
+  raises; enforcement stays in RiskAwareToolPool.call_tool,
+  whose refusals (denial / undeliverable / timeout) return
+  error-shaped results (risk_pool.py:518–523) rather than
+  raising — risk gating and operator approvals run inside
+  call_tool (risk_pool.py:502–523). (3) mitm.py:77 is one of
+  only TWO direct hard-coded-worker
+  tool_pool.call_tool sites in the command layer (the other
+  is _frida.py:48). (4) pare/commands/mitm.py is async
+  (awaits at :29/:34/:63/:77) — 20th file fully adjudicated,
+  zero findings.
+
+- Audit record: established_context.md wc -l verified 2593
+  before adjudicating (brief requirement; also confirmed in
+  the RETURN); after this append the file ends at line 2782
+  (this block's last line) — the next dispatch's brief must
+  verify that new wc -l. Quote check 30/30 hits, 0
+  mismatches, 0 offset WARNs (scratch
+  /tmp/opencode/pare-audit/quote_check_mitm30.py,
+  whitespace-normalized exact-line or up-to-7-line span
+  containment). Rejects characterized pre-dispatch: the p5
+  rejects file is 153 not_json field-per-line fragments → 17
+  objects, all EXACT duplicates of kept leads (0 gate
+  failures, 0 appended — canonical recover_fragments.py
+  run, idempotent); p1–p4 rejects 0 bytes. FIRST recorded
+  stale-brief-source-description deviation: the brief's
+  "Source under audit" paragraph described the pre-base
+  function-based version (module functions up()/
+  down()/status()/unavailable()/mitm(args), subprocess.Popen,
+  proc.communicate(timeout=2/5), `except OSError: return`,
+  `except ImportError: return "pare-mitm daemon not installed
+  — pip install pare[mitm]"`) that does not exist at HEAD;
+  the actual file is the class-based `Mitm(Command)` with
+  _launch_daemon (:21–35) / _result_text (:38–42) and
+  asyncio.create_subprocess_exec — the version since
+  eb9a860/e9edf9f/1ed65c7, all pre-audit-base 050751e (tree
+  code-identical since); the stale text was the narrative
+  paragraph only — the 30 leads' own quotes (the canonical
+  input) all matched the actual file (30/30) and the
+  subagent, per the brief's ground rule, read the file in
+  full, flagged the mismatch in its RETURN (its F1 [W][Low]),
+  and adjudicated against the file, not the description. The
+  subagent's five proposed findings re-adjudicated by
+  synthesis: F1 [W][Low] "Dispatch description does not
+  match actual source code" = the dispatch artifact (no code
+  finding — recorded in notes.md, no findings-table entry);
+  F2 [Q][Low] "Dead FileNotFoundError in except clause at
+  mitm.py:64" ruled out (unreachable; defensive redundancy;
+  no trigger/consequence/skipped step — see p2-A:64); F3 [Q]
+  [Low] "Unverifiable claim about external daemon behavior at
+  mitm.py:24" = the p5:24 cannot_tell (not a finding); F4
+  [Q][Low] + F5 [Q][Low] (the p4 "unknown" kind and p2-B:82
+  mislabels) = inventory label artifacts (p4 kind "unknown"
+  instances #11–#13; p2 part-B synchronous-call mislabel
+  instance #1 — recorded in findings.md Inventory quality).
+  Subagent RETURN: write DENIED — 16th of the audit (16
+  denied vs 4 non-denied); "Confirmed: 0 findings"; "Ruled
+  out: 18 leads" (actual 30 closed) = the 17th recorded
+  RETURN miscount (plain count slip — the report's own per-
+  lead rulings cover all 30 — 13 p2/p4 + 17 p5 — no lead
+  changed class); "p5 verdicts seen: consistent=16
+  contradicted=0 cannot_tell=1" — EXACT against raw (no p5
+  miscount); "Unverifiable: p5:24 claim 4 (external daemon
+  behavior)" — exact. Slot state: Qwen3.6-35B-A3B-UD-
+  IQ4_NL_XL loaded on egpu (used), Qwen3.8-27B-UD-Q6_K on
+  main, gemma-4-26b-a4b-it-q4_k_m unloaded — 11th recorded
+  slot deviation; proceeded per the dispatch-19 precedent
+  (no impact — reviewer-egpu is pinned to the loaded
+  Qwen3.6). Citation base 732b397→36065d1 (tree code-
+  identical; 0 commits touch pare/ bench/ scripts/ since
+  050751e). Do not re-file any of the 30 leads; the p5:24
+  cannot_tell stays closed-unresolvable-in-repo; zero
+  findings for this file.

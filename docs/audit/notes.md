@@ -1420,6 +1420,138 @@ inference-server audit. This file is the handoff state for a fresh session.
    pare/commands/mitm.py (30 leads: p2(9)+p4(4)+p5(17) — HAS p4
    leads; include the p4 schema in the brief; no p3); re-check
    the egpu slot first.
+  - 2026-11-23: dispatch 30/52 closed — pare/commands/mitm.py
+    (30 leads: p2:9 + p4:4 + p5:17, single task 1/1; p1 and p3
+    = {"none": true}, verified pre-dispatch). No date
+    rollover: brief 19:37 + quote check 19:32 + dispatch +
+    subagent + synthesis re-adjudication + closeout + commit
+    all 2026-11-23. One foreground reviewer-egpu (session
+    ses_df60c948cffe0Qo5NjNQLrLaTP). Carry-BY-REFERENCE
+    deviation again: the brief instructs the reviewer to read
+    docs/audit/qwen/verified/established_context.md in full
+    and verify wc -l = 2593 before adjudicating (user-approved
+    deviation since dispatch 22; 2593 verified exactly at
+    dispatch and confirmed in the RETURN). egpu slot check:
+    Qwen3.6-35B-A3B-UD-IQ4_NL_XL loaded on egpu (used);
+    Qwen3.8-27B-UD-Q6_K on main; gemma-4-26b-a4b-it-q4_k_m
+    unloaded — 11th recorded slot deviation; proceeded per
+    the dispatch-19 precedent (no impact — reviewer-egpu is
+    pinned to the loaded Qwen3.6). Pre-dispatch mechanical
+    quote check over all 30 kept leads: 30/30 hits, 0
+    mismatches, 0 offset WARNs (script at
+    /tmp/opencode/pare-audit/quote_check_mitm30.py,
+    whitespace-normalized exact-line or up-to-7-line span
+    containment). Rejects characterized pre-dispatch: the p5
+    rejects file is 153 not_json field-per-line fragments → 17
+    objects, all EXACT duplicates of kept leads (0 gate
+    failures, 0 appended — canonical recover_fragments.py
+    run, idempotent); p1–p4 rejects 0 bytes. Citation base:
+    findings.md 732b397→36065d1 (verified: `git log
+    050751e..HEAD -- pare bench scripts` is empty — the tree
+    is code-identical; 36065d1 is the dispatch-29 audit-docs
+    close). FIRST recorded stale-brief-source-description
+    deviation: the brief's "Source under audit" paragraph
+    described the pre-base function-based version (module
+    functions up()/down()/status()/unavailable()/mitm(args),
+    subprocess.Popen, proc.communicate(timeout=2/5), `except
+    OSError: return`, `except ImportError: return "pare-mitm
+    daemon not installed — pip install pare[mitm]"`) that does
+    not exist at HEAD; the actual file is the class-based
+    `Mitm(Command)` with _launch_daemon (:21–35) /
+    _result_text (:38–42) and asyncio.create_subprocess_exec —
+    the version since eb9a860/e9edf9f/1ed65c7, all pre-audit-
+    base 050751e (tree code-identical since; git log confirms
+    the last mitm.py commits predate the base). The stale text
+    was the narrative paragraph only — the 30 leads' own
+    quotes (the canonical input) all matched the actual file
+    (30/30 at the dispatch-time quote check), and the
+    subagent — per the brief's ground rule to verify itself
+    with ranged reads — read the file in full, flagged the
+    mismatch in its RETURN (its F1 [W][Low]), and adjudicated
+    against the file, not the description. Subagent RETURN:
+    Report written: no (write DENIED — 16th denied write of
+    the audit, 16 denied vs 4 non-denied);
+    established_context.md wc -l: 2593 (verified pre-
+    dispatch); Confirmed: 0 findings; "Ruled out: 18 leads"
+    (actual 30 closed) = the 17th recorded RETURN miscount
+    (plain count slip — the report's own per-lead rulings
+    cover all 30 — 13 p2/p4 HOLDS rulings + 17 p5 rulings —
+    no lead changed class); "p5 verdicts seen: consistent=16
+    contradicted=0 cannot_tell=1" — EXACT against raw (no p5
+    miscount this dispatch). Synthesis re-adjudication (own
+    ranged reads — full re-read of mitm.py, all 88 lines, so
+    every in-file cite verified and all 30 lead quotes re-
+    checked; pare/commands/_frida.py in full (the
+    unavailable() contract :20–32 — advisory, getattr-guarded,
+    enforcement in RiskAwareToolPool.call_tool); risk_pool.py:
+    454–533 (call_tool — refusals return error-shaped results
+    :518–523); agent_core/commands/registry.py:44–51 +
+    pare/agent.py:557–564 (the unguarded command exception
+    flow — both unguarded: the framework's standard error
+    path, no in-file cleanup step to skip);
+    tests/test_mitm_commands.py:13–96 (the _Pool fake
+    isError=False; test_up_invokes_launcher :51–61 mocks
+    _launch_daemon to a canned "mitm daemon up (proxy :8080,
+    ui :8081, control :8788)" and asserts only "daemon up");
+    p5 kept-jsonl verdicts re-counted 16/1/0): all subagent
+    rulings hold, NO flips — 29 ruled out + 1 cannot_tell.
+    The single cannot_tell (p5:24, row 5 — line 24, the
+    docstring claim "The `up` subcommand prints the mitmweb
+    UI URL on its own line") is NOT resolvable in-repo: the
+    external pare-mitm-daemon binary is not in this repo
+    (_NOT_FOUND :12–14 points at `pip install -e
+    ~/Projects/pare-mitm-mcp`) and the test suite mocks
+    _launch_daemon (the mock's "ui :8081" is the test's own
+    string, not the daemon's) — closed, not a finding. The
+    subagent's five proposed findings re-adjudicated: F1 [W]
+    [Low] "Dispatch description does not match actual source
+    code" = the stale-brief deviation above (no code finding,
+    no findings-table entry); F2 [Q][Low] "Dead
+    FileNotFoundError in except clause at mitm.py:64" ruled
+    out — unreachable (the only spawn is _launch_daemon
+    :28–33, which converts FNE→DaemonNotFound at :32–33;
+    communicate() :34 does not spawn) — defensive redundancy,
+    both arms yield the same correct message, no trigger/
+    consequence/skipped step, not the Q1/Q2 gap class; F3 [Q]
+    [Low] "Unverifiable claim about external daemon behavior
+    at mitm.py:24" = the p5:24 cannot_tell (not a finding);
+    F4 [Q][Low] "p4 leads at lines 72–73 mislabeled as
+    'unknown' kind" + F5 [Q][Low] "p2-B:82 lead mislabeled as
+    p2 B (await)" = inventory lead-label artifacts, not code
+    defects — recorded in findings.md Inventory quality (p2
+    part-B synchronous-call mislabel instance #1 — :82; p4
+    kind "unknown" instances #11–#13 — :72 lazy in-repo
+    import / :73 local guard call / :77 MCP tool call). Final
+    tallies: 30 leads = 0 findings + 29 ruled out + 1
+    cannot_tell (p2:9 + p4:4 + p5:17). State files updated
+    (findings.md Status 29→30 + mitm.py status paragraph +
+    FULLY-adjudicated line + citation base 732b397→36065d1 +
+    the Ruled-out bullet + Not-yet-covered 23→22 + mitm.py in
+    the complete-files list + Inventory quality p2 part-B
+    sync-call mislabel instance #1 + p4 kind "unknown"
+    instances #11–#13 + checklist line marked [x];
+    established_context.md dispatch-30 block appended — now
+    2782 lines, so the NEXT dispatch's brief must verify the
+    new wc -l; this entry). Gate: pytest --collect-only -q =
+    670. Commit: audit docs only (findings.md, notes.md,
+    established_context.md, pare_commands_mitm.1.verified.md);
+    the 4 untracked leftovers stay untracked; out/ stays
+    gitignored. Tally: 30 of 52 closed; fully adjudicated
+    files now 20 (pare/agent.py A1; pare/tui/app.py zero;
+    pare/tui/panes/uart.py A2; pare/tui/daemon_lifecycle.py
+    zero; scripts/smoke_worker_commands.py Q1;
+    scripts/live_worker_lifecycle.py zero; bench/
+    status_server.py Q2; pare/tui/panes/base.py zero;
+    pare/commands/health.py W1; pare/project_slug.py zero;
+    pare/arcticbase.py zero; scripts/smoke_networked_frida.py
+    Q3; pare/capture_store.py zero; pare/handback.py zero;
+    pare/tui/sources/mcp_console.py A3; pare/commands/
+    worker.py W2+W3; pare/tui/widgets/transcript.py zero;
+    pare/heartbeat.py W4; pare/repeat_guard.py zero;
+    pare/commands/mitm.py zero). Next dispatch 31/52:
+    pare/tui/session.py (30 leads: p2(5)+p3(4)+p4(5)+p5(16) —
+    HAS p3 AND p4 leads; include BOTH the p3 and p4 schemas
+    in the brief); re-check the egpu slot first.
 
 ## Inventory quality
 

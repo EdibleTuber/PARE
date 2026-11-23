@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 29 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 30 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -118,6 +118,29 @@ the tripped() escalation chain is the established trigger-1 call site,
 agent.py:809–816; p5:121 — entry()'s sole external consumer is
 agent.py:811 and a repo-wide grep finds zero `_seen`/`_Entry` access
 outside repeat_guard.py).
+`pare/commands/mitm.py` (single task, 30 leads:
+p2(9)+p4(4)+p5(17)) → no findings, 29 ruled out + 1
+cannot_tell (p5:24 — the `up` docstring claim that the
+daemon prints the mitmweb UI URL on its own line: the
+external pare-mitm-daemon binary is not in this repo and the
+test suite mocks `_launch_daemon`, so NOT resolvable in-repo;
+closed, not a finding) — 16th subagent write denial; the
+report was returned in full in the RETURN and persisted by
+synthesis after re-adjudication + full re-read (all 88
+lines, every in-file cite verified); the RETURN's "Ruled
+out: 18 leads" (actual 30) = 17th recorded RETURN miscount
+(plain count slip — the report's own per-lead rulings cover
+all 30; no lead changed class); the RETURN's p5 tallies
+(consistent=16/cannot_tell=1) are EXACT against raw (no p5
+miscount this dispatch); first recorded stale-brief-source-
+description deviation — the brief's "Source under audit"
+paragraph described the pre-base function-based version that
+does not exist at HEAD (the class-based `Mitm(Command)` at
+HEAD is the version since eb9a860/e9edf9f/1ed65c7, all
+pre-audit-base 050751e — tree code-identical); no lead was
+affected (30/30 at the dispatch-time quote check; the
+subagent flagged the mismatch in its RETURN — its F1 — and
+adjudicated against the file, not the description).
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -147,14 +170,15 @@ W3 its only findings.
 all 36 leads; zero findings. `pare/heartbeat.py` is FULLY
 adjudicated too — all 31 leads; W4 its only finding.
 `pare/repeat_guard.py` is FULLY adjudicated too — all 31 leads; zero
-findings.
+findings. `pare/commands/mitm.py` is FULLY adjudicated too — all
+30 leads; zero findings.
 Steps 3–8 pending (see
 "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `732b397`), so the tree is code-identical, and the
+time of writing HEAD is `36065d1`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -1400,6 +1424,97 @@ under `docs/audit/qwen/verified/`.
   spot-checks.
   **pare/repeat_guard.py complete: 31/31 leads adjudicated; zero
   findings (19th file fully adjudicated).**
+- `pare/commands/mitm.py` (dispatch 30, single task, 30 leads:
+  p2(9)+p4(4)+p5(17); p1 and p3 are `{"none": true}`) → no
+  findings, 29 ruled out + 1 cannot_tell: p2 9/9 — p2-A:32
+  the FileNotFoundError arm re-raises as DaemonNotFound
+  (_NOT_FOUND :12–14 — the install hint — delivered by the
+  :64 handler): deliberate conversion, not a swallow;
+  p2-A:64 the (DaemonNotFound, FileNotFoundError) handler —
+  the FileNotFoundError arm is UNREACHABLE (the only spawn is
+  _launch_daemon :28–33, which converts FNE→DaemonNotFound at
+  :32–33; communicate() :34 does not spawn) — defensive
+  redundancy, both arms yield the same correct message, no
+  trigger/consequence/skipped step (the subagent's proposed
+  F2 [Q] re-adjudicated OUT — not the Q1/Q2 gap class and not
+  the speculative-future-drift class this audit declines to
+  file); p2-A:83 the JSONDecodeError/ValueError arm yields
+  the actionable "is the daemon running? (/mitm up)" hint;
+  p2-B:29/:63 inside their enclosing tries; p2-B:34/:77
+  genuinely un-try'd (subagent HOLDS) but framework-
+  propagating — the standard unguarded command exception
+  path (agent_core/commands/registry.py:49,
+  pare/agent.py:557–564) logs without a false success, and
+  there is NO in-file cleanup step to skip (the daemon's
+  lifetime is operator-managed via /mitm down — the :51
+  description); :77 additionally guarded upstream by the
+  :73–76 unavailable() check and downstream by the :78–80
+  isError / :81–87 JSON handlers (refusals in call_tool
+  return error-shaped results, risk_pool.py:518–523);
+  p2-B:82 not an await at all — a synchronous json.loads
+  inside the :81–87 try (p2 part-B synchronous-call
+  mislabel, instance #1); p2-C:29 proc kept (assigned) and
+  used at :34–35. p4 4/4 — :29 the spawn fully handled (FNE
+  → DaemonNotFound → the :64–66 message; rc surfaced at :67;
+  full output relayed :68); :72/:73 no external effect (a
+  lazy in-repo import, a local advisory-guard call — kind
+  "unknown" under-labels, instances #11–#12); :77 the
+  guarded MCP tool call (unavailable check :73–76, isError
+  :78–80, JSON :81–87; risk gating + operator approvals run
+  inside call_tool, risk_pool.py:502–523; the worker's
+  command path is the W3-covered workers.yaml:97 entry —
+  instance #13). p5 17/17 closed — raw 16 consistent (rows
+  1–4, 6–17) / 1 cannot_tell (row 5) / 0 contradicted; all
+  16 consistent verified TRUE by synthesis (full re-read,
+  all 88 lines; every evidence quote re-checked); the single
+  cannot_tell (p5:24 — "`up` prints the mitmweb UI URL on
+  its own line", docstring :22–27) is NOT resolvable in-repo:
+  the pare-mitm-daemon binary is external (_NOT_FOUND :12–14
+  points at `pip install -e ~/Projects/pare-mitm-mcp`) and
+  tests/test_mitm_commands.py:51–61 mocks _launch_daemon,
+  asserting only "daemon up" — closed, not a finding. Quote
+  check 30/30 hits, 0 mismatches, 0 offset WARNs (scratch
+  /tmp/opencode/pare-audit/quote_check_mitm30.py,
+  whitespace-normalized exact-line or up-to-7-line span
+  containment). Rejects: the p5 rejects file is 153 not_json
+  field-per-line fragments → 17 objects, all EXACT
+  duplicates of kept leads (0 gate failures, 0 appended —
+  canonical recover_fragments.py run, idempotent); p1–p4
+  rejects 0 bytes. FIRST recorded stale-brief-source-
+  description deviation: the brief's "Source under audit"
+  paragraph described the pre-base function-based version
+  (module functions up()/down()/status()/unavailable()/
+  mitm(args), subprocess.Popen, proc.communicate(timeout=2/
+  5), `except OSError: return`, `except ImportError: return
+  "pare-mitm daemon not installed — pip install pare[mitm]"`)
+  that does not exist at HEAD; the actual file is the class-
+  based `Mitm(Command)` with _launch_daemon (:21–35) /
+  _result_text (:38–42) and asyncio.create_subprocess_exec —
+  the version since eb9a860/e9edf9f/1ed65c7, all pre-audit-
+  base 050751e (tree code-identical); no lead was affected
+  (the 30 leads' own quotes were canonical — 30/30 at the
+  dispatch-time quote check — and the subagent, per the
+  brief's ground rule, read the file in full, flagged the
+  mismatch in its RETURN (its F1 [W][Low]), and adjudicated
+  against the file, not the description). The subagent's
+  five proposed findings re-adjudicated by synthesis: F1
+  [W][Low] = the dispatch artifact (no code finding —
+  recorded in notes.md, no findings-table entry); F2 [Q][Low]
+  = the p2-A:64 unreachable arm (ruled out above); F3
+  [Q][Low] = the p5:24 cannot_tell (not a finding); F4/F5
+  [Q][Low] = inventory label artifacts (p4 kind "unknown"
+  instances #11–#13; p2 part-B synchronous-call mislabel
+  instance #1 — recorded in Inventory quality). RETURN
+  "Ruled out: 18 leads" (actual 30 closed) = 17th recorded
+  RETURN miscount (plain count slip — the report's own per-
+  lead rulings cover all 30 — 13 p2/p4 + 17 p5 — no lead
+  changed class); "p5 verdicts seen: consistent=16
+  contradicted=0 cannot_tell=1" exact against raw. 16th
+  subagent write denial; report returned in full in the
+  RETURN and persisted by synthesis after re-adjudication +
+  full re-read. **pare/commands/mitm.py complete: 30/30 leads
+  adjudicated (29 ruled out + 1 cannot_tell); zero findings
+  (20th file fully adjudicated).**
 
 ## Inventory quality
 
@@ -1446,8 +1561,17 @@ stopped — cite the commands there):
   labeled `fs_query`, it is HTTP (the client is `ArcticBaseClient`,
   agent.py:263–265), instance #9; p4:2 (line 79) — a `json.dumps`
   kwarg line labeled `file_write`, local serialization whose only
-  effect is the same guarded `upsert`, instance #10). Scope
-  overruns accepted and recorded (the
+  effect is the same guarded `upsert`, instance #10). The p2
+  part-B synchronous-call mislabel sub-flavor's first
+  instance: `pare/commands/mitm.py` p2-B:82 (line 82) — a
+  synchronous `json.loads` labeled an un-try'd `await` (it is
+  not an await at all, and it sits inside the guarded :81–87
+  try); p4 kind UNDER-labels as `unknown`, `pare/
+  commands/mitm.py` p4:72/73/77 (lines 72/73/77) — a lazy
+  in-repo import, a local advisory-guard call, and an MCP
+  tool call (a concrete effect exists for all three),
+  instances #11–#13. Scope overruns accepted and recorded
+  (the
   over-covered rows are excluded from the next task's brief):
   pare/agent.py p3:34–49 (instance #1), pare/tui/app.py p3:36–55
   (instance #2).
@@ -1496,7 +1620,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 23 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 22 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -1514,7 +1638,8 @@ stopped — cite the commands there):
   finding; `pare/commands/worker.py` complete — W2 and W3 its only
   findings; `pare/tui/widgets/transcript.py` complete — zero
   findings; `pare/heartbeat.py` complete — W4 its only finding;
-  `pare/repeat_guard.py` complete — zero findings).
+  `pare/repeat_guard.py` complete — zero findings;
+  `pare/commands/mitm.py` complete — zero findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -1864,7 +1989,78 @@ notes.md: the earlier transcript of this list had dropped
   resume, persisted by synthesis after re-adjudication + spot-checks
   (15th denied write). **FILE COMPLETE: 31/31 leads adjudicated; zero
   findings (19th file)**
-- [ ] `pare/commands/mitm.py` p2(9)+p4(4)+p5(17)=30
+- [x] `pare/commands/mitm.py` p2(9)+p4(4)+p5(17)=30 — done
+  2026-11-23: no findings, 29 ruled out + 1 cannot_tell (p2
+  9/9 — p2-A:32 re-raises FNE as DaemonNotFound with the
+  install hint (_NOT_FOUND :12–14, delivered by the :64
+  handler); p2-A:64 both arms yield the same correct message
+  (the FNE arm is UNREACHABLE — _launch_daemon :32–33
+  converts, communicate() :34 doesn't spawn — defensive
+  redundancy; the subagent's F2 [Q] ruled out — not the
+  Q1/Q2 gap class); p2-A:83 the actionable "is the daemon
+  running? (/mitm up)" hint; p2-B:29/:63 inside their
+  enclosing tries; p2-B:34/:77 genuinely un-try'd but
+  framework-propagating via the standard unguarded command
+  exception path (agent_core/commands/registry.py:49 /
+  pare/agent.py:557–564 — logged, no false success, NO in-
+  file cleanup step to skip — the daemon's lifetime is
+  operator-managed via /mitm down), and :77 additionally
+  guarded by the :73–76 unavailable() check + the :78–80
+  isError / :81–87 JSON handlers (call_tool refusals return
+  error-shaped results, risk_pool.py:518–523); p2-B:82 not
+  an await at all — synchronous json.loads inside the
+  :81–87 try (p2 part-B synchronous-call mislabel, instance
+  #1); p2-C:29 proc kept and used at :34–35; p4 4/4 — :29
+  the spawn fully handled (FNE → message, rc surfaced :67,
+  full output relayed :68); :72/:73 no external effect
+  (kind "unknown" under-labels, instances #11–#12); :77 the
+  guarded MCP call (risk gating + approvals inside
+  call_tool, risk_pool.py:502–523; the worker's command
+  path is the W3-covered workers.yaml:97 entry — instance
+  #13); p5 17/17 closed — raw 16 consistent / 1 cannot_tell
+  / 0 contradicted, all 16 consistent verified TRUE (full
+  re-read, all 88 lines); the single cannot_tell (p5:24 —
+  "`up` prints the mitmweb UI URL on its own line",
+  docstring :22–27) is NOT resolvable in-repo — the
+  external pare-mitm-daemon binary is not in the repo
+  (_NOT_FOUND :12–14 → `pip install -e
+  ~/Projects/pare-mitm-mcp`) and tests/test_mitm_
+  commands.py:51–61 mocks _launch_daemon asserting only
+  "daemon up" — closed, not a finding); quote check 30/30
+  hits, 0 mismatches, 0 offset WARNs (scratch
+  /tmp/opencode/pare-audit/quote_check_mitm30.py,
+  whitespace-normalized exact-line or up-to-7-line span
+  containment); rejects: the p5 rejects file is 153 not_json
+  field-per-line fragments → 17 objects, all EXACT
+  duplicates of kept leads (0 gate failures, 0 appended —
+  canonical recover_fragments.py run, idempotent); p1–p4
+  rejects 0 bytes. FIRST recorded stale-brief-source-
+  description deviation: the brief's "Source under audit"
+  paragraph described the pre-base function-based version
+  (up()/down()/status()/unavailable()/mitm(args),
+  subprocess.Popen, proc.communicate(timeout=2/5), `except
+  OSError: return`, `except ImportError: return "pare-mitm
+  daemon not installed — pip install pare[mitm]"`) that does
+  not exist at HEAD; the actual file is the class-based
+  `Mitm(Command)` — the version since eb9a860/e9edf9f/
+  1ed65c7, all pre-audit-base 050751e (tree code-identical);
+  no lead affected (30/30 quote check; the subagent flagged
+  the mismatch in its RETURN — its F1 [W][Low] — and
+  adjudicated against the file, not the description). The
+  subagent's five proposed findings re-adjudicated by
+  synthesis: F1 = the dispatch artifact (no code finding,
+  no findings-table entry); F2 = the p2-A:64 unreachable
+  arm; F3 = the p5:24 cannot_tell; F4/F5 = the inventory
+  label artifacts (instances #1, #11–#13 above). RETURN
+  "Ruled out: 18 leads" (actual 30 closed) = 17th recorded
+  RETURN miscount (plain count slip — the report's own per-
+  lead rulings cover all 30 — no lead changed class); "p5
+  verdicts seen: consistent=16 contradicted=0 cannot_tell=1"
+  exact against raw (no p5 miscount). Report returned in
+  full in the RETURN and persisted by synthesis after
+  re-adjudication + full re-read (16th denied write). **FILE
+  COMPLETE: 30/30 leads adjudicated; zero findings (20th
+  file)**
 - [ ] `pare/tui/session.py` p2(5)+p3(4)+p4(5)+p5(16)=30
 - [ ] `pare/tools/read_vault_doc.py` p2(2)+p4(1)+p5(23)=26
 - [ ] `scripts/check_arcticbase_md_escaping.py` p2(2)+p3(5)+p5(17)=24
