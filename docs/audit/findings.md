@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 27 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 28 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -92,6 +92,20 @@ _render_line only crops/extends stored strips (textual
 _rich_log.py:252–262, :309–320)) — 13th subagent write denial;
 synthesis persisted the report; the RETURN's "Ruled out: 26
 leads" (actual 36) = 15th recorded RETURN miscount.
+`pare/heartbeat.py` (single task, 31 leads:
+p2(2)+p3(5)+p4(2)+p5(22)) → W4 filed (Low — the :60–62 docstring
+rationale "an exception here would take worker liveness down with it"
+is false at HEAD: a raise out of beat() would be absorbed by the
+belt-and-braces `except Exception` at agent.py:316–319 and the
+`_sweep_loop` catch-all at :292–295 — only `CancelledError` stops the
+loop — while the "never raises" property itself is true, enforced by
+the in-file try at :73–85), 30 ruled out — 14th subagent write denial;
+synthesis persisted the report; p5:21 flipped to W4 by synthesis (the
+subagent resolved it "consistent" citing agent.py:316–319 — the very
+counter-evidence; first synthesis-side flip INTO a finding); the
+RETURN's p5 tallies (consistent=18/cannot_tell=4) are the subagent's
+ADJUDICATED counts, not raw (raw 14/8/0 — the 4 non-consistencies:
+3 cross-file + 1 → W4).
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -118,14 +132,15 @@ is FULLY adjudicated too — all 41 leads; A3 its only finding.
 `pare/commands/worker.py` is FULLY adjudicated too — all 40 leads; W2 and
 W3 its only findings.
 `pare/tui/widgets/transcript.py` is FULLY adjudicated too —
-all 36 leads; zero findings.
+all 36 leads; zero findings. `pare/heartbeat.py` is FULLY
+adjudicated too — all 31 leads; W4 its only finding.
 Steps 3–8 pending (see
 "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `5002ae9`), so the tree is code-identical, and the
+time of writing HEAD is `5eed579`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -179,6 +194,7 @@ live on the Pi)
 | W1 | The :63 comment on `except NotConfigured` — "cannot happen given the guard above" — is false. The guard (:55, `if not url: return [...]`) rejects only a FALSY url, so a slash-only value (e.g. `PARE_ARCTICBASE_URL=///`) passes it and reaches `client = ArcticBaseClient(url, timeout=_PROBE_TIMEOUT)` :59, built OUTSIDE the :60 try; the constructor (pare/arcticbase.py:70–74) does no I/O and no raise — `(base_url or "").rstrip("/")` (:72) leaves `_base` empty — so the raise happens later, inside the try: `client.health` (arcticbase.py:104–108) → `_request("GET", "/health")` (:105) → `_api` (arcticbase.py:78–86) → `if not self._base: raise NotConfigured(...)` (:79–85), which propagates out of `asyncio.to_thread` (:61) and is caught by the very handler the comment says is dead — `except NotConfigured as exc:` :63 → the informative `not configured: {exc}` line :64. No crash, no traceback, no silent swallow; the except ordering is correct (NotConfigured is a child of ArcticBaseError — arcticbase.py:49 vs :45 — and the child clause :63 precedes the parent :65). Impact is a misleading comment only: for a set-but-blank-stripping URL the operator is told "not configured" when a URL WAS set — confusing, not harmful; hence [W][Low], and not the speculative-future-drift class (the comment affirmatively asserts "cannot happen" of PRESENT code, and a concrete reachable input falsifies it — contrast the dispatch-14 close_fds F1, flipped out as future drift). Derived from p5:10, whose within-file verdict was "consistent" (evidence :55) — the within-file evidence was true and incomplete; synthesis chain-following into pare/arcticbase.py overturned it. Filed by subagent dispatch 19 task 1 (p5:10); synthesis re-adjudicated CONFIRMED 2026-11-19 by ranged reads (health.py:46–77; arcticbase.py:45–86, :104–108). | `pare/commands/health.py:63` (+ `pare/arcticbase.py:70–86`) | Low |
 | W2 | The :135–137 comment — "Resolved BEFORE the unload: the worker is gone from status() afterwards, and the copy that depends on it describes what the unload just did" — is false on its first clause. `status()` (manager.py:283–298) iterates `self._registry.all()` (:285) and builds a row per spec (`loaded` from `is_loaded` :280–281, `tool_count` from `self._loaded`, `transport=spec.transport` :290); `_unload_locked` (manager.py:534–568) removes the executor entry (:545), the pool spec (:546), the loaded-map entry (:547) and the reachable flag (:549) — and never touches `_registry` (nor does `_fail`'s load-rollback, :506–510) — so after an unload the worker is STILL listed (loaded=False, tool_count=0, transport set), and `_transport_of` (worker.py:190–196) would return the identical value if called post-unload. The ordering is redundant, not required; only the stated rationale is wrong, and the code is harmless (a hypothetical future manager that DID drop the spec from the registry on unload would degrade the post-resolve to None → the remote wording, which per the :186–188 docstring over-warns — the safe direction). Contrast: the adjacent reload-branch comment (:142–145) IS accurate — reload's unload-half-failure result (manager.py:584–587) omits tool_count → the dataclass default 0 (:111) and discards the unload half's `removed` count (:545), so the pre-call snapshot at worker.py:146–147 is genuinely needed there. Same class as W1: a comment affirmatively asserting present code behavior, falsified by a direct read of that code, with harmless code underneath — not the speculative-future-drift class. Derived from p5:17, whose mechanical verdict was "consistent" — the within-file evidence (the code's ordering) was true; synthesis's cross-file read of manager.py falsified the comment's stated reason. Filed by subagent dispatch 26; synthesis re-adjudicated CONFIRMED 2026-11-21 by ranged reads (worker.py full file; manager.py:103–115, :280–300, :492–530, :534–568, :570–597). | `pare/commands/worker.py:135–137` (+ `agent_core/workers/manager.py:283–298, 534–568`) | Low |
 | W3 | The :169–171 comment — "a realistic spawn_failed message (a stale `command:` path in workers.yaml, spec 8.4) is well over 100 chars on its own" — is contradicted by measurement. For exactly that case the production chain is raw end-to-end: the mcp stdio spawn (mcp/client/stdio/__init__.py:124–130) raises FileNotFoundError before the task group that opens at :182, and its `except OSError:` handler (:131–137) re-raises the original unmodified → agent_core/workers/client.py:162–169 re-raises raw → `MCPClientPool._own` stores it raw (client_pool.py:298–299) → `connect` wraps ONLY a BaseExceptionGroup and otherwise does `raise exc` raw (:426) → the risk pool's connect is a pure delegate (risk_pool.py:307–311) → `_load_body`'s `except FileNotFoundError` calls `_fail(name, "spawn_failed", str(exc))` (manager.py:403–405) → stored VERBATIM (`self._errors[name] = message`, manager.py:515) → that is exactly what `status()` surfaces as `last_error` (:295). The production message is therefore `str(FileNotFoundError)` = `[Errno 2] No such file or directory: '<path>'` = 93 (static, workers.yaml:79) / 91 (mitm, :97) / 92 (frida, :57 — currently commented out) chars for the current workers.yaml paths; 91/89/90 for spec 8.4's original /home/edible/Projects/PARE/.venv/bin/... paths — ALL under 100. The class-prefixed form exists only in two code paths the stale-path case never reaches: the BaseException rollback (manager.py:370–374, `f"{type(exc).__name__}: {exc}"` — a plain FileNotFoundError is an Exception, caught at :403 first) and the non-FNE `describe_failure` branch (:406–417); with the prefix (+18) it would be 109–111 chars, but it is not produced for this case. The 114-char class-prefixed fixture in tests/test_worker_command.py:184–186 (docstring :177–183, "114 chars on its own") is exactly that unreachable form — the test pins the footer behavior correctly, but its fixture value does not occur in production for the case it purports to model. The footer's design is UNAFFECTED: the cell clips to the error's class (~22 chars — dispatch-15 established ruling: eight columns share render_table's 100-char row budget), so a 91–93-char message still never shows the path in a cell, and the un-clipped footer (:176–180, emitted only when at least one worker has an error) remains the only place the full string appears in /worker list's output — only the quantitative rationale is wrong, no code impact. Derived from p5:21, whose mechanical verdict was cannot_tell_from_this_file (correct within the file); synthesis's cross-file chain trace + python len() measurement resolved it as contradicted. Filed by synthesis dispatch 26; verified 2026-11-21 by ranged reads (worker.py full file; the chain files above; workers.yaml:55–102) with measurements re-run at persistence time. | `pare/commands/worker.py:169–171` (+ `agent_core/workers/manager.py:403–405, 515`) | Low |
+| W4 | The :60–62 docstring rationale — "Never raises because this runs inside the worker sweep loop: an exception here would take worker liveness down with it, so the heartbeat would have broken the daemon it exists to report on." — is false at HEAD. The "never raises" property itself is TRUE and is enforced in-file: the try at :73 wraps every effect (the conditional `ensure_workbench` :75 and the `upsert` :77–79); the `except Exception` handler records `last_error` (:81), resets `_ensured` so the next beat re-ensures (:84), and returns False (:85); the success path resets `last_error`, stamps `last_beat_at`, and returns True (:86–88). What is false is the stated reason: at HEAD the call site is agent.py:311–319 — `beat` is invoked via `asyncio.to_thread` (:313–315) inside its own belt-and-braces `try` whose `except Exception` (:316–319) logs "heartbeat write failed" (the comment there says it all: "Heartbeat.beat swallows its own errors; this is belt and braces so a bug there cannot stop worker probing" :317–318), and that call is itself wrapped by the `_sweep_loop` body's catch-all `except Exception` (:292), which logs "sweep/heartbeat failed; continuing" (:295) and sleeps `BEAT_INTERVAL_SECONDS` and probes again (:296). A raise out of beat() would therefore be caught twice and worker probing would continue on the next interval; the only exception that stops the loop is `asyncio.CancelledError`, re-raised at agent.py:290–291 (and :306–307 inside `_sweep_and_beat`) — the shutdown path. The rationale is the stale half of a true property: the in-file try is what actually guarantees "never raises" to callers; the sweep-loop hazard the rationale invokes does not exist at the call site. Same class as W1/W2/W3: a comment affirmatively asserting present code behavior, falsified by a direct read of that code, harmless code underneath — not the speculative-future-drift class (the assertion is about the present call chain, and two in-repo catches falsify it). Derived from p5:21 (source :61), whose raw verdict was cannot_tell_from_this_file (correct within the file); the subagent resolved it "consistent" citing agent.py:316–319 as support — the very catches that falsify the rationale (its own p5:19 line cites the same belt-and-braces correctly as corroborating the "never raises" property); synthesis re-adjudicated CONTRADICTED — the first synthesis-side flip INTO a finding (the two prior synthesis-side flips, app.py :684 and daemon_lifecycle close_fds, both moved leads OUT of findings; W3 was filed by synthesis from a lead the subagent had left cannot_tell). Filed by synthesis dispatch 28; verified 2026-11-22/23 by ranged reads (heartbeat.py full 88 lines; agent.py:262–331; health.py:102–117; spec doc :420–484). | `pare/heartbeat.py:60–62` (+ `pare/agent.py:292–295, :316–319`) | Low |
 
 ## X — security
 
@@ -1256,6 +1272,78 @@ under `docs/audit/qwen/verified/`.
   ranged reads — no flips) and spot-checks.
   **pare/commands/worker.py complete: 40/40 leads adjudicated; W2 and W3
   its only findings (16th file fully adjudicated).**
+- `pare/tui/widgets/transcript.py` (dispatch 27, single task, 36
+  leads: p2(1)+p3(24)+p5(11)) — 36 ruled out, 0 findings (bullet ADDED
+  THIS CLOSE — the dispatch-27 closeout dropped it): p2 1/1 — the :236
+  `finally:` body is only `self._rewrapping = False` :237, it
+  propagates rather than catches (the row's catches-field mislabel
+  cosmetic); p3 24/24 — the file has zero async/await, all writes
+  synchronous on Textual's single event loop, the 4 constructor writes
+  :173–176 init-only; p5 11/11 — mechanical 9 consistent / 2
+  cannot_tell / 0 contradicted, both cannot_tells resolved TRUE: :37
+  reset() call sites in-file (:109/:127) + app.py:380/:833/:845, :136
+  RichLog renders each write once and _render_line only crops/extends
+  stored strips (textual _rich_log.py:252–262, :309–320); quote check
+  36/36 hits, 0 mismatches, 4 offset WARNs (all benign — matcher hit
+  earlier duplicate lines); rejects p2 9 fragments = 1 exact dup, p5
+  126 fragments = 11 exact dups + 3 gate failures (docstring sentences
+  adjacent to kept leads — no lost leads; the rejected :151 "every
+  entry renders to at least one line" resolves TRUE via
+  _rich_log.py:255–257 blank-line append). RETURN "Ruled out: 26
+  leads" + "consistent=7" (actual 36 = 1+24+11; consistent=9) = 15th
+  recorded RETURN miscount; report persisted by synthesis after
+  re-adjudication + spot-checks (13th denied write).
+  **pare/tui/widgets/transcript.py complete: 36/36 leads adjudicated;
+  zero findings (17th file fully adjudicated).**
+- `pare/heartbeat.py` (dispatch 28, single task, 31 leads:
+  p2(2)+p3(5)+p4(2)+p5(22)) → W4 filed (Low — the W4 row above), 30
+  ruled out: p2 2/2 — the :59 "never raises" property is true (the
+  in-file try :73–85 catches everything; the handler records
+  last_error, resets _ensured, returns False) but the :60–62 rationale
+  is stale at HEAD → W4; the p2-A:2 row's `catches: "finally"` is a
+  cosmetic mislabel (heartbeat.py has no finally clause; :86 is the
+  post-try success path); p3 5/5 — the file has zero async/await,
+  every write a synchronous single-assignment inside beat() (no
+  read-modify-write), beats serialized one per `_sweep_loop` iteration
+  (agent.py:287–296); cross-path note checked, benign: last_error /
+  last_beat_at ARE read by /health via getattr (health.py:106/:114 in
+  `_heartbeat_line` :102–117, verified the only reader of heartbeat
+  state — the other last_error hits in worker.py/base.py/statusbar.py
+  are unrelated classes), but the writes are atomic single
+  assignments, so no torn-read or lost-update hazard; p4 2/2 — one
+  guarded network region (ensure_workbench :75 + upsert :77–79, both
+  inside the :73–85 try; failure handled per design — last_error
+  recorded, _ensured reset, returns False), kind mislabels #9–#10
+  (p4:1 `fs_query`→HTTP, p4:2 `file_write`→local serialization); p5
+  21/22 — raw 14 consistent / 8 cannot_tell / 0 contradicted; of the 8
+  cannot_tells: 3 resolved consistent cross-file (p5:2/p5:3/p5:20 via
+  agent.py:305–315 — the beat runs only after a successful sweep,
+  invoked via asyncio.to_thread), 1 flipped to W4 (p5:21 — the
+  subagent resolved it "consistent" citing agent.py:316–319, the very
+  catches that falsify the rationale; synthesis re-adjudicated
+  CONTRADICTED; first synthesis-side flip into a finding), 4 remain
+  genuinely cannot_tell (p5:6 put_object_content and p5:8 read_audit —
+  ArcticBase SERVER-side, spec :430–432 §8.2, ArcticBase not in repo or
+  venv; p5:9 the 206 B/row premise — spec §9 :477 "measured
+  2026-09-08", the arithmetic internally consistent; p5:16 the
+  staleness reader is the Pi status page, 100.97.133.126 — not
+  host-checkable). Quote check 31/31 hits, 0 mismatches, 1 offset WARN
+  (p3:3 claimed :84 `self._ensured = False`; the matcher hit the
+  identical line at :54 first — benign). Rejects 2 rows = both
+  quote_mismatch, 0 dups, 0 unparsed, both off-by-one caller-side rows
+  (the claimed text is in this file's OWN module docstring at :25/:26,
+  cited at :24/:25); both claims TRUE (the to_thread wrap at
+  agent.py:313–315; the blocking urllib client per arcticbase.py:94);
+  the families are covered by kept rows p5:12/p5:2/p5:20 — no lost
+  leads; rejects characterized by synthesis (the subagent had the
+  rejects file "not accessible"). RETURN "Ruled out: 31 leads" counts
+  p5:21; "p5 verdicts seen: consistent=18 contradicted=0
+  cannot_tell=4" = the subagent's ADJUDICATED tallies, not raw (raw
+  14/8/0 — the 4 non-consistencies = 3 cross-file resolutions + 1 →
+  W4, not a miscount). 14th subagent write denial; report persisted by
+  synthesis after re-adjudication + spot-checks.
+  **pare/heartbeat.py complete: 31/31 leads adjudicated; W4 its only
+  finding (18th file fully adjudicated).**
 
 ## Inventory quality
 
@@ -1295,7 +1383,14 @@ stopped — cite the commands there):
   scripts/live_worker_lifecycle.py p4:27/63/147 — a string-constant
   assignment labeled `fs_query`, a `WorkerSpec` construction labeled
   `subprocess`, an `import` statement labeled `file_read`, instances
-  #5–#7). Scope
+  #5–#7; pare/arcticbase.py:42 — the `_URL_ENV` string-constant
+  assignment labeled `env_read`, the file never reads `os.environ`,
+  instance #8 (recorded only in that dispatch's checklist — appended
+  here); `pare/heartbeat.py` p4:1 (line 75) — `ensure_workbench`
+  labeled `fs_query`, it is HTTP (the client is `ArcticBaseClient`,
+  agent.py:263–265), instance #9; p4:2 (line 79) — a `json.dumps`
+  kwarg line labeled `file_write`, local serialization whose only
+  effect is the same guarded `upsert`, instance #10). Scope
   overruns accepted and recorded (the
   over-covered rows are excluded from the next task's brief):
   pare/agent.py p3:34–49 (instance #1), pare/tui/app.py p3:36–55
@@ -1345,7 +1440,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 25 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 24 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -1362,7 +1457,7 @@ stopped — cite the commands there):
   `pare/tui/sources/mcp_console.py` complete — A3 its only
   finding; `pare/commands/worker.py` complete — W2 and W3 its only
   findings; `pare/tui/widgets/transcript.py` complete — zero
-  findings).
+  findings; `pare/heartbeat.py` complete — W4 its only finding).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -1655,7 +1750,39 @@ notes.md: the earlier transcript of this list had dropped
   = 15th recorded miscount; report persisted by synthesis after
   re-adjudication + spot-checks (13th denied write). **FILE
   COMPLETE: 36/36 leads adjudicated; zero findings (17th file)**
-- [ ] `pare/heartbeat.py` p2(2)+p3(5)+p4(2)+p5(22)=31
+- [x] `pare/heartbeat.py` p2(2)+p3(5)+p4(2)+p5(22)=31 — done
+  2026-11-23: W4 filed (Low — the :60–62 docstring rationale "an
+  exception here would take worker liveness down with it" is false at
+  HEAD: a raise out of beat() would be absorbed by the belt-and-braces
+  `except Exception` at agent.py:316–319 and the `_sweep_loop`
+  catch-all at :292–295; only `CancelledError` stops the loop — the
+  "never raises" property itself is true, enforced by the in-file try),
+  30 ruled out (p2 2/2 — the :59 property true via the in-file try, the
+  :60–62 rationale stale → W4, plus the p2-A:2 `catches: "finally"`
+  cosmetic mislabel (no finally in the file; :86 is the post-try
+  success path); p3 5/5 — zero async/await, every write a synchronous
+  single-assignment, beats serialized one per `_sweep_loop` iteration
+  (agent.py:287–296), the /health cross-path reader benign (health.py
+  :106/:114, sole reader, atomic single assignments); p4 2/2 — one
+  guarded network region, kind mislabels #9–#10; p5 21/22 — raw
+  14/8/0, 3 cannot_tells resolved cross-file via agent.py:305–315,
+  1 → W4 (p5:21, flipped by synthesis — first synthesis-side flip into
+  a finding), 4 remain server-side/Pi-side (p5:6/8 ArcticBase server,
+  spec :430–432; p5:9 the 206 B/row premise, spec §9 :477; p5:16 the Pi
+  status page)); quote check 31/31 hits, 0 mismatches, 1 offset WARN
+  (p3:3 — matcher hit the identical line at :54 first; benign); rejects
+  2 rows = both quote_mismatch, 0 dups, 0 unparsed, both off-by-one
+  caller-side rows (the claimed text is in this file's OWN module
+  docstring at :25/:26); both claims TRUE (to_thread wrap
+  agent.py:313–315; blocking urllib client per arcticbase.py:94);
+  families covered by kept rows p5:12/p5:2/p5:20 — no lost leads;
+  rejects characterized by synthesis (subagent had the rejects file
+  "not accessible"). RETURN "Ruled out: 31 leads" counts p5:21; "p5
+  verdicts seen: consistent=18 contradicted=0 cannot_tell=4" = the
+  subagent's ADJUDICATED tallies, not raw (raw 14/8/0 — not a
+  miscount). Report persisted by synthesis after re-adjudication +
+  spot-checks (14th denied write). **FILE COMPLETE: 31/31 leads
+  adjudicated; W4 its only finding (18th file)**
 - [ ] `pare/repeat_guard.py` p2(1)+p3(8)+p5(22)=31
 - [ ] `pare/commands/mitm.py` p2(9)+p4(4)+p5(17)=30
 - [ ] `pare/tui/session.py` p2(5)+p3(4)+p4(5)+p5(16)=30

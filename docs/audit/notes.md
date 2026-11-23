@@ -1207,6 +1207,125 @@ inference-server audit. This file is the handoff state for a fresh session.
   pare/heartbeat.py (31 leads: p2(2)+p3(5)+p4(2)+p5(22) — HAS
   p3 AND p4 leads; include both schemas in the brief);
   re-check the egpu slot first.
+ - 2026-11-23: dispatch 28/52 closed — pare/heartbeat.py
+   (31 leads: p2:2 + p3:5 + p4:2 + p5:22, single task 1/1; p1 =
+   {"none": true}). Date rollover: dispatch + subagent +
+   synthesis re-adjudication 2026-11-22; closeout + commit
+   2026-11-23. One foreground reviewer-egpu (session
+   ses_dfa7427e3ffe6KYNbHiQ5zBueI). Carry-BY-REFERENCE
+   deviation again: the brief instructs the reviewer to read
+   docs/audit/qwen/verified/established_context.md in full and
+   verify wc -l = 2359 before adjudicating (user-approved
+   deviation since dispatch 22; 2359 verified exactly at dispatch
+   and confirmed in the RETURN). egpu slot check: Qwen3.6-35B-
+   A3B-UD-IQ4_NL_XL loaded on egpu (used); Qwen3.8-27B-UD-Q6_K on
+   main; gemma-4-26b-a4b-it-q4_k_m unloaded — 9th recorded slot
+   deviation; proceeded per the dispatch-19 precedent (no impact —
+   reviewer-egpu is pinned to the loaded Qwen3.6). Pre-dispatch
+   mechanical quote check over all 31 kept leads: 31/31 hits, 0
+   mismatches, 1 offset WARN (script at
+   /tmp/opencode/pare-audit/quote_check_heartbeat28.py,
+   whitespace-normalized exact-line or up-to-7-line span
+   containment) — p3:3 (claimed :84 `self._ensured = False`):
+   the matcher hit the identical line at :54 (the __init__
+   initialization) first — benign, the claimed line verified
+   correct. Rejects characterized pre-dispatch by SYNTHESIS
+   (/tmp/opencode/pare-audit/char_rejects28.py — the subagent
+   reported the rejects file "not accessible"): 2 rows, both
+   quote_mismatch, 0 dups, 0 unparsed; both off-by-one
+   caller-side rows — rej1 claimed :24 (the text is at :25,
+   "loop (`asyncio.to_thread`) -- a blocking urllib call…"),
+   rej2 claimed :25 (text at :26, "stall every channel…") —
+   the claimed source text is in heartbeat.py's OWN module
+   docstring; both claims TRUE (the to_thread wrap at
+   agent.py:313–315; the blocking urllib client per the
+   adjudicated arcticbase.py urlopen :94); the families are
+   covered by kept rows p5:12/p5:2/p5:20 → no lost leads.
+   Citation base: findings.md 5002ae9→5eed579 (verified: `git
+   log 050751e..HEAD -- pare bench scripts` is empty — the tree
+   is code-identical; 5eed579 is the dispatch-27 audit-docs
+   close). Subagent RETURN: Report written: no (write DENIED —
+   14th denied write of the audit, 14 denied vs 4 non-denied);
+   established_context.md wc -l: 2359; Confirmed: 0 findings (as
+   filed — p5:21 was resolved "consistent" by the subagent; see
+   the flip below); "Ruled out: 31 leads (report has reasons)"
+   counts all 31 including p5:21; "p5 verdicts seen:
+   consistent=18 contradicted=0 cannot_tell=4" = the
+   subagent's ADJUDICATED tallies, not raw (raw measured 14
+   consistent / 8 cannot_tell / 0 contradicted — the 4
+   non-consistencies = 3 cross-file resolutions + 1 → W4; not a
+   miscount). Report returned in the final message and persisted
+   by synthesis, with re-adjudication, to docs/audit/qwen/
+   verified/pare_heartbeat.1.verified.md. Synthesis
+   re-adjudication (own ranged reads — full re-read of
+   heartbeat.py, all 88 lines, so every in-file cite verified;
+   grep -c "async def|await" = 0; pare/agent.py:262–331
+   (_sweep_loop :287–296 — the CancelledError re-raise :290–291
+   and the catch-all :292–295; _sweep_and_beat :298–320 —
+   probe_all :305, CancelledError :306–307, the sweep-failure
+   beat-skip :308–310, the to_thread beat :313–315, the
+   belt-and-braces except :316–319; the client construction
+   :263–265); pare/commands/health.py:102–117
+   (_heartbeat_line — the sole reader of last_error/last_beat_at,
+   :106/:114) + the consumer grep (the other last_error hits in
+   worker.py/base.py/statusbar.py are unrelated classes); spec
+   doc 2026-09-06-arcticbase-artifacts-design.md :420–484 (the
+   server-side storage/audit/size claims); p5 kept-jsonl
+   verdicts re-counted 14/8/0): all rulings hold EXCEPT ONE
+   flip — p5:21 (line 61, the :60–62 rationale) → W4 [W][Low].
+   The "never raises" property is TRUE (enforced in-file by the
+   :73–85 try), but the rationale — "an exception here would
+   take worker liveness down with it" — is FALSE at HEAD: beat
+   runs via asyncio.to_thread (agent.py:313–315) inside the
+   belt-and-braces `except Exception` (agent.py:316–319, "a bug
+   there cannot stop worker probing") under the `_sweep_loop`
+   catch-all (agent.py:292–295, "sweep/heartbeat failed;
+   continuing"); only `CancelledError` stops the loop. The
+   subagent resolved p5:21 "consistent" citing agent.py:316–319
+   — the very catches that falsify the rationale (its own p5:19
+   line cites the same belt-and-braces correctly as
+   corroborating the property); synthesis re-adjudicated
+   CONTRADICTED — the FIRST synthesis-side flip INTO a finding
+   (the two prior synthesis-side flips, app.py :684 and
+   daemon_lifecycle close_fds, moved leads OUT of findings; W3
+   was filed from a lead the subagent had left cannot_tell).
+   p5:2/p5:3/p5:20 resolved consistent cross-file (agent.py:305–
+   315); p5:6/p5:8/p5:9/p5:16 remain genuinely cannot_tell
+   (ArcticBase server-side per spec :430–432/:477; the Pi status
+   page 100.97.133.126 — none host-checkable). Final tallies: 31
+   leads = 1 finding (W4) + 30 ruled out (p2:2 + p3:5 + p4:2 +
+   p5:21). REPAIR (this close): the dispatch-27 transcript
+   Ruled-out bullet was missing from findings.md (the closeout
+   dropped it) — added this close, before the heartbeat bullet,
+   in dispatch order. State files updated (findings.md Status
+   27→28 + heartbeat.py status paragraph + FULLY-adjudicated
+   line + citation base 5002ae9→5eed579 + W4 row + the two
+   Ruled-out bullets (transcript repair + heartbeat) +
+   Not-yet-covered 25→24 + heartbeat in the complete-files list
+   + Inventory quality kind-mislabels #8 (appended here from the
+   arcticbase dispatch's checklist) + #9–#10 + checklist line
+   marked [x]; established_context.md dispatch-28 block
+   appended — now 2511 lines, so the NEXT dispatch's brief must
+   verify the new wc -l; this entry). Gate: pytest --collect-
+   only -q = 670. Commit: audit docs only (findings.md,
+   notes.md, established_context.md, pare_heartbeat.1.
+   verified.md); the 4 untracked leftovers stay untracked; out/
+   stays gitignored. Tally: 28 of 52 closed; fully adjudicated
+   files now 18 (pare/agent.py A1; pare/tui/app.py zero;
+   pare/tui/panes/uart.py A2; pare/tui/daemon_lifecycle.py
+   zero; scripts/smoke_worker_commands.py Q1;
+   scripts/live_worker_lifecycle.py zero; bench/
+   status_server.py Q2; pare/tui/panes/base.py zero;
+   pare/commands/health.py W1; pare/project_slug.py zero;
+   pare/arcticbase.py zero; scripts/smoke_networked_frida.py
+   Q3; pare/capture_store.py zero; pare/handback.py zero;
+   pare/tui/sources/mcp_console.py A3; pare/commands/worker.py
+   W2+W3; pare/tui/widgets/transcript.py zero;
+   pare/heartbeat.py W4). Next dispatch 29/52:
+   pare/repeat_guard.py (31 leads: p2(1)+p3(8)+p5(22) — HAS p3
+   leads; include the p3 schema in the brief); its p1/p4 out/
+   files EXIST (glob-confirmed) — verify their `{"none": true}`
+   contents at pre-dispatch; re-check the egpu slot first.
 
 ## Inventory quality
 

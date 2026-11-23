@@ -2357,3 +2357,155 @@ FULLY ADJUDICATED (36 leads in a single task; 17th file).
   (tree code-identical; 0 commits touch pare/ bench/ scripts/
   since 050751e). Do not re-file any of the 36 leads; zero
   findings for this file.
+
+pare/heartbeat.py (dispatch 28, task 1/1 — 31 leads:
+p2(2)+p3(5)+p4(2)+p5(22); p1 is `{"none": true}`; report
+docs/audit/qwen/verified/pare_heartbeat.1.verified.md,
+persisted by synthesis after re-adjudication — 14th denied
+write): W4 filed (Low — the :60–62 docstring rationale is
+stale at HEAD), 30 ruled out. FILE NOW FULLY ADJUDICATED (31
+leads in a single task; 18th file).
+
+- Rulings (30 ruled out + 1 finding; no re-filing): p2 2/2 —
+  :59 "never raises" is TRUE and enforced in-file: the try at
+  :73 wraps every effect (the conditional ensure_workbench :75,
+  the upsert :77–79); the except-Exception handler records
+  last_error (:81), resets _ensured (:84), returns False (:85);
+  the success path resets last_error, stamps last_beat_at,
+  returns True (:86–88). But the stated REASON :60–62 — "an
+  exception here would take worker liveness down with it" — is
+  false at HEAD (→ W4, below); the p2-A:2 row (line 86) is the
+  normal post-try success path, and its `catches: "finally"`
+  field is a mislabel (the file has no finally clause —
+  cosmetic). p3 5/5 — the file contains ZERO `async def` /
+  `await` (verified by count), so every write is a synchronous
+  single-assignment inside the single-threaded beat(); no
+  write is a read-modify-write; beats are serialized one per
+  `_sweep_loop` iteration (agent.py:287–296). All rows carry
+  locks_held: none + awaits_between_read_and_write: none
+  (accurate). Cross-path note (checked, benign): last_error /
+  last_beat_at ARE read by another path — the /health status
+  line via getattr inside `_heartbeat_line` (health.py:106/
+  :114, the function at :102–117), verified the ONLY reader of
+  heartbeat state (the other `last_error` hits in
+  worker.py/base.py/statusbar.py are unrelated classes) — but
+  the writes are atomic single assignments, so no torn-read or
+  lost-update hazard. p4 2/2 — one guarded network region:
+  p4:1 (line 75) ensure_workbench and p4:2 (line 79) the
+  upsert's json.dumps payload — both inside the :73–85 try,
+  failure handled per design (last_error recorded, _ensured
+  reset, returns False); kind mislabels #9–#10 (p4:1
+  `fs_query` — it is HTTP, the client is ArcticBaseClient
+  (agent.py:263–265); p4:2 `file_write` — local
+  serialization, no file I/O). p5 21/22 — raw
+  consistent=14 (rows 1,4,5,7,10,11,12,13,14,15,17,18,19,22) /
+  cannot_tell=8 (rows 2,3,6,8,9,16,20,21) / contradicted=0;
+  all 14 consistent spot-checked TRUE; of the 8 cannot_tells:
+  3 resolved consistent cross-file — p5:2 (line 12) "beat() is
+  called by the task that has just completed a worker sweep":
+  agent.py:311–315 calls beat only after a successful probe_all;
+  p5:3 (line 13) "not called when the sweep fails":
+  agent.py:308–310 returns False (skipping the beat) when the
+  sweep raises; p5:20 (line 60) "runs inside the worker sweep
+  loop": agent.py:289 calls _sweep_and_beat() from _sweep_loop,
+  the beat invoked via asyncio.to_thread (:313–315) — 1
+  flipped to W4 (p5:21, line 61 — the rationale sentence; see
+  F1) — 4 remain genuinely cannot_tell: p5:6 (line 15)
+  put_object_content appends rows — ArcticBase SERVER-side
+  (spec 2026-09-06-arcticbase-artifacts-design.md :430–432,
+  §8.2; ArcticBase is not in the repo or the venv —
+  deploy/arcticbase/ is compose + README only); p5:8 (line 16)
+  read_audit reads the whole file — same server-side source;
+  p5:9 (line 17) "a beat writes approximately 289 KiB per
+  day" — the premise is the server-side 206 B/row measurement
+  (spec §9 :477, "measured 2026-09-08"); the arithmetic is
+  internally consistent (206×1440 = 296,640 B ≈ 289.7 KiB/day
+  ≈ 103 MiB/yr, matching spec :437); p5:16 (line 41) "the
+  staleness bound is not hard-coded into the reader" — the
+  reader is the Pi status page (100.97.133.126), not
+  host-checkable.
+
+- F1 [W][Low] = W4: the :60–62 docstring rationale "Never
+  raises because this runs inside the worker sweep loop: an
+  exception here would take worker liveness down with it, so
+  the heartbeat would have broken the daemon it exists to
+  report on." is false at HEAD: beat is invoked via
+  asyncio.to_thread (agent.py:313–315) inside its own
+  belt-and-braces except Exception (agent.py:316–319 — "a bug
+  there cannot stop worker probing"), under the _sweep_loop
+  catch-all (agent.py:292–295 — "sweep/heartbeat failed;
+  continuing"); a raise out of beat() would be caught twice
+  and worker probing continues on the next interval; only
+  CancelledError stops the loop (agent.py:290–291, :306–307).
+  The property is true (in-file try :73–85); the rationale is
+  the stale half. Same class as W1/W2/W3. Derived from p5:21
+  (raw cannot_tell); the subagent resolved it "consistent"
+  citing agent.py:316–319 — the very catches that falsify the
+  rationale (its own p5:19 line cites the same belt-and-braces
+  correctly); synthesis re-adjudicated CONTRADICTED — first
+  synthesis-side flip INTO a finding. Full mechanism in the
+  report's F1 block.
+
+- Established cross-file facts for future dispatches
+  (verified this session; cite, do not re-derive): (1) The
+  heartbeat call chain is agent.py:287–296 (_sweep_loop —
+  CancelledError re-raise :290–291, catch-all :292–295,
+  sleep-and-retry :296) → _sweep_and_beat :298–320 (probe_all
+  :305, CancelledError :306–307, sweep-failure beat-skip
+  :308–310, asyncio.to_thread beat :313–315, belt-and-braces
+  except :316–319); the client is ArcticBaseClient
+  (agent.py:263–265) — a blocking urllib client run via
+  to_thread, not async. (2) health.py `_heartbeat_line`
+  (:102–117) is the ONLY reader of heartbeat state —
+  last_error via getattr at :106, last_beat_at at :114 — so
+  /health surfaces the beat's own error strings, and no other
+  path reads them. (3) The 4 remaining p5 cannot_tells are
+  server-side/Pi-side and will stay so for future dispatches:
+  ArcticBase server behavior (spec :430–432, §8.2; ArcticBase
+  absent from repo and venv), the 206 B/row measurement (spec
+  §9 :477), and the Pi status page (100.97.133.126) — none
+  host-checkable. (4) heartbeat.py is fully synchronous (zero
+  async/await) and the "never raises" contract is enforced
+  in-file by the :73–85 try; the :60–62 rationale is stale
+  (W4) — cite the in-file try, not the rationale, for the
+  property.
+
+- Audit record: established_context.md wc -l verified 2359
+  before adjudicating (brief requirement; also confirmed in
+  the RETURN); after this append the file ends at line 2511
+  (this block's last line) — the next dispatch's brief must
+  verify that new wc -l. Quote check 31/31, 0 mismatches, 1
+  offset WARN (p3:3 claimed :84 `self._ensured = False`; the
+  matcher hit the identical line at :54 — the __init__
+  initialization — first; the claimed line verified correct) —
+  scratch /tmp/opencode/pare-audit/
+  quote_check_heartbeat28.py. Rejects characterized
+  pre-dispatch by synthesis (scratch
+  /tmp/opencode/pare-audit/char_rejects28.py — the subagent
+  reported the rejects file "not accessible"): 2 rows, both
+  quote_mismatch, 0 dups, 0 unparsed; both off-by-one
+  caller-side rows — rej1 claimed :24 (the text is at :25,
+  "loop (`asyncio.to_thread`) -- a blocking urllib
+  call…"), rej2 claimed :25 (text at :26, "stall every
+  channel…") — the claimed source text is in this file's OWN
+  module docstring; both claims TRUE (the to_thread wrap at
+  agent.py:313–315; the blocking urllib client per the
+  adjudicated arcticbase.py urlopen :94); the families are
+  covered by kept rows p5:12/p5:2/p5:20 — no lost leads.
+  Subagent RETURN: write DENIED — 14th of the audit (14
+  denied vs 4 non-denied); "Ruled out: 31 leads" counts
+  p5:21; "p5 verdicts seen: consistent=18 contradicted=0
+  cannot_tell=4" = the subagent's ADJUDICATED tallies, not
+  raw (raw measured 14/8/0 — the 4 non-consistencies = 3
+  cross-file resolutions + 1 → W4; not a miscount). ONE flip
+  by synthesis: p5:21 → W4 — first synthesis-side flip INTO a
+  finding (the two prior synthesis-side flips moved leads OUT
+  of findings; W3 was filed from a lead the subagent had left
+  cannot_tell). Slot state: Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+  loaded on egpu (used), Qwen3.8-27B-UD-Q6_K on main, gemma-
+  4-26b-a4b-it-q4_k_m unloaded — 9th recorded slot deviation;
+  proceeded per the dispatch-19 precedent (no impact —
+  reviewer-egpu is pinned to the loaded Qwen3.6). Citation
+  base 5002ae9→5eed579 (tree code-identical; 0 commits touch
+  pare/ bench/ scripts/ since 050751e). Do not re-file any of
+  the 31 leads; W4 is this file's only finding.
