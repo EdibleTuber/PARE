@@ -2509,3 +2509,85 @@ leads in a single task; 18th file).
   base 5002ae9→5eed579 (tree code-identical; 0 commits touch
   pare/ bench/ scripts/ since 050751e). Do not re-file any of
   the 31 leads; W4 is this file's only finding.
+
+pare/repeat_guard.py (dispatch 29, task 1/1 — 31 leads:
+ p2(1)+p3(8)+p5(22); p1 and p4 are `{"none": true}`; report
+ docs/audit/qwen/verified/pare_repeat_guard.1.verified.md,
+ persisted by synthesis after re-adjudication — 15th denied
+ write): zero findings, 31 ruled out. FILE NOW FULLY ADJUDICATED
+ (31 leads in a single task; 19th file).
+
+- Rulings (31 ruled out; no re-filing): p2 1/1 — :37 the
+  `except (TypeError, ValueError)` in _signature (:35–38) is a
+  deliberate fallback, not a swallow: json.dumps(...,
+  default=str) (:36) serializes the common non-JSON-native
+  cases; repr(arguments) (:38) is the last resort and always
+  yields a stable str key; no error becomes a misleading
+  success. p3 8/8 — the file has ZERO async/await (verified by
+  count); the guard is constructed fresh per turn (agent.py:602)
+  and every method is a straight-line synchronous
+  read-modify-write with no await between read and write, so no
+  write can interleave on the single-threaded event loop; the
+  __init__ assignments (:67–68) are constructor-local with no
+  cross-path consumer. p5 22/22 — raw consistent=20 (rows 1–16,
+  18–21) / cannot_tell=2 (rows 17, 22) / contradicted=0; all 20
+  consistent verified TRUE by synthesis (full re-read, all 135
+  lines); both cannot_tells resolved consistent cross-file —
+  p5:107 (line 107, the tripped() docstring "used to escalate a
+  confirmed spin to the operator"): agent.py:809
+  guard.tripped(...) (POLL_TOOLS exempted) → :811
+  guard.entry(...) → :812 spin_question(...) → :814–815
+  _settle_and_handback → :816 return — the established trigger-1
+  call site (the trigger-1 comment at agent.py:644–646); p5:121
+  (line 121, the entry() docstring "callers outside this module
+  should use this instead of reaching into _seen/_Entry"): the
+  sole entry() consumer is agent.py:811 — the operator-handback
+  question builder, exactly the documented purpose — and a
+  repo-wide grep finds no _seen/_Entry access outside
+  repeat_guard.py (pare/, tests/, bench/, scripts/; the test
+  subclass tests/test_publish_artifact_descriptor.py:466 also
+  respects the public API); the "should" is prescriptive for
+  future callers, and the verifiable kernel (read-only accessor
+  :122–123, the sole external consumer uses it, no in-repo
+  private access) is TRUE.
+
+- Established cross-file facts for future dispatches
+  (verified this session; cite, do not re-derive): (1) The
+  spin-handback trigger-1 chain is agent.py:809–816: `if
+  tc.name not in POLL_TOOLS and guard.tripped(tc.name,
+  tc.arguments):` → pat from arguments :810 → `total,
+  last_result = guard.entry(...) or (0, "")` :811 → `q =
+  spin_question(...)` :812 → `for message in
+  _settle_and_handback(q, done_ids): yield message` :814–815 →
+  `return` :816; the guard is constructed fresh per turn at
+  agent.py:602 (`guard = RepeatGuard()`), and the non-tripped
+  short-circuit path returns guard.blocked(...) (agent.py:817).
+  (2) repeat_guard.py is the only in-repo owner of the
+  _seen/_Entry state — zero external private access anywhere
+  (pare/, tests/, bench/, scripts/); entry() is the only
+  external accessor and its only consumer is agent.py:811. (3)
+  repeat_guard.py is fully synchronous (zero async/await) —
+  19th file fully adjudicated, zero findings.
+
+- Audit record: established_context.md wc -l verified 2511
+  before adjudicating (brief requirement; also confirmed in the
+  RETURN); after this append the file ends at line 2593
+  (this block's last line) — the next dispatch's brief must
+  verify that new wc -l. Quote check 31/31, 0 mismatches
+  (scratch /tmp/opencode/pare-audit/
+  quote_check_repeat_guard29.py, whitespace-normalized exact-line
+  or up-to-7-line span containment). Rejects: all 5 rejects
+  files for this file are 0 bytes — nothing to characterize.
+  Subagent RETURN: write DENIED — 15th of the audit (15 denied
+  vs 4 non-denied); "Ruled out: 31 leads" is exact; "p5 verdicts
+  seen: consistent=19 contradicted=0 cannot_tell=2" = the 16th
+  recorded RETURN miscount (raw measured 20/0/2; the report's
+  own consistent-row list carries 20 rows). Slot state:
+  Qwen3.6-35B-A3B-UD-IQ4_NL_XL loaded on egpu (used),
+  Qwen3.8-27B-UD-Q6_K on main, gemma-4-26b-a4b-it-q4_k_m
+  unloaded — 10th recorded slot deviation; proceeded per the
+  dispatch-19 precedent (no impact — reviewer-egpu is pinned to
+  the loaded Qwen3.6). Citation base 5eed579→732b397 (tree
+  code-identical; 0 commits touch pare/ bench/ scripts/ since
+  050751e). Do not re-file any of the 31 leads; zero findings
+  for this file.

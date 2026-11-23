@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 28 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 29 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -106,6 +106,18 @@ counter-evidence; first synthesis-side flip INTO a finding); the
 RETURN's p5 tallies (consistent=18/cannot_tell=4) are the subagent's
 ADJUDICATED counts, not raw (raw 14/8/0 — the 4 non-consistencies:
 3 cross-file + 1 → W4).
+`pare/repeat_guard.py` (single task, 31 leads:
+p2(1)+p3(8)+p5(22)) → no findings, all 31 ruled out — 15th subagent
+write denial; the report was re-sent verbatim on session resume and
+persisted by synthesis after re-adjudication + spot-checks; the
+RETURN's p5 tallies (consistent=19/cannot_tell=2) = 16th recorded
+RETURN miscount (raw measured 20/0/2 — the report's own consistent-row
+list carries 20 rows; a plain count slip, no lead changed class); both
+p5 cannot_tells resolved consistent cross-file by synthesis (p5:107 —
+the tripped() escalation chain is the established trigger-1 call site,
+agent.py:809–816; p5:121 — entry()'s sole external consumer is
+agent.py:811 and a repo-wide grep finds zero `_seen`/`_Entry` access
+outside repeat_guard.py).
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -134,13 +146,15 @@ W3 its only findings.
 `pare/tui/widgets/transcript.py` is FULLY adjudicated too —
 all 36 leads; zero findings. `pare/heartbeat.py` is FULLY
 adjudicated too — all 31 leads; W4 its only finding.
+`pare/repeat_guard.py` is FULLY adjudicated too — all 31 leads; zero
+findings.
 Steps 3–8 pending (see
 "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `5eed579`), so the tree is code-identical, and the
+time of writing HEAD is `732b397`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -1344,6 +1358,48 @@ under `docs/audit/qwen/verified/`.
   synthesis after re-adjudication + spot-checks.
   **pare/heartbeat.py complete: 31/31 leads adjudicated; W4 its only
   finding (18th file fully adjudicated).**
+- `pare/repeat_guard.py` (dispatch 29, single task, 31 leads:
+  p2(1)+p3(8)+p5(22)) → no findings, 31 ruled out: p2 1/1 — the :37
+  `except (TypeError, ValueError)` in _signature (:35–38) is a
+  deliberate fallback, not a swallow: json.dumps(..., default=str)
+  :36 serializes the common non-JSON-native cases; repr(arguments)
+  :38 is the last resort and always yields a stable str key; no error
+  becomes a misleading success. p3 8/8 — the file has zero async/await
+  (verified by count); the guard is constructed fresh per turn
+  (agent.py:602) and every method is a straight-line synchronous
+  read-modify-write with no await between read and write, so no write
+  can interleave on the single-threaded event loop; the :67–68
+  __init__ assignments are constructor-local with no cross-path
+  consumer. p5 22/22 — raw 20 consistent / 2 cannot_tell / 0
+  contradicted; all 20 consistent verified TRUE by synthesis (full
+  re-read, all 135 lines); both cannot_tells resolved consistent
+  cross-file — p5:107 (the tripped() docstring "used to escalate a
+  confirmed spin to the operator"): the escalation chain is the
+  established trigger-1 call site, agent.py:809–816 (guard.tripped →
+  guard.entry → spin_question → _settle_and_handback → return; the
+  trigger-1 comment at agent.py:644–646); p5:121 (the entry()
+  docstring): entry()'s sole external consumer is agent.py:811 — the
+  operator-handback question builder, exactly the documented purpose —
+  and a repo-wide grep finds zero `_seen`/`_Entry` access outside
+  repeat_guard.py (pare/, tests/, bench/, scripts/; the test subclass
+  tests/test_publish_artifact_descriptor.py:466 also respects the
+  public API); the "should" is prescriptive for future callers and the
+  verifiable kernel (read-only accessor :122–123, sole external
+  consumer uses it, no in-repo private access) is TRUE. Quote check
+  31/31 hits, 0 mismatches, 0 offset WARNs (scratch
+  /tmp/opencode/pare-audit/quote_check_repeat_guard29.py,
+  whitespace-normalized exact-line or up-to-7-line span containment).
+  Rejects: all 5 rejects files for this file are 0 bytes — nothing to
+  characterize. RETURN "Ruled out: 31 leads" exact; "p5 verdicts seen:
+  consistent=19 contradicted=0 cannot_tell=2" = 16th recorded RETURN
+  miscount (raw measured 20/0/2; the report's own consistent-row list
+  carries 20 rows — a plain count slip, no lead changed class;
+  contrast dispatch 28, where the ADJUDICATED tallies were explicitly
+  not a miscount). 15th subagent write denial; report re-sent verbatim
+  on session resume and persisted by synthesis after re-adjudication +
+  spot-checks.
+  **pare/repeat_guard.py complete: 31/31 leads adjudicated; zero
+  findings (19th file fully adjudicated).**
 
 ## Inventory quality
 
@@ -1440,7 +1496,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 24 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 23 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -1457,7 +1513,8 @@ stopped — cite the commands there):
   `pare/tui/sources/mcp_console.py` complete — A3 its only
   finding; `pare/commands/worker.py` complete — W2 and W3 its only
   findings; `pare/tui/widgets/transcript.py` complete — zero
-  findings; `pare/heartbeat.py` complete — W4 its only finding).
+  findings; `pare/heartbeat.py` complete — W4 its only finding;
+  `pare/repeat_guard.py` complete — zero findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -1783,7 +1840,30 @@ notes.md: the earlier transcript of this list had dropped
   miscount). Report persisted by synthesis after re-adjudication +
   spot-checks (14th denied write). **FILE COMPLETE: 31/31 leads
   adjudicated; W4 its only finding (18th file)**
-- [ ] `pare/repeat_guard.py` p2(1)+p3(8)+p5(22)=31
+- [x] `pare/repeat_guard.py` p2(1)+p3(8)+p5(22)=31 — done
+  2026-11-23: no findings, all 31 ruled out (p2 1/1 — the :37
+  `except (TypeError, ValueError)` in _signature is a deliberate
+  fallback, not a swallow: json.dumps(..., default=str) :36 +
+  repr(arguments) :38 last resort, always a stable str key; p3 8/8 —
+  zero async/await (verified by count), guard constructed fresh per
+  turn (agent.py:602), every method a straight-line synchronous
+  read-modify-write with no await between read and write; p5 22/22 —
+  raw 20 consistent / 2 cannot_tell / 0 contradicted, all 20
+  consistent verified TRUE by synthesis (full re-read, all 135
+  lines), both cannot_tells resolved consistent cross-file: p5:107
+  (tripped() docstring) — the escalation chain is the established
+  trigger-1 call site, agent.py:809–816; p5:121 (entry() docstring) —
+  entry()'s sole external consumer is agent.py:811 and a repo-wide
+  grep finds zero `_seen`/`_Entry` access outside repeat_guard.py);
+  quote check 31/31 hits, 0 mismatches, 0 offset WARNs; rejects all 5
+  files 0 bytes (nothing to characterize); RETURN "Ruled out: 31
+  leads" exact, "p5 verdicts seen: consistent=19 contradicted=0
+  cannot_tell=2" = 16th recorded miscount (raw measured 20/0/2; the
+  report's own consistent-row list carries 20 rows — plain count
+  slip, no lead changed class); report re-sent verbatim on session
+  resume, persisted by synthesis after re-adjudication + spot-checks
+  (15th denied write). **FILE COMPLETE: 31/31 leads adjudicated; zero
+  findings (19th file)**
 - [ ] `pare/commands/mitm.py` p2(9)+p4(4)+p5(17)=30
 - [ ] `pare/tui/session.py` p2(5)+p3(4)+p4(5)+p5(16)=30
 - [ ] `pare/tools/read_vault_doc.py` p2(2)+p4(1)+p5(23)=26

@@ -1326,6 +1326,100 @@ inference-server audit. This file is the handoff state for a fresh session.
    leads; include the p3 schema in the brief); its p1/p4 out/
    files EXIST (glob-confirmed) — verify their `{"none": true}`
    contents at pre-dispatch; re-check the egpu slot first.
+ - 2026-11-23: dispatch 29/52 closed — pare/repeat_guard.py
+   (31 leads: p2:1 + p3:8 + p5:22, single task 1/1; p1 and p4
+   = {"none": true}, verified pre-dispatch). No date rollover:
+   brief 15:41 + quote check 15:38 + dispatch + subagent +
+   synthesis re-adjudication + closeout + commit all 2026-11-23.
+   One foreground reviewer-egpu (session
+   ses_df6ed3718ffepLINBrm4gk8UzP). Carry-BY-REFERENCE deviation
+   again: the brief instructs the reviewer to read
+   docs/audit/qwen/verified/established_context.md in full and
+   verify wc -l = 2511 before adjudicating (user-approved
+   deviation since dispatch 22; 2511 verified exactly at dispatch
+   and confirmed in the RETURN). egpu slot check: Qwen3.6-35B-
+   A3B-UD-IQ4_NL_XL loaded on egpu (used); Qwen3.8-27B-UD-Q6_K
+   on main; gemma-4-26b-a4b-it-q4_k_m unloaded — 10th recorded
+   slot deviation; proceeded per the dispatch-19 precedent (no
+   impact — reviewer-egpu is pinned to the loaded Qwen3.6).
+   Pre-dispatch mechanical quote check over all 31 kept leads:
+   31/31 hits, 0 mismatches, 0 offset WARNs (script at
+   /tmp/opencode/pare-audit/quote_check_repeat_guard29.py,
+   whitespace-normalized exact-line or up-to-7-line span
+   containment). Rejects: all 5 rejects files for this file are
+   0 bytes — nothing to characterize. Citation base: findings.md
+   5eed579→732b397 (verified: `git log 050751e..HEAD -- pare
+   bench scripts` is empty — the tree is code-identical; 732b397
+   is the dispatch-28 audit-docs close). Subagent RETURN: Report
+   written: no (write DENIED — 15th denied write of the audit, 15
+   denied vs 4 non-denied); established_context.md wc -l: 2511;
+   Confirmed: 0 findings; "Ruled out: 31 leads" exact (all 31);
+   "p5 verdicts seen: consistent=19 contradicted=0 cannot_tell=2"
+   = the 16th recorded RETURN miscount (raw measured 20
+   consistent / 2 cannot_tell / 0 contradicted over the kept
+   jsonl — the report's own consistent-row list carries 20 rows:
+   rows 1–16, 18–21 consistent; rows 17, 22 cannot_tell; a plain
+   count slip, no lead changed class — contrast dispatch 28,
+   where the ADJUDICATED tallies were explicitly not a
+   miscount). The report was re-sent verbatim on session resume
+   (background continuation of the subagent session) and
+   persisted by synthesis — not reconstructed — with the
+   synthesis header note + augmented per-line p5 rulings +
+   verbatim subagent source-verification section, to
+   docs/audit/qwen/verified/pare_repeat_guard.1.verified.md.
+   Synthesis re-adjudication (own ranged reads — full re-read of
+   repeat_guard.py, all 135 lines, so every in-file cite
+   verified; grep -c "async def|await" = 0; pare/agent.py:595–
+   660 (guard construction :602; the trigger-1 comments :644–660)
+   + :795–870 (the trigger-1 chain :809–816: guard.tripped →
+   guard.entry → spin_question → _settle_and_handback → return;
+   guard.blocked :817); repo-wide RepeatGuard/_seen/_Entry grep —
+   the sole external consumer of entry() is agent.py:811, zero
+   _seen/_Entry access outside repeat_guard.py in pare/, tests/,
+   bench/, scripts/; the test subclass
+   tests/test_publish_artifact_descriptor.py:466 respects the
+   public API; p5 kept-jsonl verdicts re-counted 20/2/0): all
+   rulings hold, NO flips — the 20 consistent claims verified
+   TRUE; p2:37 the repr fallback is deliberate, not a swallow
+   (json.dumps default=str :36 + repr :38 always a stable str
+   key); all 8 p3 writes synchronous (fresh guard per turn at
+   agent.py:602; no await between read and write). Both p5
+   cannot_tells resolved consistent cross-file: p5:107 (line 107,
+   the tripped() docstring "used to escalate a confirmed spin to
+   the operator") — the escalation chain is the established
+   trigger-1 call site (agent.py:809–816); p5:121 (line 121, the
+   entry() docstring "callers outside this module should use this
+   instead of reaching into _seen/_Entry") — entry()'s sole
+   external consumer is agent.py:811 (the operator-handback
+   question builder, exactly the documented purpose); the
+   "should" is prescriptive for future callers and the verifiable
+   kernel (read-only accessor :122–123, sole external consumer,
+   no in-repo private access) is TRUE. Final tallies: 31 leads =
+   0 findings + 31 ruled out (p2:1 + p3:8 + p5:22). State files
+   updated (findings.md Status 28→29 + repeat_guard.py status
+   paragraph + FULLY-adjudicated line + citation base
+   5eed579→732b397 + the Ruled-out bullet + Not-yet-covered
+   24→23 + repeat_guard.py in the complete-files list + checklist
+   line marked [x]; established_context.md dispatch-29 block
+   appended — now 2593 lines, so the NEXT dispatch's brief must
+   verify the new wc -l; this entry). Gate: pytest --collect-
+   only -q = 670. Commit: audit docs only (findings.md, notes.md,
+   established_context.md, pare_repeat_guard.1.verified.md); the
+   4 untracked leftovers stay untracked; out/ stays gitignored.
+   Tally: 29 of 52 closed; fully adjudicated files now 19 (pare/
+   agent.py A1; pare/tui/app.py zero; pare/tui/panes/uart.py A2;
+   pare/tui/daemon_lifecycle.py zero; scripts/
+   smoke_worker_commands.py Q1; scripts/live_worker_lifecycle.py
+   zero; bench/status_server.py Q2; pare/tui/panes/base.py zero;
+   pare/commands/health.py W1; pare/project_slug.py zero;
+   pare/arcticbase.py zero; scripts/smoke_networked_frida.py Q3;
+   pare/capture_store.py zero; pare/handback.py zero;
+   pare/tui/sources/mcp_console.py A3; pare/commands/worker.py
+   W2+W3; pare/tui/widgets/transcript.py zero; pare/heartbeat.py
+   W4; pare/repeat_guard.py zero). Next dispatch 30/52:
+   pare/commands/mitm.py (30 leads: p2(9)+p4(4)+p5(17) — HAS p4
+   leads; include the p4 schema in the brief; no p3); re-check
+   the egpu slot first.
 
 ## Inventory quality
 
