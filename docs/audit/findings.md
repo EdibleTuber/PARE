@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 38 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 39 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -462,6 +462,46 @@ is REPORTED (with the failing class named via
 `type(exc).__name__`), not retried and not spooled,
 which is the documented posture (config.py:44-48), not
 a defect.
+`pare/commands/_frida.py` (single task, 17 leads: 16
+kept — p2(1)+p5(15) — plus 1 RECOVERED pre-dispatch
+from the p5 rejects via reflow.py; p1/p3/p4 are
+`{"none": true}` (15 bytes each)) → no findings, all
+17 ruled out, AFTER THE AUDIT'S THIRD SYNTHESIS-SIDE
+FLIP. The subagent filed F1 [W][Low] against the
+`unavailable` docstring (:23, "enforcement stays in
+RiskAwareToolPool.call_tool"), arguing the
+unavailability check is local to :45-47. Flipped to
+ruled out on three grounds: (a) the lead's `claim`
+field paraphrases the quote NARROWLY — it inserts "of
+the unavailability status", which the docstring does
+not say — and the subagent adjudicated the paraphrase
+(see the new artifact class in Inventory quality);
+(b) the sentence is inherited VERBATIM from the helper
+it wraps, agent_core `WorkerManager.unavailable_reason`
+("Advisory only — enforcement stays at
+RiskAwareToolPool.call_tool"); (c) it is true on the
+plain reading, verified end to end — `unavailable()`
+enforces nothing, while the pool gates
+(risk_pool.py:504), prompts (:511-521) and hard-fails a
+specless worker at `client_pool._ensure_connected`
+(`raise KeyError(f"no worker named {worker!r} in this
+pool")`). All 8 cannot_tell claims were resolved
+cross-file, 8 of 8 — the best rate of any dispatch —
+and synthesis re-verified every agent_core cite rather
+than inheriting it, extending two: p5:26's "fails with
+KeyError" half (the subagent checked only the
+approval-prompt half; the docstring is accurate down to
+the exception type) and layer.py:67-68 for the
+never-stub-an-error case. The two-part `capture=False`
+claim (:41-43) is TRUE on both halves — the layer
+stores unconditionally (capture/layer.py:62-66) and
+`substitute=capture` means no stub is substituted
+(risk_pool.py:539, layer.py:69-70). 25th subagent write
+denial. RETURN counting issue, new sub-class: its "p5
+verdicts seen" line reported its OWN post-adjudication
+reclassification (consistent=15 contradicted=1
+cannot_tell=0) rather than the inventory's raw tally,
+which is consistent=7 contradicted=0 cannot_tell=8.
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -512,6 +552,10 @@ recovered from the p1 rejects); zero findings
 `pare/tools/publish_finding.py` is FULLY
 adjudicated too — all 19 leads (17 kept + 2
 reflow-recovered); zero findings (28th file).
+`pare/commands/_frida.py` is FULLY
+adjudicated too — all 17 leads (16 kept + 1
+reflow-recovered); zero findings after the third
+synthesis-side flip (29th file).
 Steps 3–8 pending (see
 "Not yet covered").
 
@@ -2426,8 +2470,45 @@ under `docs/audit/qwen/verified/`.
    **pare/tools/publish_finding.py complete: 19/19
    leads adjudicated; zero findings (28th file fully
    adjudicated).**
+- `pare/commands/_frida.py` (dispatch 39, task 1/1 —
+   17 leads: 16 kept p2(1)+p5(15) plus 1 recovered
+   pre-dispatch from the p5 rejects via reflow.py;
+   p1/p3/p4 are `{"none": true}` (15 bytes each);
+   report docs/audit/qwen/verified/
+   pare_commands__frida.1.verified.md, persisted by
+   synthesis after re-adjudication — 25th denied
+   write): zero findings, all 17 ruled out. THIRD
+   SYNTHESIS-SIDE FLIP: the subagent's F1 [W][Low]
+   against the `unavailable` docstring (:23) was
+   flipped — the lead's `claim` field narrows the
+   quote ("enforcement OF THE UNAVAILABILITY STATUS"),
+   the sentence is inherited verbatim from agent_core
+   `WorkerManager.unavailable_reason`, and it is true
+   on the plain reading: `unavailable()` enforces
+   nothing while the pool gates (risk_pool.py:504),
+   prompts (:511-521) and hard-fails a specless worker
+   at `client_pool._ensure_connected` (KeyError). 8 of
+   8 cannot_tell claims resolved cross-file, every
+   agent_core cite re-verified by synthesis, two
+   extended (p5:26's KeyError half; layer.py:67-68).
+   `capture=False` verified on both halves: stores
+   unconditionally (capture/layer.py:62-66), never
+   substitutes (risk_pool.py:539 + layer.py:69-70).
+   **pare/commands/_frida.py complete: 17/17 leads
+   adjudicated; zero findings (29th file fully
+   adjudicated).**
 
 ## Inventory quality
+
+- p5 PARAPHRASE DRIFT (recorded 2026-11-24, dispatch 39): the p5 `claim` field
+  is the pass's restatement of the `quote`, and it can be NARROWER or more
+  specific than the quote. Instance: pare/commands/_frida.py p5:23 — quote
+  "Advisory only — enforcement stays in RiskAwareToolPool.call_tool", claim
+  "Enforcement OF THE UNAVAILABILITY STATUS stays in
+  RiskAwareToolPool.call_tool". A reviewer that adjudicates the `claim` can
+  manufacture a W finding out of the paraphrase; this one did, and it became
+  the audit's third synthesis-side flip. Adjudicate the QUOTE; read `claim` as
+  the pass's interpretation of it, not as the documented text.
 
 Carried from `docs/audit/notes.md` (Inventory quality section; counts
 stopped — cite the commands there):
@@ -2544,7 +2625,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 14 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 13 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -3110,7 +3191,7 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/tools/static_analyze.py` p2(1)+p4(2)+p5(18)=21
 - [x] `pare/tools/_http.py` p1(5)+p4(3)+p5(12)=20 (+1 recovered from the p1 rejects = 21) — DONE: zero findings, all 21 ruled out (27th file)
 - [x] `pare/tools/publish_finding.py` p2(2)+p4(6)+p5(9)=17 (+2 reflow-recovered from the p5 rejects = 19) — DONE: zero findings, all 19 ruled out (28th file)
-- [ ] `pare/commands/_frida.py` p2(1)+p5(15)=16
+- [x] `pare/commands/_frida.py` p2(1)+p5(15)=16 (+1 reflow-recovered from the p5 rejects = 17) — DONE: zero findings, all 17 ruled out after the third synthesis-side flip (29th file)
 - [ ] `pare/tui/widgets/statusbar.py` p3(4)+p5(12)=16
 - [ ] `pare/commands/snapshot.py` p5(14)=14
 - [ ] `pare/tui/sanitize.py` p5(10)=10

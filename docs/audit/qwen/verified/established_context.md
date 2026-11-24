@@ -3693,3 +3693,67 @@ out. FILE NOW FULLY ADJUDICATED (28th file).
     file it as data loss; if a later dispatch
     finds a caller that treats a `status: error`
     return as success, THAT is a finding.
+
+pare/commands/_frida.py (dispatch 39, task 1/1 —
+17 leads: 16 kept p2(1)+p5(15) + 1 recovered
+pre-dispatch from the p5 rejects via reflow.py;
+p1/p3/p4 are `{"none": true}` (15 bytes each);
+report
+docs/audit/qwen/verified/pare_commands__frida.1.verified.md,
+persisted by synthesis after re-adjudication —
+25th denied write): zero findings, all 17 ruled
+out AFTER THE THIRD SYNTHESIS-SIDE FLIP. FILE NOW
+FULLY ADJUDICATED (29th file).
+
+- The flip, because the mechanism generalises:
+  the subagent filed [W][Low] against the
+  `unavailable` docstring (:23). The lead's
+  `claim` field NARROWS its own quote — quote
+  "Advisory only — enforcement stays in
+  RiskAwareToolPool.call_tool", claim
+  "enforcement OF THE UNAVAILABILITY STATUS stays
+  in ..." — and the subagent adjudicated the
+  paraphrase. Adjudicate the QUOTE. The sentence
+  is also inherited VERBATIM from the helper
+  `unavailable()` wraps (agent_core
+  WorkerManager.unavailable_reason: "Advisory only
+  — enforcement stays at
+  RiskAwareToolPool.call_tool"), and it is true:
+  `unavailable()` enforces nothing; the pool
+  gates, prompts and hard-fails. Do not re-file.
+
+- REUSABLE FACTS verified this dispatch (cite,
+  do not re-derive):
+  - ONE dispatch entry point for every caller:
+    RiskAwareToolPool.call_tool (risk_pool.py:454)
+    branches on tier and `produces`, never on who
+    called it — so "identically to an
+    agent-initiated call" is true for the
+    operator fast-path commands.
+  - Unknown WORKER (spec is None) →
+    resolve_declared_tier returns
+    ("high", "unknown_worker") (risk.py:63-64).
+    Distinct from an unadvertised TOOL, which
+    resolves to the worker's risk_default FLOOR,
+    not to high (risk_pool.py:456-462). Keep the
+    two apart.
+  - A specless worker that gets dispatched fails
+    at client_pool._ensure_connected:
+    `if worker not in self._specs: raise KeyError(
+    f"no worker named {worker!r} in this pool")`.
+    `_execute_and_audit` catches it with
+    `except Exception` and audits the outcome, so
+    the operator sees a failed audited call, not a
+    traceback.
+  - capture=False semantics, BOTH halves verified:
+    the capture layer writes the record
+    unconditionally before any substitution
+    decision (capture/layer.py:62-66), and the
+    pool passes `substitute=capture`
+    (risk_pool.py:539), so
+    `if not substitute or body_bytes <= budget:
+    return result` (layer.py:69-70) means the
+    caller always sees the real payload. Errors
+    are never stubbed either way
+    (layer.py:67-68). So capture=False disables
+    SUBSTITUTION, never STORAGE.

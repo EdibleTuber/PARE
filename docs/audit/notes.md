@@ -2512,6 +2512,138 @@ inference-server audit. This file is the handoff state for a fresh session.
     reflow-resolved p5-rec lead, run reflow.py for
     the span).
 
+  - 2026-11-24: dispatch 39/52 closed —
+    pare/commands/_frida.py (17 leads: 16 kept
+    p2(1)+p5(15) + 1 RECOVERED pre-dispatch from
+    the p5 rejects via reflow.py; p1/p3/p4 =
+    {"none": true} (15 bytes each), verified
+    pre-dispatch). Zero findings, all 17 ruled
+    out — AFTER THE AUDIT'S THIRD SYNTHESIS-SIDE
+    FLIP. 25th denied write; third self-launched
+    dispatch.
+    THE FLIP: the subagent filed F1 [W][Low]
+    "Docstring misstates where unavailability
+    enforcement occurs" against _frida.py:23,
+    arguing that "enforcement stays in
+    RiskAwareToolPool.call_tool" is false because
+    the unavailability check happens locally at
+    :45-47 and the pool never calls
+    `unavailable()`. Flipped to ruled out on
+    three grounds, in order of decisiveness:
+    (1) THE CLAIM UNDER TEST WAS THE INVENTORY'S
+    PARAPHRASE. The lead's quote is "Advisory
+    only — enforcement stays in
+    RiskAwareToolPool.call_tool. Its value"; the
+    lead's `claim` field reads "Enforcement OF
+    THE UNAVAILABILITY STATUS stays in
+    RiskAwareToolPool.call_tool". The p5 pass
+    inserted a narrowing qualifier the docstring
+    does not contain, and the subagent
+    adjudicated the paraphrase rather than the
+    quote. Recorded as a NEW ARTIFACT CLASS, p5
+    PARAPHRASE DRIFT, in findings.md Inventory
+    quality — the `claim` field is the pass's
+    reading of the quote and may be narrower than
+    it; adjudicate the QUOTE.
+    (2) THE SENTENCE IS INHERITED VERBATIM.
+    `unavailable()` (:20-32) is a thin wrapper
+    over mgr.unavailable_reason(worker) (:32),
+    and agent_core's
+    WorkerManager.unavailable_reason docstring
+    opens with the SAME sentence: "Advisory only
+    — enforcement stays at
+    RiskAwareToolPool.call_tool". PARE did not
+    invent the claim; it carried the upstream
+    contract line onto its wrapper.
+    (3) IT IS TRUE ON THE PLAIN READING, verified
+    end to end: `unavailable()` returns a string
+    or None and enforces nothing; `call` uses it
+    only to short-circuit before the prompt
+    (:45-47), exactly as the next docstring
+    sentence says; and the pool is what enforces
+    — gate at risk_pool.py:504, operator approval
+    at :511-521, and the hard failure for a
+    specless worker at
+    client_pool._ensure_connected (`raise KeyError
+    (f"no worker named {worker!r} in this
+    pool")`). Remove `unavailable()` and the call
+    is still gated and still fails.
+    CROSS-FILE RESOLUTION 8 OF 8 — the best rate
+    of any dispatch so far (all 8 cannot_tell
+    claims resolved: p5:4/:6/:23/:25/:26/:39/
+    :41/:42). Synthesis re-verified every
+    agent_core cite the subagent used rather than
+    inheriting it (risk.py:63-64,
+    risk_pool.py:454/:504/:511/:536-541,
+    manager.py unavailable_reason,
+    capture/layer.py:62-70,
+    client_pool._ensure_connected) and EXTENDED
+    two of them: p5:26's second half (the
+    subagent verified only the approval-prompt
+    half and not "then fails with KeyError" — the
+    docstring is accurate down to the exception
+    type), and layer.py:67-68 for the
+    never-stub-an-error case.
+    capture=False SEMANTICS SETTLED (both halves
+    of the :41-43 claim, which the brief asked to
+    be verified separately): the capture layer
+    writes the record UNCONDITIONALLY before any
+    substitution decision (capture/layer.py:
+    62-66) and the pool passes
+    `substitute=capture` (risk_pool.py:539), so
+    layer.py:69-70 returns the real payload.
+    capture=False disables SUBSTITUTION, never
+    STORAGE. Recorded in established context.
+    RETURN COUNTING ISSUE, NEW SUB-CLASS (23rd
+    recorded): the "p5 verdicts seen" line
+    reported the subagent's OWN
+    post-adjudication reclassification
+    (consistent=15 contradicted=1 cannot_tell=0)
+    instead of the inventory's raw tally, which
+    is consistent=7 contradicted=0
+    cannot_tell=8. The field exists so a later
+    reader can separate the pass's verdicts from
+    the reviewer's; both numbers are now in the
+    report.
+    Pre-dispatch mechanical checks: quote check
+    16/16 kept leads, 0 mismatches; p5 evidence
+    7/7 of the 7 cited; the p5 rejects file (144
+    not_json line-fragments) reassembles to the
+    15 kept leads + the 1 recovered lead and
+    nothing else; p1/p2/p3/p4 rejects 0 bytes.
+    Citation base 050751e→1e4bb0c, tree
+    code-identical. Slot check via the manager:
+    Qwen3.6 resident on egpu, Qwen3.8-27B on
+    main, gemma unloaded — resident and idle.
+    Brief built by docs/audit/qwen/mkbrief.py
+    (committed 1e4bb0c), which derives every
+    count, the {"none": true} sizes, the
+    established_context.md line count and the
+    reflow spans from measurement instead of
+    transcription.
+    Gate: pytest --collect-only -q = 670.
+    State updates: findings.md (tally 39 of 52;
+    Status per-file paragraph; FULLY-adjudicated
+    sentence — 29th file; Ruled-out entry; the
+    new p5-paraphrase-drift class under Inventory
+    quality; Not-yet-covered 13 of 52; checklist
+    ticked); established_context.md dispatch-39
+    block appended — now 3759 lines, so the NEXT
+    dispatch's brief must verify that wc -l; this
+    entry. Commit: audit docs only (findings.md,
+    notes.md, established_context.md,
+    pare_commands__frida.1.verified.md); the 4
+    untracked leftovers stay untracked; out/
+    stays gitignored. Tally: 39 of 52 closed;
+    fully adjudicated files now 29
+    (+ pare/commands/_frida.py zero). Next
+    dispatch 40/52: pare/tui/widgets/statusbar.py
+    (16 kept leads: p3(4)+p5(12) — HAS p3 leads;
+    include the p3 schema — plus 2
+    reflow-resolved p5-rec leads and ONE
+    unreassembled rejects tail (859 chars) to
+    characterize pre-dispatch).
+
 ## Inventory quality
 
 - 3 cap failures at 16k (2 p5 + p6 full); p5 re-runs clean at 32k; p6 split
