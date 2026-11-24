@@ -2154,12 +2154,32 @@ inference-server audit. This file is the handoff state for a fresh session.
     p2(1)+p4(2)+p5(18), single task 1/1; p1/p3 =
     {"none": true} (15 bytes each), verified
     pre-dispatch). Zero findings, all 21 ruled
-    out. The reviewer run and adjudication were
-    completed in the prior session; the closeout
-    was INTERRUPTED before the ledger entry and
-    the commit (findings.md, the verified report
-    and the established_context.md dispatch-36
-    block were already written). RE-VERIFIED
+    out. PROVENANCE (corrected 2026-11-24 on the
+    operator's account, replacing "the reviewer
+    run and adjudication were completed in the
+    prior session" — that was inferred from the
+    artifacts being coherent, not told): the
+    dispatch-36 SESSION WAS STOPPED by the
+    operator while it was still running. It had
+    already written findings.md, the verified
+    report and the established_context.md
+    dispatch-36 block; it never wrote the ledger
+    entry or committed. The adjudication content
+    it left behind was then verified COMPLETE and
+    correct independently before the commit: all
+    21 leads are adjudicated in the report (p2:48,
+    p4:45, p4:47 + 18 p5 entries, both :23 rows
+    included, matching the kept jsonl row-for-row,
+    6 cannot_tell at p5:5/24/25/26/27/36), and
+    every cross-file citation re-checks against
+    the real tree — /mnt/secondary/apk-re-agents
+    HEAD 794844b as recorded, pipeline.py present,
+    AGENT_NAMES at :26-30 (the subagent's ":36"
+    cite imprecise as the block already notes),
+    job_dir findings at :60, the /work translate
+    at :135. A stopped session is therefore NOT
+    assumed to have produced partial adjudication
+    here; it was measured. RE-VERIFIED
     MECHANICALLY before committing, from the kept
     jsonl and the tree rather than from the
     report: leads 21 (p2:1 + p4:2 + p5:18; p1/p3
