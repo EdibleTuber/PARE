@@ -2416,6 +2416,101 @@ inference-server audit. This file is the handoff state for a fresh session.
     leads; include both schemas — plus 2
     reflow-resolved p5-rec leads from the rejects,
     run reflow.py for the spans).
+  - 2026-11-24: dispatch 38/52 closed —
+    pare/tools/publish_finding.py (19 leads: 17
+    kept p2(2)+p4(6)+p5(9) + 2 RECOVERED
+    pre-dispatch from the p5 rejects via
+    docs/audit/qwen/reflow.py; p1/p3 = {"none":
+    true} (15 bytes each), verified pre-dispatch).
+    Zero findings, all 19 ruled out. Second
+    self-launched dispatch; 24th denied write, so
+    the structural gate held again under --auto
+    and the report came back in the RETURN.
+    FIRST DISPATCH TO CARRY REFLOW-RESOLVED LEADS.
+    p5-rec:38-39 (the quote spans two adjacent
+    string literals inside `description`) and
+    p5-rec:83-85 (the quote spans a multi-line `#`
+    comment) were both adjudicated consistent and
+    TRUE. Neither would have been verified under
+    the old practice — both were sitting in the
+    rejects file as not_json fragments.
+    COUNTS CLEAN — the first dispatch since 32
+    with NO RETURN miscount: "Ruled out: 19"
+    matches the body (2+1+2+1+2+9+2) and the p5
+    tally consistent=9 contradicted=0
+    cannot_tell=0 is EXACT against the kept jsonl.
+    established_context.md wc -l 3633 confirmed in
+    the RETURN as the brief required.
+    TWO SYNTHESIS CORRECTIONS, neither changing a
+    ruling: (1) the RETURN's Notes enumerate FOUR
+    ArcticBaseError subclasses (NotConfigured,
+    Unreachable, PublishFailed, UnpublishableKind)
+    when there are FIVE — ContentTooLarge
+    (pare/arcticbase.py:61) omitted. All five
+    subclass ArcticBaseError so p2:82 stands, but
+    the slip is worth recording because the
+    reviewer was adjudicating the :83-85 comment
+    that says "five candidates" and its own list
+    contradicted the claim under test; same class
+    as dispatch 36's imprecise :36 AGENT_NAMES
+    cite. The comment is TRUE: five subclasses,
+    five candidates. (2) "failure returns JSON
+    error, finding not lost" overstates the code.
+    The brief asked what happens to a finding that
+    fails to publish; measured, it is REPORTED
+    (with the failing class named via
+    type(exc).__name__, :86), not retried and not
+    spooled — no queue, no second attempt, and the
+    markdown exists only in the conversation that
+    produced it. That is the documented posture
+    (pare/config.py:44-48), not a defect, so no
+    finding; but "not lost" is the wrong word for
+    "reported" and the established-context block
+    now says so.
+    Synthesis verified the two hierarchies the
+    handlers rest on, rather than taking the
+    RETURN's word: ProjectSlugError
+    (project_slug.py:45) over NoProjectError (:49)
+    and InvalidStoredSlugError (:53);
+    ArcticBaseError (arcticbase.py:45) over all
+    five subclasses (:49/:53/:57/:61/:65), with
+    transport errors wrapped into Unreachable at
+    arcticbase.py:100. Also recorded: p4 4-of-6
+    kind over-label (:65/:68/:69 local computation
+    and the marker-file read, :78 zero-network
+    construction; the only real effects are
+    :80/:81, both inside the :82 handler).
+    Pre-dispatch mechanical checks: quote check
+    17/17 kept leads, 0 mismatches; p5 evidence
+    9/9 of the 9 cited; the p5 rejects file (99
+    not_json line-fragments) reassembles to the 9
+    kept leads + the 2 recovered leads above and
+    nothing else; p1/p2/p3/p4 rejects 0 bytes.
+    Citation base 050751e→28ef2db, tree
+    code-identical. Slot check via the manager:
+    Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+    loaded_on=["egpu"], Qwen3.8-27B-UD-Q6_K on
+    main, gemma unloaded — resident and idle, not
+    a deviation under the re-specified check.
+    Gate: pytest --collect-only -q = 670.
+    State updates: findings.md (tally 38 of 52;
+    Status per-file paragraph; FULLY-adjudicated
+    sentence — 28th file; Ruled-out entry;
+    Not-yet-covered 14 of 52; checklist ticked);
+    established_context.md dispatch-38 block
+    appended — now 3695 lines, so the NEXT
+    dispatch's brief must verify that wc -l; this
+    entry. Commit: audit docs only (findings.md,
+    notes.md, established_context.md,
+    pare_tools_publish_finding.1.verified.md); the
+    4 untracked leftovers stay untracked; out/
+    stays gitignored. Tally: 38 of 52 closed;
+    fully adjudicated files now 28
+    (+ pare/tools/publish_finding.py zero). Next
+    dispatch 39/52: pare/commands/_frida.py (16
+    kept leads: p2(1)+p5(15) — plus 1
+    reflow-resolved p5-rec lead, run reflow.py for
+    the span).
 
 ## Inventory quality
 

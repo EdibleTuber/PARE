@@ -3631,3 +3631,65 @@ out. FILE NOW FULLY ADJUDICATED (27th file).
     p5-rec:<start>-<end> instead of deferred to the
     step-8 manual review. Dispatches 38+ include
     them in the brief.
+
+pare/tools/publish_finding.py (dispatch 38, task
+1/1 — 19 leads: 17 kept p2(2)+p4(6)+p5(9) + 2
+recovered pre-dispatch from the p5 rejects via
+docs/audit/qwen/reflow.py; p1/p3 are
+`{"none": true}` (15 bytes each); report
+docs/audit/qwen/verified/pare_tools_publish_finding.1.verified.md,
+persisted by synthesis after re-adjudication —
+24th denied write): zero findings, all 19 ruled
+out. FILE NOW FULLY ADJUDICATED (28th file).
+
+- Rulings (19 closed, all ruled out; no
+  re-filing):
+  p2:70 and p2:82 both CONVERT rather than
+  swallow: each returns the `_err` shape
+  (`{"status": "error", "reason": ...}`, :97),
+  and :82 names the failure class via
+  `type(exc).__name__` (:86). p4:65/:68/:69 are
+  local computation and the marker-file read
+  (every failure mode caught at :70); p4:78 is
+  zero-network construction; p4:80/:81 are the
+  only real external effects and both sit inside
+  the :82 handler. p5 9/9 consistent and TRUE
+  (:59/:61/:70/:82/:89/:90/:91/:92/:93), 0
+  cannot_tell. p5-rec:38-39 and p5-rec:83-85 both
+  consistent and TRUE.
+
+- REUSABLE FACTS for later dispatches (verified
+  this dispatch, cite rather than re-derive):
+  - ProjectSlugError (pare/project_slug.py:45) has
+    exactly two subclasses, NoProjectError (:49)
+    and InvalidStoredSlugError (:53). A handler
+    catching ProjectSlugError catches the whole
+    slug layer; the marker READ can still raise
+    OSError / UnicodeDecodeError, which is why
+    publish_finding.py:70 catches all three.
+  - ArcticBaseError (pare/arcticbase.py:45) has
+    exactly FIVE subclasses: NotConfigured (:49),
+    Unreachable (:53), PublishFailed (:57),
+    ContentTooLarge (:61), UnpublishableKind
+    (:65). Transport errors are wrapped into
+    Unreachable at arcticbase.py:100
+    (`raise Unreachable(...) from e`). So
+    `except ArcticBaseError` covers the publish
+    layer. NOTE: the ":83-85 five candidates"
+    comment in publish_finding.py is TRUE against
+    this list — five subclasses, five candidates.
+    Dispatch 38's RETURN enumerated only four
+    (omitting ContentTooLarge) while adjudicating
+    that very comment; the ruling was unaffected,
+    but do not inherit the four-item list.
+  - A finding that fails to publish is REPORTED,
+    not retried and not spooled: there is no
+    queue and no second attempt, and the markdown
+    exists only in the conversation that produced
+    it. This is the documented posture
+    (pare/config.py:44-48 — an unconfigured
+    workbench publishes nothing rather than
+    defaulting to localhost), NOT a defect. Do not
+    file it as data loss; if a later dispatch
+    finds a caller that treats a `status: error`
+    return as success, THAT is a finding.

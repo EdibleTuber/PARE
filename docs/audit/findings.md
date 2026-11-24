@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 37 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 38 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -425,6 +425,43 @@ line-fragments) reassembles to exactly the 12 kept
 leads, 1:1, zero extras and zero unparsed tail — no
 lost leads; p2/p3/p4 rejects 0 bytes, and the p1
 rejects file is the 1 recovered lead above.
+`pare/tools/publish_finding.py` (single task, 19
+leads: 17 kept — p2(2)+p4(6)+p5(9) — plus 2 RECOVERED
+pre-dispatch from the p5 rejects via reflow.py; p1/p3
+are `{"none": true}` (15 bytes each)) → no findings,
+all 19 ruled out. FIRST dispatch to carry
+reflow-resolved leads: p5-rec:38-39 (quote spans two
+adjacent string literals in `description`) and
+p5-rec:83-85 (quote spans a multi-line `#` comment),
+both consistent and TRUE. Both except clauses convert
+to the `{"status": "error", "reason": ...}` shape
+(`_err`, :97) rather than raising, and the hierarchies
+they depend on were verified by synthesis:
+ProjectSlugError covers NoProjectError and
+InvalidStoredSlugError (project_slug.py:45/:49/:53),
+and ArcticBaseError covers all FIVE subclasses
+(arcticbase.py:49/:53/:57/:61/:65) — so nothing from
+either layer escapes. p4 4-of-6 kind over-label
+(:65/:68/:69 local computation and a marker-file read;
+:78 zero-network construction); the only real effects
+are :80/:81, both inside the :82 handler. p5 9/9
+consistent, zero cannot_tell, so no cross-file
+promotion was needed. 24th subagent write denial —
+report returned in full and persisted by synthesis.
+COUNTS CLEAN: "Ruled out: 19" matches the body and the
+p5 tally is EXACT — the first dispatch since 32 with
+no RETURN miscount. Two synthesis corrections, neither
+changing a ruling: the RETURN enumerated FOUR
+ArcticBaseError subclasses while adjudicating the
+:83-85 comment that says "five candidates" (it omitted
+`ContentTooLarge`, arcticbase.py:61 — content right,
+enumeration loose, same class as dispatch 36's `:36`
+AGENT_NAMES cite); and its "finding not lost" wording
+overstates the code — a finding that fails to publish
+is REPORTED (with the failing class named via
+`type(exc).__name__`), not retried and not spooled,
+which is the documented posture (config.py:44-48), not
+a defect.
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -472,6 +509,9 @@ adjudicated too — all 21 leads; zero findings
 adjudicated too — all 21 leads (20 kept + 1
 recovered from the p1 rejects); zero findings
 (27th file).
+`pare/tools/publish_finding.py` is FULLY
+adjudicated too — all 19 leads (17 kept + 2
+reflow-recovered); zero findings (28th file).
 Steps 3–8 pending (see
 "Not yet covered").
 
@@ -2356,6 +2396,36 @@ under `docs/audit/qwen/verified/`.
    lost leads. **pare/tools/_http.py complete: 21/21
    leads adjudicated; zero findings (27th file fully
    adjudicated).**
+- `pare/tools/publish_finding.py` (dispatch 38, task
+   1/1 — 19 leads: 17 kept p2(2)+p4(6)+p5(9) plus 2
+   recovered pre-dispatch from the p5 rejects via
+   docs/audit/qwen/reflow.py; p1/p3 are
+   `{"none": true}` (15 bytes each); report
+   docs/audit/qwen/verified/
+   pare_tools_publish_finding.1.verified.md, persisted
+   by synthesis after re-adjudication — 24th denied
+   write): zero findings, all 19 ruled out. Both
+   handlers (:70 slug read, :82 ArcticBase publish)
+   convert to `_err` JSON (:97) rather than raising,
+   and synthesis verified the hierarchies they rest
+   on: ProjectSlugError over {NoProjectError,
+   InvalidStoredSlugError} (project_slug.py:45/:49/
+   :53); ArcticBaseError over {NotConfigured,
+   Unreachable, PublishFailed, ContentTooLarge,
+   UnpublishableKind} (arcticbase.py:49-:65), with
+   transport errors wrapped into Unreachable at
+   arcticbase.py:100. p4 4-of-6 kind over-label; the
+   real effects :80/:81 are both handled. p5 9/9
+   consistent, 0 cannot_tell. Counts clean — no RETURN
+   miscount, the first since dispatch 32. Synthesis
+   corrections (no ruling changed): the RETURN
+   enumerated four of five ArcticBaseError subclasses
+   while adjudicating the comment that says "five
+   candidates"; and "finding not lost" overstates — a
+   failed publish is reported, not retried or spooled.
+   **pare/tools/publish_finding.py complete: 19/19
+   leads adjudicated; zero findings (28th file fully
+   adjudicated).**
 
 ## Inventory quality
 
@@ -2474,7 +2544,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 15 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 14 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -3039,7 +3109,7 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/tui/sources/fake_console.py` p3(17)+p5(5)=22
 - [x] `pare/tools/static_analyze.py` p2(1)+p4(2)+p5(18)=21
 - [x] `pare/tools/_http.py` p1(5)+p4(3)+p5(12)=20 (+1 recovered from the p1 rejects = 21) — DONE: zero findings, all 21 ruled out (27th file)
-- [ ] `pare/tools/publish_finding.py` p2(2)+p4(6)+p5(9)=17
+- [x] `pare/tools/publish_finding.py` p2(2)+p4(6)+p5(9)=17 (+2 reflow-recovered from the p5 rejects = 19) — DONE: zero findings, all 19 ruled out (28th file)
 - [ ] `pare/commands/_frida.py` p2(1)+p5(15)=16
 - [ ] `pare/tui/widgets/statusbar.py` p3(4)+p5(12)=16
 - [ ] `pare/commands/snapshot.py` p5(14)=14
