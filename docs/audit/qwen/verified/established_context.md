@@ -2780,3 +2780,117 @@ pare/commands/mitm.py (dispatch 30, task 1/1 — 30 leads:
   050751e). Do not re-file any of the 30 leads; the p5:24
   cannot_tell stays closed-unresolvable-in-repo; zero
   findings for this file.
+
+pare/tui/session.py (dispatch 31, task 1/1 — 30 leads:
+ p2(5)+p3(4)+p4(5)+p5(16); p1 is `{"none": true}`; report
+ docs/audit/qwen/verified/pare_tui_session.1.verified.md,
+ persisted by synthesis after re-adjudication — 17th denied
+ write): zero findings, 26 ruled out + 4 p5 cannot_tells
+ resolved consistent cross-file via agent_core/client.py.
+ FILE NOW FULLY ADJUDICATED (30 leads in a single task;
+ 21st file).
+
+- Rulings (30 closed: 26 ruled out + 4 cannot_tells resolved
+  consistent; no re-filing): p2 5/5 — p2-A:129 the
+  CancelledError re-raise keeps the deliberate-stop path
+  (stop()'s :86 cancel) off :133/:135 — the :120–121
+  "deliberate shutdown, not a connection loss" contract;
+  p2-A:131 the read-error arm — logged :132,
+  DaemonDisconnected("error") :133, return :134 — the
+  :33–36 documented design; p2-A:144 the required
+  subscriber isolation (the :138–140 "must not wedge the
+  reader loop" contract) — logs and continues; p2-B:76 NOT
+  an await — an asyncio.create_task site (p2 part-B
+  create_task mislabel, instance #2 — instance #1
+  pare/agent.py:266); p2-C:76 the task kept (assigned to
+  _reader_task) and cancelled+awaited in stop() :84–88.
+  p3 4/4 — :59 zero-I/O ctor plain store (DaemonConnection
+  ctor zero-I/O too, client.py:31–35); :76 unconditional
+  store — the :69 guard read feeds the :70 raise, not the
+  write, and the assignment is one synchronous statement —
+  no lost-update window despite the :75 await; :84 atomic
+  tuple swap (one synchronous expression) — the
+  idempotency pattern; :115 synchronous GIL-atomic append
+  and the reader iterates a list() copy (_dispatch :141).
+  p4 5/5 — :58 no external effect (ctor zero-I/O — the
+  socket opens in connect(), client.py:39–41); :75
+  propagates, no in-file cleanup step; :89 guarded
+  downstream (close() idempotent, client.py:71–80); :110
+  propagates, send side stateless (client.py:51–55
+  write-only); :127 guarded HERE :126–134
+  (failure_handled_here: yes — CancelledError re-raised
+  :129–130, Exception → log+dispatch :131–134, EOF → :135).
+  All five p4 rows carry the inventory's kind "db"/target
+  "computed" over-label (instances #14–#18). p5 16/16
+  closed — raw 12 consistent (rows 4–13, 15, 16 — lines
+  11/12/13/34/36/39/47/65/81/82/107/123) / 4 cannot_tell
+  (rows 1/2/3/14 — lines 4/6/8/105) / 0 contradicted; the
+  4 cannot_tells are the module docstring's
+  DaemonConnection claims, resolved consistent against the
+  installed agent_core/client.py (receive's "Does NOT hold
+  _read_lock" docstring :60–62 + lock-free loop :65–69; the
+  chat/command/command_stream helpers' `async with
+  self._read_lock` :93/:116/:139 with readlines :99/:124/
+  :147; send write-only :51–55); the 12 consistent verified
+  TRUE by synthesis (full re-read, all 147 lines; every
+  evidence quote re-checked; the "only thing in pare.tui"
+  claim by repo-wide grep — session.py the sole code owner,
+  app.py:438/:815 comments only).
+
+- Established cross-file facts for future dispatches
+  (verified this session; cite, do not re-derive): (1)
+  agent_core is an INSTALLED package (1.13.0 in
+  .venv/lib/python3.12/site-packages/), NOT in the repo;
+  (2) receive() client.py:57–69 does NOT hold _read_lock
+  (docstring :60–62); (3) the chat/command/command_stream
+  helpers take the lock :93/:116/:139 with readlines
+  :99/:124/:147; (4) send() :51–55 is write-only —
+  concurrent writer fine, second reader not; (5) ctor
+  :31–35 is zero-I/O, the socket opens in connect()
+  :39–41 with a FRESH lock :44; (6) close() :71–80 is
+  idempotent; (7) pare/tui/session.py is async (awaits
+  :75/:87/:89/:94/:98/:110/:127) — 21st file fully
+  adjudicated, zero findings.
+
+- Audit record: established_context.md wc -l verified 2782
+  before adjudicating (brief requirement; also confirmed in
+  the RETURN); after this append the file ends at line 2896
+  — the next dispatch's brief must verify that new wc -l.
+  Quote check 30/30 hits, 0 mismatches, 3 benign span
+  NOTEs (p5:8/36/123 — exact after normalization; scratch
+  /tmp/opencode/pare-audit/quote_check_session31.py,
+  whitespace-normalized exact-line or up-to-7-line span
+  containment). Rejects 198 not_json fragments → 22
+  objects = 16 EXACT + 6 gate failures (line-split
+  docstring artifact class, dispatches 14/16 — fails at
+  lines 4/49/50/113/121/139; both families' verdicts: (a)
+  raising-subscriber — inner try/except :142–147
+  catches-logs-continues so a raising subscriber never
+  reaches _read_loop's :131–134; (b) sync fan-out — no
+  await between :127 decode and :128 dispatch +
+  single-threaded event loop + list() copy :141 →
+  synchronous in-order fan-out; line 4 = p5:4 family, line
+  121 = p5:36 family — no lost leads, no new leads);
+  p1–p4 rejects 0 bytes. Subagent RETURN: write DENIED —
+  17th of the audit (17 denied vs 4 non-denied);
+  "Confirmed: 1 finding — [W][Low] p5:4/6/8/105
+  'cannot_tell' claims resolved as consistent after
+  following agent_core chain — session.py:4,6,8,105" —
+  re-adjudicated as the cannot_tell-resolution block
+  mislabeled (docstring ACCURATE — no in-repo comment
+  falsified by a direct read — not the W1–W4 class; no
+  findings-table entry); "Ruled out: 29 leads (report has
+  reasons)" (actual 30) = 18th recorded RETURN miscount;
+  "p5 verdicts seen: consistent=16 contradicted=0
+  cannot_tell=0" = ADJUDICATED tally (raw 12/4/0 —
+  disclosed in its own Notes — not a miscount, dispatch-28
+  precedent); "Quote/schema mismatches: none";
+  "Unverifiable: none". Slot state: Qwen3.6-35B-A3B-UD-
+  IQ4_NL_XL on egpu (used), Qwen3.8-27B-UD-Q6_K main,
+  gemma-4-26b-a4b-it-q4_k_m unloaded — 12th recorded slot
+  deviation; proceeded per dispatch-19 precedent. Citation
+  base 36065d1→3c300b2 (tree code-identical; 0 commits
+  touch pare/ bench/ scripts/ since 050751e). Do not
+  re-file any of the 30 leads; the 4 resolved cannot_tells
+  (p5 lines 4/6/8/105) stay closed-consistent; zero
+  findings for this file.

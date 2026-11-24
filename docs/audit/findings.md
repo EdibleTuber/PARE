@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 30 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 31 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -141,6 +141,32 @@ pre-audit-base 050751e — tree code-identical); no lead was
 affected (30/30 at the dispatch-time quote check; the
 subagent flagged the mismatch in its RETURN — its F1 — and
 adjudicated against the file, not the description).
+`pare/tui/session.py` (single task, 30 leads:
+p2(5)+p3(4)+p4(5)+p5(16); p1 is `{"none": true}`) → no
+findings, 30 ruled out (26 direct + 4 p5 cannot_tells
+resolved consistent cross-file — the module docstring's
+DaemonConnection claims at lines 4/6/8/105 verified
+ACCURATE against the installed agent_core/client.py:
+receive's "Does NOT hold _read_lock" docstring :60–62 +
+lock-free loop :65–69, the helpers' `async with
+self._read_lock` :93/:116/:139 with readlines :99/:124/
+:147, send write-only :51–55) — 17th subagent write
+denial; the report was returned in full in the RETURN and
+persisted by synthesis after re-adjudication + full re-read
+(all 147 lines, every in-file cite verified); the RETURN's
+"Ruled out: 29 leads" (actual 30 closed) = 18th recorded
+RETURN miscount (plain count slip — the report's Ruled-out
+section holds 26 bullets + the F1 block's 4 resolutions =
+all 30; no lead changed class); the RETURN's p5 tallies
+(consistent=16/cannot_tell=0) are the subagent's
+ADJUDICATED counts, not raw (raw 12/4/0 — the 4
+cannot_tells resolved consistent cross-file; disclosed, not
+a miscount — dispatch-28 precedent); the RETURN's single
+"Confirmed" ([W][Low] over p5:4/6/8/105) is the cannot_
+tell-resolution block mislabeled as a finding — the
+docstring is ACCURATE (the W1–W4 class requires an in-repo
+comment falsified by a direct read), reclassified non-
+finding, no findings-table entry.
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -171,14 +197,15 @@ all 36 leads; zero findings. `pare/heartbeat.py` is FULLY
 adjudicated too — all 31 leads; W4 its only finding.
 `pare/repeat_guard.py` is FULLY adjudicated too — all 31 leads; zero
 findings. `pare/commands/mitm.py` is FULLY adjudicated too — all
-30 leads; zero findings.
+30 leads; zero findings. `pare/tui/session.py` is FULLY
+adjudicated too — all 30 leads; zero findings.
 Steps 3–8 pending (see
 "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `36065d1`), so the tree is code-identical, and the
+time of writing HEAD is `3c300b2`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -1515,6 +1542,89 @@ under `docs/audit/qwen/verified/`.
   full re-read. **pare/commands/mitm.py complete: 30/30 leads
   adjudicated (29 ruled out + 1 cannot_tell); zero findings
   (20th file fully adjudicated).**
+- `pare/tui/session.py` (dispatch 31, single task, 30 leads:
+  p2(5)+p3(4)+p4(5)+p5(16); p1 is `{"none": true}`) → no
+  findings, 30 ruled out (26 direct + 4 p5 cannot_tells
+  resolved consistent cross-file via agent_core/client.py):
+  p2 5/5 — p2-A:129 the CancelledError re-raise keeps the
+  deliberate-stop path (stop()'s :86 cancel) off :133/:135
+  (the :120–121 "deliberate shutdown, not a connection loss"
+  contract); p2-A:131 the read-error arm — logged :132,
+  DaemonDisconnected("error") :133, return :134 — the
+  :33–36 documented design; p2-A:144 the required
+  subscriber isolation (the :138–140 "must not wedge the
+  reader loop" contract) — logs and continues; p2-B:76 NOT
+  an await — an asyncio.create_task site (p2 part-B
+  create_task mislabel, instance #2 — instance #1
+  pare/agent.py:266); p2-C:76 the task kept (assigned to
+  _reader_task) and cancelled+awaited in stop() :84–88.
+  p3 4/4 — :59 zero-I/O ctor plain store (DaemonConnection
+  ctor zero-I/O too, client.py:31–35); :76 unconditional
+  store — the :69 guard read feeds the :70 raise, not the
+  write, and the assignment is one synchronous statement —
+  no lost-update window despite the :75 await; :84 atomic
+  tuple swap (one synchronous expression) — the idempotency
+  pattern; :115 synchronous GIL-atomic append and the
+  reader iterates a list() copy (_dispatch :141). p4 5/5 —
+  :58 no external effect (ctor zero-I/O — the socket opens
+  in connect(), client.py:39–41); :75 propagates, no in-
+  file cleanup step; :89 guarded downstream (close()
+  idempotent, client.py:71–80); :110 propagates, send side
+  stateless (client.py:51–55 write-only); :127 guarded
+  HERE :126–134 (failure_handled_here: yes — CancelledError
+  re-raised :129–130, Exception → log+dispatch :131–134,
+  EOF → :135). All five p4 rows carry the inventory's kind
+  "db"/target "computed" over-label (instances #14–#18).
+  p5 16/16 closed — raw 12 consistent (rows 4–13, 15, 16) /
+  4 cannot_tell (rows 1/2/3/14 — lines 4/6/8/105) / 0
+  contradicted; the 4 cannot_tells are the module
+  docstring's DaemonConnection claims, resolved consistent
+  against the installed agent_core/client.py (receive's
+  "Does NOT hold _read_lock" docstring :60–62 + lock-free
+  loop :65–69; the chat/command/command_stream helpers'
+  `async with self._read_lock` :93/:116/:139 with readlines
+  :99/:124/:147; send write-only :51–55); the 12
+  consistent verified TRUE by synthesis (full re-read, all
+  147 lines; every evidence quote re-checked; the "only
+  thing in pare.tui" claim by repo-wide grep — session.py
+  the sole code owner, app.py:438/:815 comments only).
+  Quote check 30/30 hits, 0 mismatches, 3 benign span NOTEs
+  (p5:8/36/123 — up-to-7-line span containment, exact after
+  normalization; scratch
+  /tmp/opencode/pare-audit/quote_check_session31.py,
+  whitespace-normalized exact-line or up-to-7-line span
+  containment). Rejects: the p5 rejects file is 198
+  not_json field-per-line fragments → 22 objects = 16 EXACT
+  duplicates of kept leads + 6 gate failures (the line-
+  split docstring artifact class, dispatches 14/16 — fails
+  at lines 4/49/50/113/121/139; every one re-checked
+  consistent: family (a) raising-subscriber lines 49/50
+  (class docstring :50–51) + 139 (_dispatch docstring
+  :138–140) — the inner try/except :142–147 catches-logs-
+  continues so a raising subscriber never reaches :131–134;
+  family (b) sync fan-out line 113 (subscribe docstring
+  :113–114, class :48–51) — no await between :127 decode
+  and :128 dispatch + single-threaded event loop + list()
+  copy :141 → synchronous in-order fan-out; line 4 = p5:4
+  family, line 121 = p5:36 family — no lost leads, no new
+  leads); p1–p4 rejects 0 bytes. The RETURN's single
+  "Confirmed: [W][Low] p5:4/6/8/105" is the cannot_tell-
+  resolution block mislabeled as a finding — the docstring
+  is ACCURATE (the W1–W4 class requires an in-repo comment
+  falsified by a direct read) — reclassified non-finding,
+  no findings-table entry. RETURN "Ruled out: 29 leads"
+  (actual 30 closed) = 18th recorded RETURN miscount (plain
+  count slip — the report's Ruled-out section holds 26
+  bullets + the F1 block's 4 resolutions = all 30 — no lead
+  changed class); "p5 verdicts seen: consistent=16
+  contradicted=0 cannot_tell=0" = the subagent's
+  ADJUDICATED tally (raw 12/4/0 — disclosed, not a
+  miscount — dispatch-28 precedent). 17th subagent write
+  denial; report returned in full in the RETURN and
+  persisted by synthesis after re-adjudication + full
+  re-read.
+  **pare/tui/session.py complete: 30/30 leads adjudicated;
+  zero findings (21st file fully adjudicated).**
 
 ## Inventory quality
 
@@ -1570,7 +1680,16 @@ stopped — cite the commands there):
   commands/mitm.py` p4:72/73/77 (lines 72/73/77) — a lazy
   in-repo import, a local advisory-guard call, and an MCP
   tool call (a concrete effect exists for all three),
-  instances #11–#13. Scope overruns accepted and recorded
+  instances #11–#13. The p2 part-B create_task mislabel's
+  second instance: `pare/tui/session.py` p2-B:76 (line 76) —
+  an `asyncio.create_task` site labeled an un-try'd await
+  (instance #1 was pare/agent.py:266); p4 over-labels
+  `kind`/`target`, `pare/tui/session.py` p4:58/75/89/110/
+  127 (lines 58/75/89/110/127) — a zero-I/O ctor, a
+  connect, a close, a send, and a receive all labeled kind
+  `db` / target `computed` (the effects are socket
+  operations, or none at all), instances #14–#18. Scope
+  overruns accepted and recorded
   (the
   over-covered rows are excluded from the next task's brief):
   pare/agent.py p3:34–49 (instance #1), pare/tui/app.py p3:36–55
@@ -1620,7 +1739,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 22 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 21 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -1639,7 +1758,8 @@ stopped — cite the commands there):
   findings; `pare/tui/widgets/transcript.py` complete — zero
   findings; `pare/heartbeat.py` complete — W4 its only finding;
   `pare/repeat_guard.py` complete — zero findings;
-  `pare/commands/mitm.py` complete — zero findings).
+  `pare/commands/mitm.py` complete — zero findings;
+  `pare/tui/session.py` complete — zero findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -2061,7 +2181,61 @@ notes.md: the earlier transcript of this list had dropped
   re-adjudication + full re-read (16th denied write). **FILE
   COMPLETE: 30/30 leads adjudicated; zero findings (20th
   file)**
-- [ ] `pare/tui/session.py` p2(5)+p3(4)+p4(5)+p5(16)=30
+- [x] `pare/tui/session.py` p2(5)+p3(4)+p4(5)+p5(16)=30 —
+  done 2026-11-23: no findings, 30 ruled out (26 direct + 4
+  p5 cannot_tells resolved consistent cross-file via the
+  installed agent_core/client.py — the module docstring's
+  DaemonConnection claims at lines 4/6/8/105: receive's
+  "Does NOT hold _read_lock" docstring :60–62 + lock-free
+  loop :65–69; the helpers' `async with self._read_lock`
+  :93/:116/:139 with readlines :99/:124/:147; send write-
+  only :51–55) (p2 5/5 — p2-A:129 the CancelledError
+  re-raise keeps the deliberate-stop path off :133/:135;
+  p2-A:131 the documented read-error arm (log :132,
+  DaemonDisconnected("error") :133); p2-A:144 the required
+  subscriber isolation (log + continue :145–147); p2-B:76
+  NOT an await — a create_task site (p2 part-B mislabel,
+  instance #2); p2-C:76 the task kept + cancelled+awaited
+  in stop() :84–88; p3 4/4 — :59 zero-I/O ctor store, :76
+  unconditional store (the :69 guard feeds the :70 raise,
+  not the write), :84 atomic tuple swap, :115 sync GIL-
+  atomic append with the reader iterating a list() copy
+  (:141); p4 5/5 — :58 ctor zero-I/O (client.py:31–35),
+  :75/:110 propagate (no in-file cleanup step; send state-
+  less, client.py:51–55), :89 idempotent close
+  (client.py:71–80), :127 guarded HERE :126–134
+  (failure_handled_here: yes) — all 5 rows kind "db"/
+  target "computed" over-labels, instances #14–#18; p5
+  16/16 closed — raw 12 consistent / 4 cannot_tell / 0
+  contradicted; the 12 consistent verified TRUE (full
+  re-read, all 147 lines); the 4 cannot_tells resolved
+  consistent cross-file (see above)). Quote check 30/30
+  hits, 0 mismatches, 3 benign span NOTEs (p5:8/36/123 —
+  exact after normalization; scratch
+  /tmp/opencode/pare-audit/quote_check_session31.py).
+  Rejects: the p5 rejects file is 198 not_json fragments →
+  22 objects = 16 EXACT duplicates + 6 gate failures (line-
+  split docstring artifact class, dispatches 14/16 — fails
+  at lines 4/49/50/113/121/139, every one re-checked
+  consistent — family (a) raising-subscriber :50–51/
+  :138–140 (the inner try/except :142–147 keeps a raising
+  subscriber away from :131–134), family (b) sync fan-out
+  :113–114/:48–51 (no await between :127 and :128, single-
+  threaded loop, list() copy :141), line 4 = p5:4 family,
+  line 121 = p5:36 family — no lost leads, no new leads);
+  p1–p4 rejects 0 bytes. The RETURN's single "Confirmed:
+  [W][Low] p5:4/6/8/105" re-adjudicated as the cannot_
+  tell-resolution block mislabeled — the docstring is
+  ACCURATE — no findings-table entry. RETURN "Ruled out:
+  29 leads" (actual 30) = 18th recorded RETURN miscount
+  (plain count slip — no lead changed class); "p5 verdicts
+  seen: consistent=16 contradicted=0 cannot_tell=0" = the
+  subagent's ADJUDICATED tally (raw 12/4/0 — disclosed,
+  not a miscount — dispatch-28 precedent). Report returned
+  in full in the RETURN and persisted by synthesis after
+  re-adjudication + full re-read (17th denied write).
+  **FILE COMPLETE: 30/30 leads adjudicated; zero findings
+  (21st file)**
 - [ ] `pare/tools/read_vault_doc.py` p2(2)+p4(1)+p5(23)=26
 - [ ] `scripts/check_arcticbase_md_escaping.py` p2(2)+p3(5)+p5(17)=24
 - [ ] `pare/tui/prefs.py` p2(8)+p3(1)+p4(9)+p5(4)=22

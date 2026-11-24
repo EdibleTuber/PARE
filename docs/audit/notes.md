@@ -1552,6 +1552,131 @@ inference-server audit. This file is the handoff state for a fresh session.
     pare/tui/session.py (30 leads: p2(5)+p3(4)+p4(5)+p5(16) —
     HAS p3 AND p4 leads; include BOTH the p3 and p4 schemas
     in the brief); re-check the egpu slot first.
+  - 2026-11-23: dispatch 31/52 closed — pare/tui/session.py
+    (30 leads: p2(5)+p3(4)+p4(5)+p5(16), single task 1/1;
+    p1 = {"none": true}, verified pre-dispatch). No date
+    rollover: quote check 21:30 + brief/dispatch 21:37 +
+    subagent + synthesis re-adjudication + closeout + commit
+    all 2026-11-23. One foreground reviewer-egpu (session
+    ses_df5a865d5ffeVAjTnT89IbXDU8). Carry-BY-REFERENCE
+    deviation again: the brief instructs the reviewer to read
+    docs/audit/qwen/verified/established_context.md in full
+    and verify wc -l = 2782 before adjudicating (user-
+    approved deviation since dispatch 22; 2782 verified
+    exactly at dispatch and confirmed in the RETURN). egpu
+    slot check: Qwen3.6-35B-A3B-UD-IQ4_NL_XL loaded on egpu
+    (used); Qwen3.8-27B-UD-Q6_K on main; gemma-4-26b-a4b-
+    it-q4_k_m unloaded — 12th recorded slot deviation;
+    proceeded per the dispatch-19 precedent (no impact —
+    reviewer-egpu is pinned to the loaded Qwen3.6).
+    Pre-dispatch mechanical quote check over all 30 kept
+    leads: 30/30 hits, 0 mismatches, 3 benign span NOTEs
+    (p5:8/36/123 — the quotes span the wrap boundary and
+    match only as up-to-7-line spans, exact after
+    normalization; script at
+    /tmp/opencode/pare-audit/quote_check_session31.py,
+    whitespace-normalized exact-line or up-to-7-line span
+    containment). Rejects characterized pre-dispatch: the
+    p5 rejects file is 198 not_json field-per-line
+    fragments → 22 objects = 16 EXACT duplicates of kept
+    leads + 6 gate failures (the line-split docstring
+    artifact class, dispatches 14/16 — fails at lines
+    4/49/50/113/121/139; family (a) raising-subscriber
+    lines 49/50 (class docstring :50–51) + 139 (_dispatch
+    docstring :138–140) — consistent: the inner try/except
+    :142–147 catches-logs-continues so a raising subscriber
+    never reaches _read_loop's :131–134; family (b) sync
+    fan-out line 113 (subscribe docstring :113–114, class
+    :48–51) — consistent: no await between :127 decode and
+    :128 dispatch + single-threaded event loop + list()
+    copy :141 → synchronous in-order fan-out; line 4 = the
+    p5:4 family, line 121 = the p5:36 family — no lost
+    leads, no new leads — canonical recover_fragments.py
+    run, idempotent); p1–p4 rejects 0 bytes. Citation base:
+    findings.md 36065d1→3c300b2 (verified: `git log
+    050751e..HEAD -- pare bench scripts` is empty — the
+    tree is code-identical; 3c300b2 is the dispatch-30
+    audit-docs close). Subagent RETURN: Report written: no
+    (write DENIED — 17th denied write of the audit, 17
+    denied vs 4 non-denied); established_context.md wc -l:
+    2782 (verified pre-dispatch); "Confirmed: 1 finding —
+    [W][Low] p5:4/6/8/105 'cannot_tell' claims resolved as
+    consistent after following agent_core chain —
+    session.py:4,6,8,105"; "Ruled out: 29 leads (report has
+    reasons)" (actual 30 closed) = the 18th recorded RETURN
+    miscount (the report's Ruled-out section holds 26
+    bullets + the F1 block's 4 cannot_tell resolutions =
+    all 30; "29" matches neither — plain count slip, no
+    lead changed class); "p5 verdicts seen: consistent=16
+    contradicted=0 cannot_tell=0" = the subagent's
+    ADJUDICATED tally, not raw (raw 12/4/0 — the 4
+    cannot_tells at lines 4/6/8/105 resolved consistent;
+    disclosed in the subagent's own Notes — not a miscount,
+    dispatch-28 heartbeat precedent; contrast dispatch-29
+    repeat_guard, where the report's own consistent-row list
+    contradicted its tally); "Quote/schema mismatches:
+    none"; "Unverifiable: none". Synthesis re-adjudication
+    (own ranged reads — full re-read of session.py, all 147
+    lines, so every in-file cite verified and all 30 lead
+    quotes re-checked; agent_core/client.py in full, 153
+    lines (agent_core 1.13.0 is an INSTALLED package, NOT in
+    the repo — .venv/lib/python3.12/site-packages/agent_
+    core/client.py — ctor :31–35 zero-I/O, connect :37–44,
+    send :51–55 write-only, receive :57–69 ("Does NOT hold
+    _read_lock" docstring :60–62, lock-free loop :65–69),
+    close :71–80 idempotent, chat/command/command_stream
+    :82–153 with `async with self._read_lock` :93/:116/
+    :139 and readlines :99/:124/:147); repo-wide grep for
+    DaemonConnection in pare/tui (session.py the sole code
+    owner — app.py:438/:815 are comments); both dispatch
+    scripts re-run (quote check 30/30 + 3 span NOTEs;
+    rejects 198 → 22 = 16 EXACT + 6 gate fails + 0 new);
+    p5 kept-jsonl verdicts re-counted 12/4/0): all
+    subagent rulings hold, NO flips — 30 ruled out (26
+    direct + 4 p5 cannot_tells resolved consistent cross-
+    file via agent_core/client.py — the module docstring's
+    DaemonConnection claims at lines 4/6/8/105: the
+    docstring is ACCURATE). The RETURN's single "Confirmed"
+    ([W][Low] over p5:4/6/8/105) re-adjudicated as the
+    cannot_tell-resolution block mislabeled as a finding —
+    the W1–W4 class requires an in-repo comment
+    affirmatively asserting PRESENT in-repo behavior,
+    falsified by a direct read; none exists — reclassified
+    non-finding, no findings-table entry. Final tallies: 30
+    leads = 0 findings + 30 ruled out (p2:5 + p3:4 + p4:5 +
+    p5:16). State files updated (findings.md Status
+    30→31 + session.py status paragraph + FULLY-
+    adjudicated line + citation base 36065d1→3c300b2 +
+    the Ruled-out bullet + Not-yet-covered 22→21 +
+    session.py in the complete-files list + Inventory
+    quality p2 part-B create_task mislabel instance #2 +
+    p4 kind "db"/target "computed" over-labels instances
+    #14–#18 + checklist line marked [x];
+    established_context.md dispatch-31 block appended — now
+    2896 lines, so the NEXT dispatch's brief must verify
+    the new wc -l; this entry). Gate: pytest --collect-only
+    -q = 670. Commit: audit docs only (findings.md,
+    notes.md, established_context.md,
+    pare_tui_session.1.verified.md); the 4 untracked
+    leftovers stay untracked; out/ stays gitignored. Tally:
+    31 of 52 closed; fully adjudicated files now 21
+    (pare/agent.py A1; pare/tui/app.py zero; pare/tui/
+    panes/uart.py A2; pare/tui/daemon_lifecycle.py zero;
+    scripts/smoke_worker_commands.py Q1; scripts/
+    live_worker_lifecycle.py zero; bench/status_server.py
+    Q2; pare/tui/panes/base.py zero; pare/commands/
+    health.py W1; pare/project_slug.py zero;
+    pare/arcticbase.py zero; scripts/smoke_networked_frida.
+    py Q3; pare/capture_store.py zero; pare/handback.py
+    zero; pare/tui/sources/mcp_console.py A3;
+    pare/commands/worker.py W2+W3; pare/tui/widgets/
+    transcript.py zero; pare/heartbeat.py W4;
+    pare/repeat_guard.py zero; pare/commands/mitm.py zero;
+    pare/tui/session.py zero). Next dispatch 32/52:
+    pare/tools/read_vault_doc.py (26 leads: p2(2)+p4(1)+
+    p5(23) — HAS p4 leads (p1 and p3 are {"none": true}) —
+    include the p4 schema in the brief); re-check the egpu
+    slot first.
 
 ## Inventory quality
 
