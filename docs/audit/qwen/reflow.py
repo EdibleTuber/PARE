@@ -35,20 +35,64 @@ def prose(line: str) -> str:
     return norm(s)
 
 def reassemble(rejects: pathlib.Path) -> tuple[list[dict], list[dict]]:
-    """Return (objects reassembled from not_json fragments, other reject rows)."""
+    """Return (objects reassembled from not_json fragments, other reject rows).
+
+    The fragments are field-per-line pieces of pretty-printed JSON, in stream
+    order, so concatenating and parsing recovers the objects. Two things make a
+    single accumulate-and-try loop insufficient, both observed in the real
+    output:
+
+    - several objects can arrive with no separator, so one buffer holds more
+      than one object (raw_decode is used to take them one at a time); and
+    - one malformed object POISONS everything after it if the buffer is never
+      reset: a model that emitted a docstring's closing triple quote inside a
+      quoted value, unescaped, produced a buffer that could never parse, and
+      the two valid objects that followed it were silently swallowed into the
+      tail (p5_claims__pare_tui_widgets_statusbar, line 92).
+
+    So on a hard parse failure this resyncs to the next plausible object start
+    and keeps going, and reports whatever still cannot be parsed. Anything
+    reported is a real reject to look at by hand, not an artifact of the
+    reader.
+    """
     rows = [json.loads(l) for l in rejects.read_text().splitlines() if l.strip()]
     frags = [r["raw"] for r in rows if r.get("reason") == "not_json"]
     other = [r for r in rows if r.get("reason") != "not_json"]
+    dec = json.JSONDecoder()
     buf, objs = "", []
-    for t in frags:
-        buf += t
-        try:
-            objs.append(json.loads(buf)); buf = ""
-        except Exception:
-            pass
+    def drain(buf: str) -> str:
+        """Take every complete object off the front of buf; return the rest."""
+        while True:
+            s = buf.lstrip()
+            if not s:
+                return ""
+            try:
+                obj, idx = dec.raw_decode(s)
+            except ValueError:
+                return s
+            objs.append(obj)
+            buf = s[idx:]
+    for frag in frags:
+        buf = drain(buf + frag)
     if buf.strip():
-        other.append({"reason": "unreassembled_tail", "raw": buf})
+        # Resync: a poisoned prefix must not consume the objects behind it.
+        rest = buf
+        while True:
+            m = re.search(r'\}?\s*\{\s*"', rest[1:])
+            if not m:
+                break
+            cut = 1 + m.start() + (m.group().index("{"))
+            bad, rest = rest[:cut], rest[cut:]
+            if bad.strip():
+                other.append({"reason": "unparseable_fragment", "raw": bad.strip()})
+            rest = drain(rest)
+            if not rest.strip():
+                rest = ""
+                break
+        if rest.strip():
+            other.append({"reason": "unparseable_fragment", "raw": rest.strip()})
     return objs, other
+
 
 def locate(quote: str, src: list[str], max_span: int = 8) -> tuple[int, int] | None:
     """Minimal 1-indexed [start, end] whose normalized join contains the quote."""
