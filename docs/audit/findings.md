@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 34 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 35 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -285,6 +285,51 @@ verdict "consistent") — not a verification gap, no lost
 leads, no new leads; deferred to the step-8 manual
 p5-rejects review (dispatch-32 precedent); p1/p2/p3
 rejects 0 bytes.
+`pare/tui/sources/fake_console.py` (single task, 22
+leads: p3(17)+p5(5); p1/p2/p4 are `{"none": true}`
+(15 bytes each), verified pre-dispatch) → no
+findings, all 22 ruled out: p3 17/17 — the file is a
+purely synchronous in-memory double: 8 `__init__`
+constructor assignments (:33–:40), sync methods
+feed/drop/gap/die/fail_next_read/fail_next_send
+(:44/:52/:56/:64/:67/:70), and 4 `async def` bodies
+(attach/status/send/read, :73/:76/:79/:85) that
+contain no awaits (grep await|asyncio|Lock|thread|
+Thread = 0); no await sits between any read and its
+dependent write, including the :52 read-modify-write
+and the :81/:87 one-shot flags (each read and
+cleared in a single tuple assignment). p5 5/5 — raw
+tallies over kept jsonl consistent=4/contradicted=0/
+cannot_tell=1 (EXACT); :19/:20/:47/:49 all verified
+TRUE (synthesis full re-read, all 108 lines); :50
+cannot_tell stands — the cross-file referent
+(pare_hardware_mcp/ringbuffer.py:173-182, cited
+in-tree at :12-13) is absent from the repo, the
+venv, and the ArcticBase checkout, and the :52 clamp
+implements the stated constraint. 21st subagent
+write denial — report returned in full in the RETURN
+and persisted by synthesis after re-adjudication +
+full 108-line re-read (every in-file cite verified;
+no subagent ruling flipped). RETURN "Ruled out: 17
+leads" = 20th recorded RETURN miscount (the body
+covers all 22 — the 5 p5 entries were parked in the
+subagent's Notes and moved to Ruled-out per house
+style); the RETURN's p5 raw tallies
+(consistent=4/contradicted=0/cannot_tell=1) EXACT
+against the kept jsonl. Rejects: the p5 rejects file
+(7913 bytes / 108 `not_json` line-fragments)
+reassembles to 12 objects = the 5 kept leads (1:1
+except `file`) + 7 extras — six `dropped`-bullet
+sub-claims (rejects line attribution :16 ×3 and
+:17 ×3, over source docstring :15–:18) + one
+class-docstring claim (rejects line :30, the class
+docstring at :29–:30; its raw quote line carries an
+unescaped `"""`, the only object that does not
+strictly re-parse); 11 consistent + 1 cannot_tell;
+not a verification gap, no lost leads, no new leads;
+deferred to the step-8 manual p5-rejects review
+(dispatch-32 precedent); p1/p2/p3/p4 rejects 0
+bytes.
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -324,13 +369,16 @@ adjudicated too — all 24 leads (plus 1 recovered p3
 rejects fragment); zero findings (23rd file).
 `pare/tui/prefs.py` is FULLY adjudicated too — all 22
 leads; zero findings (24th file).
+`pare/tui/sources/fake_console.py` is FULLY
+adjudicated too — all 22 leads; zero findings
+(25th file).
 Steps 3–8 pending (see
 "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `53a63f8`), so the tree is code-identical, and the
+time of writing HEAD is `d417ea4`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -1983,6 +2031,121 @@ under `docs/audit/qwen/verified/`.
    against the kept jsonl. **pare/tui/prefs.py
    complete: 22/22 leads adjudicated; zero findings
    (24th file fully adjudicated).**
+  - `pare/tui/sources/fake_console.py` (dispatch 35,
+   single task, 22 leads: p3(17)+p5(5); p1/p2/p4 are
+   `{"none": true}` (15 bytes each), verified pre-
+   dispatch) → no findings, all 22 ruled out: p3
+   17/17 — the file is a purely synchronous in-
+   memory double (sync-only TUI; the
+   transcript.py/repeat_guard.py/prefs.py
+   precedent): the 8 `__init__` constructor
+   assignments — p3:33 `self._session = session`,
+   p3:34 `self._buf = bytearray()`, p3:35
+   `self._oldest_retained = 0`, p3:36
+   `self._gaps: list[dict] = []`, p3:37
+   `self._alive = True`, p3:38 `self._fail_read:
+   Exception | None = None`, p3:39 `self._fail_send:
+   Exception | None = None`, p3:40 `self.sent:
+   list[bytes] = []` — single-threaded construction,
+   no awaits; p3:44 `self._buf.extend(data)` in
+   purely synchronous `feed`; p3:52
+   `self._oldest_retained = min(head,
+   self._oldest_retained + n)` is a read-modify-
+   write on one line in synchronous `drop`; p3:56
+   `self._gaps.append({...})` single append in sync
+   `gap`; p3:64 `self._alive = False` in sync `die`;
+   p3:67 `self._fail_read = exc` in sync
+   `fail_next_read`; p3:70 `self._fail_send = exc`
+   in sync `fail_next_send`; p3:81
+   `exc, self._fail_send = self._fail_send, None`
+   one-shot flag read and cleared in a single tuple
+   assignment in `send`; p3:83
+   `self.sent.append(bytes(data))` single append in
+   `send`; p3:87 `exc, self._fail_read =
+   self._fail_read, None` one-shot flag read and
+   cleared in a single tuple assignment in `read`;
+   no awaits anywhere — the 4 `async def` bodies
+   (attach/status/send/read, :73/:76/:79/:85)
+   contain no awaits (grep await|asyncio|Lock|
+   thread|Thread = 0 over the file), so no await
+   sits between any read and its dependent write.
+   p5 5/5 — raw tallies over kept jsonl
+   consistent=4/contradicted=0/cannot_tell=1
+   (EXACT), verified by synthesis full re-read (all
+   108 lines, every in-file cite): p5:19
+   consistent, TRUE — `gap` builds exactly the
+   documented dict shape (at_cursor/duration_s/
+   reason/in_progress, :56–:61); p5:20 consistent,
+   TRUE — :98 filters to gaps whose at_cursor falls
+   in the read's byte window,
+   `start <= g["at_cursor"] <= next_cursor` (the
+   inclusive end next_cursor is the read's terminal
+   cursor — the interval it traversed — matching
+   the docstring; not a contradiction, no W
+   finding); p5:47 consistent, TRUE — `drop`
+   advances oldest_retained by n (:51–:52),
+   evicting from the front of the buffer; p5:49
+   consistent, TRUE — :52 clamps with min(head,
+   ...) so oldest_retained can never run ahead of
+   head; p5:50 cannot_tell — rationale comment; the
+   cross-file referent
+   (pare_hardware_mcp/ringbuffer.py:173-182, cited
+   in-tree at :12-13; no lead cites :12-13) is
+   absent from the repo, the venv, and the
+   ArcticBase checkout (confirmatory find returned
+   nothing); the :52 clamp implements the stated
+   constraint, so the in-repo comment is not
+   falsified by a direct read — no W finding. Quote
+   check 22/22 hits, 0 mismatches, 0 NOTEs (+ 4/4
+   p5 evidence hits; scratch
+   /tmp/opencode/pare-audit/
+   quote_check_fake_console35.py). Rejects: the p5
+   rejects file (7913 bytes / 108 `not_json`
+   line-fragments) reassembles to 12 objects = the
+   5 kept leads (1:1 except `file`) + 7 extras —
+   six `dropped`-bullet sub-claims (rejects line
+   attribution :16 ×3 and :17 ×3, over source
+   docstring :15–:18 — pure function of (cursor,
+   oldest_retained); recomputed on every read; does
+   not drain to zero after being reported; the
+   counted bytes are excluded from data; they fell
+   off the front of the ring buffer; they were
+   never returned) + one class-docstring claim
+   (rejects line :30, the class docstring at
+   :29–:30 — read() reports the scripting
+   conditions the way console_read would; its raw
+   quote line carries an unescaped `"""`, the
+   only object that does not strictly re-parse); 11
+   consistent + 1 cannot_tell; not a verification
+   gap, no lost leads, no new leads; left untouched
+   for the step-8 manual p5-rejects review
+   (dispatch-32 precedent). p1/p2/p3/p4 rejects 0
+   bytes. Slot re-check: 16th recorded slot
+   deviation — via direct llama-server queries
+   (egpu :8084, main :8081) instead of the manager
+   /v1/models (:11434): the manager token file
+   /etc/llama/manager-token.env is 640
+   root:_llama-mgr, unreadable as `edible` (its
+   not-world-readable state itself satisfies the S
+   drift check); Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+   loaded on the egpu, Qwen3.8-27B-UD-Q6_K on
+   main, gemma-4-26b-a4b-it-q4_k_m unloaded;
+   reviewer-egpu pinned to the loaded Qwen3.6 — no
+   impact; proceeded per the dispatch-19 precedent.
+   21st subagent write denial (21 denied vs 4
+   non-denied) — report returned in full in the
+   RETURN and persisted by synthesis after
+   re-adjudication + full 108-line re-read (every
+   in-file cite verified; no subagent ruling
+   flipped). RETURN "Ruled out: 17 leads" = 20th
+   recorded miscount (the body covers all 22 — the
+   5 p5 entries were parked in the subagent's Notes
+   and moved to Ruled-out per house style); the
+   RETURN's p5 raw tallies (consistent=4/
+   contradicted=0/cannot_tell=1) EXACT against the
+   kept jsonl. **pare/tui/sources/fake_console.py
+   complete: 22/22 leads adjudicated; zero findings
+   (25th file fully adjudicated).**
 
 ## Inventory quality
 
@@ -2101,7 +2264,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 18 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 17 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -2125,7 +2288,9 @@ stopped — cite the commands there):
   `pare/tools/read_vault_doc.py` complete — zero
   findings; `scripts/check_arcticbase_md_escaping.py`
   complete — zero findings; `pare/tui/prefs.py`
-  complete — zero findings).
+  complete — zero findings;
+  `pare/tui/sources/fake_console.py` complete — zero
+  findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -2660,7 +2825,7 @@ notes.md: the earlier transcript of this list had dropped
   (22nd file)**
 - [x] `scripts/check_arcticbase_md_escaping.py` p2(2)+p3(5)+p5(17)=24
 - [x] `pare/tui/prefs.py` p2(8)+p3(1)+p4(9)+p5(4)=22
-- [ ] `pare/tui/sources/fake_console.py` p3(17)+p5(5)=22
+- [x] `pare/tui/sources/fake_console.py` p3(17)+p5(5)=22
 - [ ] `pare/tools/static_analyze.py` p2(1)+p4(2)+p5(18)=21
 - [ ] `pare/tools/_http.py` p1(5)+p4(3)+p5(12)=20
 - [ ] `pare/tools/publish_finding.py` p2(2)+p4(6)+p5(9)=17

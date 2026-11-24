@@ -2009,6 +2009,146 @@ inference-server audit. This file is the handoff state for a fresh session.
     in the brief); re-check the egpu slot first; the
     brief must verify the NEW established_context.md
     wc -l.
+  - 2026-11-24: dispatch 35/52 closed — pare/tui/
+    sources/fake_console.py (22 leads: p3:17 +
+    p5:5, single task 1/1; p1/p2/p4 = {"none":
+    true} (15 bytes each), verified pre-dispatch).
+    One foreground reviewer-egpu (session
+    ses_df3d7939dffe7Z676qG4TnYeKi). Carry-BY-
+    REFERENCE deviation again: the brief instructs
+    the reviewer to read
+    docs/audit/qwen/verified/
+    established_context.md in full and verify
+    wc -l = 3224 before adjudicating (user-approved
+    deviation since dispatch 22; 3224 verified
+    exactly at dispatch and confirmed in the
+    RETURN). egpu slot check:
+    Qwen3.6-35B-A3B-UD-IQ4_NL_XL loaded on egpu
+    (P40); Qwen3.8-27B-UD-Q6_K on main;
+    gemma-4-26b-a4b-it-q4_k_m unloaded — 16th
+    recorded slot deviation; proceeded per the
+    dispatch-19 precedent (no impact — reviewer-
+    egpu is pinned to the loaded Qwen3.6). METHOD
+    NOTE: the re-check ran via direct llama-server
+    queries (egpu :8084, main :8081) instead of
+    the manager /v1/models (:11434) — the manager
+    token file /etc/llama/manager-token.env is 640
+    root:_llama-mgr, unreadable as `edible` (its
+    not-world-readable state itself satisfies the
+    S drift check). NO ArcticBase grant needed:
+    the single cannot_tell (p5:50) references
+    pare_hardware_mcp/ringbuffer.py, absent from
+    the repo, the venv, and the ArcticBase
+    checkout (confirmed by find) — stands as
+    cannot_tell. Pre-dispatch quote check 22/22
+    hits, 0 mismatches, 0 NOTEs (+ 4/4 p5 evidence
+    hits; scratch /tmp/opencode/pare-audit/
+    quote_check_fake_console35.py). Rejects
+    characterization (pre-dispatch, mechanical):
+    the p5 rejects file is 7913 bytes / 108
+    not_json line-fragments that reassemble to 12
+    objects = the 5 kept leads (1:1 except
+    `file`) + 7 extras — six `dropped`-bullet
+    sub-claims (rejects line attribution :16 ×3
+    and :17 ×3, over source docstring :15–:18:
+    pure function of (cursor, oldest_retained);
+    recomputed on every read; does not drain to
+    zero after being reported; the counted bytes
+    are excluded from data; they fell off the front
+    of the ring buffer; they were never returned) +
+    one class-docstring claim (rejects line :30,
+    the class docstring at :29–:30: read() reports
+    the scripting conditions the way
+    console_read would; its raw quote line carries
+    an unescaped `"""`, the only object that does
+    not strictly re-parse); 11 consistent + 1
+    cannot_tell; not a verification gap, no lost
+    leads, no new leads; deferred to the step-8
+    manual p5-rejects review (dispatch-32
+    precedent). p1/p2/p3/p4 rejects 0 bytes.
+    Citation base: d417ea4 (the docs-only
+    dispatch-34 closeout commit; 0 commits touch
+    pare/ bench/ scripts/ since 050751e, so tree
+    code-identical); the live citation base moves
+    53a63f8→d417ea4 with this closeout. Subagent
+    RETURN: write DENIED — 21st denied write of
+    the audit (21 denied vs 4 non-denied); the
+    full report was returned in the RETURN; "Ruled
+    out: 17 leads" = 20th recorded RETURN miscount
+    (the body covers all 22 — the 5 p5 entries
+    were parked in the subagent's Notes and moved
+    into Ruled-out per house style); "p5 verdicts
+    seen (raw tallies over kept jsonl):
+    consistent=4, contradicted=0, cannot_tell=1"
+    EXACT against the kept jsonl; "Quote/schema
+    mismatches: none"; "Unverifiable: none".
+    Synthesis re-adjudication (the report never
+    landed on disk — write denied): FULL RE-READ
+    of the 108-line source (all in-file cites
+    verified; grep for await|asyncio|Lock|thread|
+    Thread = 0, backing the sync-only-TUI p3
+    ruling — the four `async def` bodies at
+    :73/:76/:79/:85 are fully synchronous) —
+    spot-checks p3:44, p3:52, p3:81, p3:87,
+    p5:19, p5:20, p5:47, p5:49, p5:50 all hold;
+    NO subagent ruling was flipped. p5:20 nuance
+    judged not a W finding: the inclusive end of
+    the :98 filter is next_cursor, the read's
+    terminal cursor — the interval it traversed —
+    so a gap recorded exactly at the terminal
+    cursor is reported by that read; that matches
+    the docstring. p5:50 cannot_tell confirmed:
+    the cross-file referent
+    (pare_hardware_mcp/ringbuffer.py:173-182,
+    cited in-tree at :12-13; no lead cites
+    :12-13) is absent from the repo, the venv, and
+    the ArcticBase checkout (confirmatory find
+    returned nothing); the :52 clamp implements
+    the stated constraint; no contradiction.
+    Report persisted by synthesis to
+    docs/audit/qwen/verified/
+    pare_tui_sources_fake_console.1.verified.md.
+    State updates: findings.md (tally 35 of 52;
+    Status entry; FULLY-adjudicated paragraph —
+    25th file; citation base 53a63f8→d417ea4;
+    Ruled-out bullet; Not-yet-covered 17 of 52;
+    checklist ticked); established_context.md
+    dispatch-35 block appended — now 3365 lines,
+    so the NEXT dispatch's brief must verify the
+    new wc -l; this entry). Gate: pytest
+    --collect-only -q = 670. Commit: audit docs
+    only (findings.md, notes.md,
+    established_context.md,
+    pare_tui_sources_fake_console.1.verified.md);
+    the 4 untracked leftovers stay untracked;
+    out/ stays gitignored. Tally: 35 of 52 closed;
+    fully adjudicated files now 25 (pare/agent.py
+    A1; pare/tui/app.py zero;
+    pare/tui/panes/uart.py A2;
+    pare/tui/daemon_lifecycle.py zero;
+    scripts/smoke_worker_commands.py Q1;
+    scripts/live_worker_lifecycle.py zero;
+    bench/status_server.py Q2;
+    pare/tui/panes/base.py zero;
+    pare/commands/health.py W1;
+    pare/project_slug.py zero; pare/arcticbase.py
+    zero; scripts/smoke_networked_frida.py Q3;
+    pare/capture_store.py zero; pare/handback.py
+    zero; pare/tui/sources/mcp_console.py A3;
+    pare/commands/worker.py W2+W3;
+    pare/tui/widgets/transcript.py zero;
+    pare/heartbeat.py W4; pare/repeat_guard.py
+    zero; pare/commands/mitm.py zero;
+    pare/tui/session.py zero;
+    pare/tools/read_vault_doc.py zero;
+    scripts/check_arcticbase_md_escaping.py zero;
+    pare/tui/prefs.py zero;
+    pare/tui/sources/fake_console.py zero). Next
+    dispatch 36/52: pare/tools/static_analyze.py
+    (21 leads: p2(1)+p4(2)+p5(18) — HAS p4 leads;
+    include the p4 schema in the brief); re-check
+    the egpu slot first; the brief must verify the
+    NEW established_context.md wc -l.
 
 ## Inventory quality
 

@@ -3222,3 +3222,144 @@ NOW FULLY ADJUDICATED (24th file).
   is the docs-only dispatch-33 closeout). Do not
   re-file any of the 22 leads; zero findings for this
   file.
+
+pare/tui/sources/fake_console.py (dispatch 35,
+task 1/1 — 22 leads: p3(17)+p5(5); p1/p2/p4 are
+`{"none": true}` (15 bytes each), verified pre-
+dispatch; report
+docs/audit/qwen/verified/
+pare_tui_sources_fake_console.1.verified.md,
+persisted by synthesis after re-adjudication —
+21st denied write): zero findings, all 22 ruled
+out. FILE NOW FULLY ADJUDICATED (25th file).
+
+- Rulings (22 closed, all ruled out; no re-filing):
+  p3 17/17 — the file is a purely synchronous
+  in-memory double (sync-only TUI; the
+  transcript.py / repeat_guard.py / prefs.py
+  precedent): the 8 `__init__` constructor
+  assignments (p3:33 `self._session = session`,
+  p3:34 `self._buf = bytearray()`, p3:35
+  `self._oldest_retained = 0`, p3:36
+  `self._gaps: list[dict] = []`, p3:37
+  `self._alive = True`, p3:38 `self._fail_read:
+  Exception | None = None`, p3:39 `self._fail_send:
+  Exception | None = None`, p3:40 `self.sent:
+  list[bytes] = []`) are construction-time only,
+  single-threaded, no awaits; p3:44
+  `self._buf.extend(data)` in purely synchronous
+  `feed` (no lock, no awaits between read and
+  write); p3:52 `self._oldest_retained = min(head,
+  self._oldest_retained + n)` is a read-modify-
+  write on one line in synchronous `drop` (no
+  awaits between the read and the write); p3:56
+  `self._gaps.append({...})` single append in
+  synchronous `gap`; p3:64 `self._alive = False` in
+  synchronous `die`; p3:67 `self._fail_read = exc`
+  in synchronous `fail_next_read`; p3:70
+  `self._fail_send = exc` in synchronous
+  `fail_next_send`; p3:81 `exc, self._fail_send =
+  self._fail_send, None` — one-shot flag read and
+  cleared in a single tuple assignment in `send`
+  (no awaits between the read and the clear);
+  p3:83 `self.sent.append(bytes(data))` — single
+  append in `send`, no awaits; p3:87
+  `exc, self._fail_read = self._fail_read, None` —
+  one-shot flag read and cleared in a single tuple
+  assignment in `read` (no awaits between the read
+  and the clear). All four `async def` bodies
+  (attach/status/send/read, :73/:76/:79/:85) are
+  fully synchronous — grep await|asyncio|Lock|
+  thread|Thread = 0 over the file, so no await
+  sits between any read and its dependent write.
+  p5 5/5 — raw tallies over kept jsonl
+  consistent=4 / contradicted=0 / cannot_tell=1
+  (EXACT): p5:19 consistent, TRUE — `gap` builds
+  exactly the documented dict shape (at_cursor /
+  duration_s / reason / in_progress, :56–:61);
+  p5:20 consistent, TRUE — :98 filters to gaps
+  whose at_cursor falls in the read's byte window
+  (`start <= g["at_cursor"] <= next_cursor`); the
+  inclusive end next_cursor is the read's terminal
+  cursor — the interval it traversed — matching
+  the docstring, so not a contradiction, no W
+  finding; p5:47 consistent, TRUE — `drop`
+  advances oldest_retained by n (:51–:52),
+  evicting from the front of the buffer; p5:49
+  consistent, TRUE — :52 clamps with min(head,
+  ...) so oldest_retained can never run ahead of
+  head; p5:50 cannot_tell — rationale comment; the
+  cross-file referent
+  (pare_hardware_mcp/ringbuffer.py:173-182, cited
+  in-tree at :12-13; no lead cites :12-13) is
+  absent from the repo, the venv, and the
+  ArcticBase checkout (confirmatory find returned
+  nothing); the :52 clamp implements the stated
+  constraint, so the in-repo comment is not
+  falsified by a direct read — no W finding.
+
+- Audit record: established_context.md wc -l
+  verified 3224 before adjudicating (brief
+  requirement; also confirmed in the RETURN);
+  after this append the file ends at line 3365 —
+  the next dispatch's brief must verify that new
+  wc -l. Quote check 22/22 hits, 0 mismatches, 0
+  NOTEs (+ 4/4 p5 evidence hits; scratch
+  /tmp/opencode/pare-audit/
+  quote_check_fake_console35.py). Rejects: the p5
+  rejects file (7913 bytes / 108 `not_json`
+  line-fragments) reassembles to 12 objects = the
+  5 kept leads (1:1 except `file`) + 7 extras —
+  six `dropped`-bullet sub-claims (rejects line
+  attribution :16 ×3 and :17 ×3, over source
+  docstring :15–:18 — pure function of (cursor,
+  oldest_retained); recomputed on every read; does
+  not drain to zero after being reported; the
+  counted bytes are excluded from data; they fell
+  off the front of the ring buffer; they were
+  never returned) + one class-docstring claim
+  (rejects line :30, the class docstring at
+  :29–:30 — read() reports the scripting
+  conditions the way console_read would; its raw
+  quote line carries an unescaped `"""`, the only
+  object that does not strictly re-parse); 11
+  consistent + 1 cannot_tell (the :50 rationale
+  duplicate); not a verification gap, no lost
+  leads, no new leads; left untouched for the
+  step-8 manual p5-rejects review (dispatch-32
+  precedent). p1/p2/p3/p4 rejects 0 bytes.
+  Subagent RETURN: write DENIED — 21st of the
+  audit (21 denied vs 4 non-denied); the full
+  report was returned in the RETURN; "Ruled out:
+  17 leads" = 20th recorded RETURN miscount (the
+  body covers all 22 — the 5 p5 entries were
+  parked in the subagent's Notes and moved into
+  Ruled-out per house style); "p5 verdicts seen
+  (raw tallies over kept jsonl): consistent=4,
+  contradicted=0, cannot_tell=1" EXACT against
+  the kept jsonl; "Quote/schema mismatches: none";
+  "Unverifiable: none"; synthesis spot-checks
+  (p3:44, p3:52, p3:81, p3:87, p5:19, p5:20,
+  p5:47, p5:49, p5:50) all hold — no subagent
+  ruling was flipped; synthesis full re-read of
+  all 108 lines (every p3 write line
+  :33–:40/:44/:52/:56/:64/:67/:70/:81/:83/:87 and
+  all 5 p5 leads). Slot state:
+  Qwen3.6-35B-A3B-UD-IQ4_NL_XL on egpu (used),
+  Qwen3.8-27B-UD-Q6_K main,
+  gemma-4-26b-a4b-it-q4_k_m unloaded — 16th
+  recorded slot deviation; the re-check ran via
+  direct llama-server queries (egpu :8084, main
+  :8081) instead of the manager /v1/models
+  (:11434) — the manager token file
+  /etc/llama/manager-token.env is 640
+  root:_llama-mgr, unreadable as `edible` (its
+  not-world-readable state itself satisfies the S
+  drift check); proceeded per dispatch-19
+  precedent (no impact — reviewer-egpu is pinned
+  to the loaded Qwen3.6). Citation base
+  53a63f8→d417ea4 (tree code-identical; 0 commits
+  touch pare/ bench/ scripts/ since 050751e;
+  d417ea4 is the docs-only dispatch-34 closeout).
+  Do not re-file any of the 22 leads; zero
+  findings for this file.
