@@ -3563,3 +3563,71 @@ out. FILE NOW FULLY ADJUDICATED (26th file).
   050751e; cdb9721 is the docs-only
   dispatch-35 closeout). Do not re-file any of
   the 21 leads; zero findings for this file.
+
+pare/tools/_http.py (dispatch 37, task 1/1 — 21
+leads: 20 kept p1(5)+p4(3)+p5(12) + 1 recovered
+pre-dispatch from the p1 rejects file; p2/p3 are
+`{"none": true}` (15 bytes each), verified
+pre-dispatch; report
+docs/audit/qwen/verified/pare_tools__http.1.verified.md,
+persisted by synthesis after re-adjudication —
+23rd denied write): zero findings, all 21 ruled
+out. FILE NOW FULLY ADJUDICATED (27th file).
+
+- Rulings (21 closed, all ruled out; no
+  re-filing):
+  p1:37 `httpx.AsyncClient(timeout=timeout_s)`
+  SETS a 30.0 s per-request bound (:35 default);
+  p1:61/:62 are parameter defaults
+  (poll_interval_s 5.0, timeout_s 1800.0);
+  p1:70 is arithmetic (deadline = now + timeout);
+  p1:84 is the deadline test itself. None is a
+  wait. p1-rec:89 `await asyncio.sleep(
+  poll_interval_s)` is bounded and its enclosing
+  `while True` (:71) is bounded by the deadline
+  raise at :85.
+  p4:37 is zero-I/O construction (no connection
+  until a request). p4:44 (POST {base}/jobs) and
+  p4:53 (GET /jobs/{job_id}) are real effects and
+  are LOUD, not guarded: raise_for_status()
+  (:48/:54) RAISES, transport errors propagate,
+  and both escape to the executor catch-all
+  (agent_core executor.py:130-131) and surface to
+  the operator — the dispatch-36 mechanism, reused
+  here, not re-derived.
+  p5 11 consistent all TRUE (:3/:4/:5/:6/:8/:33/
+  :43/:52/:64/:67 ×2); p5:26 (JobResult docstring)
+  stands cannot_tell_from_this_file — the claim is
+  about the type's meaning to callers.
+
+- REUSABLE FACTS for later dispatches:
+  - The apk_re_agents HTTP client
+    (ApkReAgentsClient) is constructed ONCE per
+    daemon process at pare/agent.py:171-172, and
+    _http.py's `close()` (:39-40) has NO caller in
+    pare/. One unclosed httpx connection pool per
+    process, released at process exit, behind
+    `enable_apk_re_agents: bool = False`
+    (pare/config.py:37). Recorded as an
+    observation, below the finding bar — do not
+    re-file it as a leak; if a later dispatch finds
+    a per-CALL construction site, that IS new.
+  - p1 kind over-label is now a RECORDED CLASS,
+    the counterpart of the standing p4 one: in this
+    file 5 of 5 p1 leads cite non-waits (parameter
+    defaults, arithmetic, a conditional, a
+    bound-setting line). Judge the quote.
+  - REFLOWED-QUOTE REJECTS: a lead whose quote is a
+    docstring SENTENCE the source wraps across
+    lines fails the single-line citation gate and
+    lands in rejects, even though the claim is
+    real. Measured across the remaining tail, this
+    is not marginal: pare/tui/widgets/approval.py
+    keeps 1 of 11 claims and pare/tui/sources/
+    base.py 1 of 10. docs/audit/qwen/reflow.py maps
+    each such reject back to the minimal source
+    span whose whitespace-normalized join contains
+    the quote, so it can be dispatched as
+    p5-rec:<start>-<end> instead of deferred to the
+    step-8 manual review. Dispatches 38+ include
+    them in the brief.

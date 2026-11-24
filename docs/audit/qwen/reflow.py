@@ -1,0 +1,87 @@
+"""Resolve reflowed-quote rejects into citable leads.
+
+The inventory's citation gate (run_inventory.check_object) validates a lead by
+single-line substring match. A model that quotes a whole docstring SENTENCE the
+source wraps across several lines therefore fails the gate, and the lead lands
+in <pass>.rejects.jsonl -- even though the claim itself is about real code.
+
+This finds, for each such reject, the minimal span of source lines whose
+whitespace-normalized join contains the quote, so the lead can be dispatched
+with a citation a human (and a reviewer subagent) can check: p5-rec:<start>-<end>.
+
+Counts are not recorded here -- run it and read the output.
+"""
+from __future__ import annotations
+import json, pathlib, re, sys
+
+def norm(s: str) -> str:
+    return re.sub(r"\s+", " ", s.replace("—", "--").replace("’", "'")).strip()
+
+def reassemble(rejects: pathlib.Path) -> tuple[list[dict], list[dict]]:
+    """Return (objects reassembled from not_json fragments, other reject rows)."""
+    rows = [json.loads(l) for l in rejects.read_text().splitlines() if l.strip()]
+    frags = [r["raw"] for r in rows if r.get("reason") == "not_json"]
+    other = [r for r in rows if r.get("reason") != "not_json"]
+    buf, objs = "", []
+    for t in frags:
+        buf += t
+        try:
+            objs.append(json.loads(buf)); buf = ""
+        except Exception:
+            pass
+    if buf.strip():
+        other.append({"reason": "unreassembled_tail", "raw": buf})
+    return objs, other
+
+def locate(quote: str, src: list[str], max_span: int = 8) -> tuple[int, int] | None:
+    """Minimal 1-indexed [start, end] whose normalized join contains the quote."""
+    q = norm(quote)
+    if not q:
+        return None
+    nsrc = [norm(l) for l in src]
+    for span in range(1, max_span + 1):
+        for i in range(len(src) - span + 1):
+            if q in norm(" ".join(nsrc[i:i + span])):
+                return i + 1, i + span
+    return None
+
+def main(out_dir: str, stem: str, pas: str, srcpath: str) -> None:
+    out = pathlib.Path(out_dir)
+    src = pathlib.Path(srcpath).read_text().splitlines()
+    kept_f = out / f"{pas}__{stem}.jsonl"
+    kept = set()
+    if kept_f.exists():
+        for l in kept_f.read_text().splitlines():
+            if l.strip():
+                r = json.loads(l)
+                kept.add((r.get("line"), r.get("quote")))
+    objs, other = reassemble(out / f"{pas}__{stem}.rejects.jsonl")
+    extras, seen = [], set()
+    for o in objs:
+        if not isinstance(o, dict):
+            continue
+        key = (o.get("line"), o.get("quote"))
+        if key in kept or key in seen:
+            continue
+        seen.add(key); extras.append(o)
+    print(f"# {srcpath}  pass={pas}  kept={len(kept)}  reassembled={len(objs)}  "
+          f"extras_deduped={len(extras)}  other_rejects={len(other)}")
+    unresolved = 0
+    for o in extras:
+        span = locate(o.get("quote") or "", src)
+        cited = o.get("line")
+        if span is None:
+            unresolved += 1
+            print(f"  UNRESOLVED cited={cited} quote={norm(str(o.get('quote')))[:90]!r}")
+            continue
+        s, e = span
+        tag = "" if s == cited else f"  (cited :{cited})"
+        print(f"  {pas[:2]}-rec:{s}-{e}{tag}  verdict={o.get('verdict')}  "
+              f"claim={norm(str(o.get('claim')))[:100]!r}")
+    for r in other:
+        print(f"  OTHER[{r.get('reason')}] line={r.get('line')} "
+              f"quote={norm(str(r.get('quote') or r.get('raw')))[:80]!r}")
+    print(f"  resolved={len(extras)-unresolved} unresolved={unresolved}")
+
+if __name__ == "__main__":
+    main(*sys.argv[1:5])

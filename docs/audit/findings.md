@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 36 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 37 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -378,6 +378,53 @@ verification gap, no lost leads, no new leads;
 deferred to the step-8 manual p5-rejects review
 (dispatch-32 precedent); p1/p2/p3/p4 rejects 0
 bytes.
+`pare/tools/_http.py` (single task, 21 leads: 20 kept
+— p1(5)+p4(3)+p5(12) — plus 1 RECOVERED pre-dispatch
+from the p1 rejects file; p2/p3 are `{"none": true}`
+(15 bytes each), verified pre-dispatch) → no
+findings, all 21 ruled out. The recovered lead is a
+real `await asyncio.sleep(poll_interval_s)` cited at
+:88 when the statement is at :89 — the citation gate
+correctly rejected an unverifiable citation, so the
+lead was dispatched as p1-rec:89 rather than left to
+the step-8 review. p1 is a 5-of-5 kind over-label:
+not one p1 lead cites a wait (:61/:62 parameter
+defaults, :70 arithmetic, :84 the deadline test, :37
+the line that SETS the 30 s httpx bound) — the file's
+only real wait is the one the gate rejected. p4:37 is
+zero-I/O construction; the real effects :44/:53 are
+LOUD, not guarded — `raise_for_status()` (:48/:54)
+RAISES, transport errors propagate, and both escape
+to the executor catch-all (executor.py:130-131, the
+dispatch-36 mechanism) and surface to the operator.
+p5 12/12 — raw tallies over the kept jsonl
+consistent=11/contradicted=0/cannot_tell=1; the 11
+consistent all verified TRUE, and the single
+cannot_tell (p5:26, the JobResult docstring) STANDS —
+the claim is about what the type means to its
+callers, which this file cannot settle. 23rd subagent
+write denial — report returned in full in the RETURN
+and persisted by synthesis. TWO RETURN corrections:
+the p5 tally was reported 10/0/2 against a measured
+11/0/1 (p5:33 is `consistent` in the jsonl, and the
+RETURN's own Ruled-out line rules it out AS
+consistent, contradicting its own Notes) = 22nd
+recorded RETURN miscount; and "Ruled out: 21" covers
+20 in the body, with p5:26 left in Notes only (moved
+to Ruled-out per house style). No subagent ruling
+flipped. The brief's LIFECYCLE question went
+unanswered in the RETURN and was resolved by
+synthesis: the httpx.AsyncClient is built ONCE per
+daemon process (`pare/agent.py:171-172`) and
+`close()` (:39-40) has no caller in `pare/` — one
+unclosed connection pool per process, released at
+exit, behind a default-off integration; recorded as
+an observation, below the finding bar. Rejects: the
+p5 rejects file (7804 bytes / 108 `not_json`
+line-fragments) reassembles to exactly the 12 kept
+leads, 1:1, zero extras and zero unparsed tail — no
+lost leads; p2/p3/p4 rejects 0 bytes, and the p1
+rejects file is the 1 recovered lead above.
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -421,7 +468,10 @@ leads; zero findings (24th file).
 adjudicated too — all 22 leads; zero findings
 (25th file). `pare/tools/static_analyze.py` is FULLY
 adjudicated too — all 21 leads; zero findings
-(26th file).
+(26th file). `pare/tools/_http.py` is FULLY
+adjudicated too — all 21 leads (20 kept + 1
+recovered from the p1 rejects); zero findings
+(27th file).
 Steps 3–8 pending (see
 "Not yet covered").
 
@@ -2273,6 +2323,39 @@ under `docs/audit/qwen/verified/`.
    static_analyze.py complete: 21/21 leads
    adjudicated; zero findings (26th file fully
    adjudicated).**
+- `pare/tools/_http.py` (dispatch 37, task 1/1 — 21
+   leads: 20 kept p1(5)+p4(3)+p5(12) plus 1 recovered
+   pre-dispatch from the p1 rejects file; p2/p3 are
+   `{"none": true}` (15 bytes each), verified
+   pre-dispatch; report docs/audit/qwen/verified/
+   pare_tools__http.1.verified.md, persisted by
+   synthesis after re-adjudication — 23rd denied
+   write): zero findings, all 21 ruled out. p1 5-of-5
+   kind over-label (no p1 lead cites a wait; the only
+   wait, `await asyncio.sleep` :89, is the lead the
+   gate rejected for an off-by-one citation and was
+   dispatched as p1-rec:89). p4:37 zero-I/O
+   construction; :44/:53 loud-not-guarded —
+   `raise_for_status()` raises and the escape reaches
+   the executor catch-all (dispatch-36 mechanism).
+   p5 measured consistent=11/contradicted=0/
+   cannot_tell=1 vs the RETURN's 10/0/2 — 22nd
+   recorded RETURN miscount; "Ruled out: 21" covered
+   20 in the body (p5:26 parked in Notes, moved to
+   Ruled-out per house style). p5:26 stands
+   cannot_tell. LIFECYCLE resolved by synthesis (the
+   brief asked, the RETURN did not answer): the
+   httpx.AsyncClient is built once per process at
+   `pare/agent.py:171-172` and `close()` (:39-40) has
+   no caller in `pare/` — one unclosed pool per
+   process, released at exit, default-off
+   integration; observation, not a finding. Rejects:
+   the p5 rejects file (7804 bytes / 108 `not_json`
+   line-fragments) reassembles to exactly the 12 kept
+   leads, 1:1, zero extras, zero unparsed tail — no
+   lost leads. **pare/tools/_http.py complete: 21/21
+   leads adjudicated; zero findings (27th file fully
+   adjudicated).**
 
 ## Inventory quality
 
@@ -2391,7 +2474,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 16 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 15 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -2955,7 +3038,7 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/tui/prefs.py` p2(8)+p3(1)+p4(9)+p5(4)=22
 - [x] `pare/tui/sources/fake_console.py` p3(17)+p5(5)=22
 - [x] `pare/tools/static_analyze.py` p2(1)+p4(2)+p5(18)=21
-- [ ] `pare/tools/_http.py` p1(5)+p4(3)+p5(12)=20
+- [x] `pare/tools/_http.py` p1(5)+p4(3)+p5(12)=20 (+1 recovered from the p1 rejects = 21) — DONE: zero findings, all 21 ruled out (27th file)
 - [ ] `pare/tools/publish_finding.py` p2(2)+p4(6)+p5(9)=17
 - [ ] `pare/commands/_frida.py` p2(1)+p5(15)=16
 - [ ] `pare/tui/widgets/statusbar.py` p3(4)+p5(12)=16

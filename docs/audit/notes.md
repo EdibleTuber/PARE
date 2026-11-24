@@ -2274,6 +2274,148 @@ inference-server audit. This file is the handoff state for a fresh session.
     dispatch 37/52: pare/tools/_http.py (20
     leads: p1(5)+p4(3)+p5(12) — HAS p1 leads;
     include the p1 schema in the brief).
+  - 2026-11-24: dispatch 37/52 closed —
+    pare/tools/_http.py (21 leads: 20 kept
+    p1(5)+p4(3)+p5(12) + 1 RECOVERED pre-dispatch
+    from the p1 rejects file; p2/p3 = {"none":
+    true} (15 bytes each), verified pre-dispatch).
+    Zero findings, all 21 ruled out. FIRST
+    dispatch launched by the orchestrating session
+    itself under the 2026-11-24 handover:
+    `opencode run --agent reviewer-egpu -m
+    local/Qwen3.6-35B-A3B-UD-IQ4_NL_XL --auto`,
+    foreground, one request in flight. The
+    structural write gate HELD under --auto as
+    predicted: `✗ Write
+    docs/audit/qwen/verified/
+    pare_tools__http.1.verified.md failed /
+    Permission denied: edit` — 23rd denied write;
+    the reviewer returned the full report in its
+    RETURN and synthesis persisted it after
+    re-adjudication. (`--auto` auto-approves only
+    permissions that are not EXPLICITLY denied,
+    and reviewer-egpu's agent config denies edit
+    outside .superpowers/sdd/* — so automating the
+    launch did not weaken the gate. Confirmed by
+    observation, not by assumption.)
+    RECOVERED LEAD (new practice): the p1 rejects
+    file held exactly one row, reason
+    quote_mismatch — a real `await asyncio.sleep(
+    poll_interval_s)` lead cited at :88 when the
+    statement is at :89. The gate was RIGHT to
+    reject an unverifiable citation; the lead was
+    sound, so it went into the brief as p1-rec:89
+    with the corrected span rather than being
+    deferred to the step-8 review. This file's
+    dispatch therefore covered 21 leads, not 20.
+    TWO RETURN CORRECTIONS, both recorded classes:
+    (1) p5 tally reported consistent=10
+    cannot_tell=2 against a MEASURED consistent=11
+    contradicted=0 cannot_tell=1 — p5:33 is
+    `consistent` in the jsonl and the RETURN's own
+    Ruled-out line rules it out AS consistent,
+    contradicting its own Notes; 22nd recorded
+    RETURN miscount. (2) "Ruled out: 21" covered
+    20 in the body, p5:26 parked in Notes only —
+    moved to Ruled-out per house style. No
+    subagent ruling flipped.
+    SYNTHESIS RESOLVED WHAT THE RETURN SKIPPED:
+    the brief asked explicitly for the
+    httpx.AsyncClient LIFECYCLE behind p4:37 and
+    the RETURN answered only "zero-I/O
+    construction". Measured: the client is built
+    ONCE per daemon process at
+    pare/agent.py:171-172 (not per call) and
+    `close()` (_http.py:39-40) has NO caller
+    anywhere in pare/ (grep). One unclosed
+    connection pool per process, released at
+    process exit, behind
+    enable_apk_re_agents=False (pare/config.py:37)
+    — no accumulation, no operator-visible effect,
+    so recorded as an observation BELOW the
+    finding bar, not a Q finding. A later dispatch
+    finding a per-CALL construction site would be
+    new.
+    Pre-dispatch mechanical checks: quote check
+    20/20 kept leads, 0 mismatches; p5 evidence
+    11/11 of the 11 cited; p5 rejects 7804 bytes /
+    108 not_json line-fragments reassemble to
+    exactly the 12 kept leads, 1:1, zero extras,
+    zero unparsed tail — no lost leads;
+    p2/p3/p4 rejects 0 bytes. Citation base
+    050751e→b349c25, tree code-identical
+    (`git log --oneline 050751e..HEAD -- pare/
+    bench/ scripts/` returns nothing).
+    SLOT CHECK via the manager (the corrected
+    method, dispatch-36): Qwen3.6-35B-A3B-UD-
+    IQ4_NL_XL loaded_on=["egpu"] home_slot=egpu,
+    Qwen3.8-27B-UD-Q6_K on main, gemma unloaded.
+    Resident and idle = the requirement; under the
+    re-specified check this is NOT a deviation, so
+    the 17-dispatch run of deviation notes ends
+    here.
+    NEW FINDING ABOUT THE INVENTORY ITSELF —
+    REFLOWED-QUOTE REJECTS ARE NOT MARGINAL IN THE
+    TAIL. Measured across all 14 remaining files
+    (scratch census, grouped by each row's own
+    file field; quote hits 100% and evidence hits
+    100% on every kept set, and every file
+    reconciles with the findings.md checklist
+    exactly — 101 kept leads over the 14): several
+    files' rejects reassemble to objects that are
+    NOT in the kept set, because the model quoted
+    a docstring SENTENCE the source wraps across
+    lines and the single-line gate cannot validate
+    it. pare/tui/widgets/approval.py keeps 1 of 11
+    claims and pare/tui/sources/base.py keeps 1 of
+    10; pare/config.py 2 of 8, pare/cli.py 1 of 5
+    (3 of its extras are the same claim emitted
+    three times), pare/tools/publish_finding.py 9
+    of 11, pare/tui/widgets/statusbar.py 11 of 13
+    (+859 unparsed tail chars), pare/commands/
+    _frida.py 15 of 16. The deferral to the step-8
+    manual p5-rejects review (dispatch-32
+    precedent) was proportionate at a few
+    fragments against 40+ kept leads; at 1-of-11
+    it is not, and approval.py's unverified claims
+    are the SECURITY-shaped ones (critical never
+    offers approve-once; justification required;
+    Escape must deny; clip_args on
+    attacker-influenced bytes) — exactly the
+    step-7 X-surface walk targets. ACTION:
+    docs/audit/qwen/reflow.py committed this
+    dispatch — it reassembles a rejects file and
+    maps each extra to the minimal source span
+    whose whitespace-normalized join contains the
+    quote, so the lead is dispatchable as
+    p5-rec:<start>-<end>. Smoke-tested:
+    approval.py 9 of 10 resolved (1 genuinely
+    unresolvable), sources/base.py 9 of 9.
+    Dispatches 38+ carry these in the brief; the
+    step-8 manual review still owns anything
+    reflow.py cannot resolve. Tooling lives in the
+    repo, not /tmp (round-1 lesson).
+    Gate: pytest --collect-only -q = 670.
+    State updates: findings.md (tally 37 of 52;
+    Status per-file paragraph; FULLY-adjudicated
+    sentence — 27th file; Ruled-out entry;
+    Not-yet-covered 15 of 52; checklist ticked);
+    established_context.md dispatch-37 block
+    appended — now 3633 lines, so the NEXT
+    dispatch's brief must verify that wc -l; this
+    entry. Commit: audit docs + the one new audit
+    tool (findings.md, notes.md,
+    established_context.md,
+    pare_tools__http.1.verified.md, reflow.py); the
+    4 untracked leftovers stay untracked; out/
+    stays gitignored. Tally: 37 of 52 closed;
+    fully adjudicated files now 27
+    (+ pare/tools/_http.py zero). Next dispatch
+    38/52: pare/tools/publish_finding.py (17 kept
+    leads: p2(2)+p4(6)+p5(9) — HAS p2 and p4
+    leads; include both schemas — plus 2
+    reflow-resolved p5-rec leads from the rejects,
+    run reflow.py for the spans).
 
 ## Inventory quality
 
