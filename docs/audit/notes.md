@@ -2149,6 +2149,111 @@ inference-server audit. This file is the handoff state for a fresh session.
     include the p4 schema in the brief); re-check
     the egpu slot first; the brief must verify the
     NEW established_context.md wc -l.
+  - 2026-11-24: dispatch 36/52 closed —
+    pare/tools/static_analyze.py (21 leads:
+    p2(1)+p4(2)+p5(18), single task 1/1; p1/p3 =
+    {"none": true} (15 bytes each), verified
+    pre-dispatch). Zero findings, all 21 ruled
+    out. The reviewer run and adjudication were
+    completed in the prior session; the closeout
+    was INTERRUPTED before the ledger entry and
+    the commit (findings.md, the verified report
+    and the established_context.md dispatch-36
+    block were already written). RE-VERIFIED
+    MECHANICALLY before committing, from the kept
+    jsonl and the tree rather than from the
+    report: leads 21 (p2:1 + p4:2 + p5:18; p1/p3
+    none); p5 raw tallies consistent=12
+    contradicted=0 cannot_tell=6 (EXACT vs both
+    the report and the RETURN); quote check 21/21
+    hits, 0 mismatches; p5 rejects 12065 bytes /
+    171 not_json fragments as recorded; full
+    58-line source re-read, every ruling
+    re-checked; no ruling flipped. Load-bearing
+    cross-file cites re-verified against the
+    INSTALLED agent_core 1.13.0, not memory:
+    executor.py:130-131 is the catch-all
+    (`except Exception as exc:` / `return f"Error
+    in {name}: {exc}"`); base.py:28-30 carries
+    the "Unhandled exceptions are caught by the
+    executor and converted" contract;
+    _validate_requires (executor.py:66-73) tests
+    `hasattr` ONLY, so the default None
+    apk_re_agents_client passes registration and
+    the failure lands on :47 (AttributeError) →
+    executor catch-all, exactly as the p4:45
+    ruling states; the two RuntimeError raises
+    are _http.py:81 (state == "failed") and :85
+    (deadline) — the two docstring-declared modes
+    the :48 `except RuntimeError` guards.
+    Citation base re-checked: `git log --oneline
+    050751e..HEAD -- pare/ bench/ scripts/`
+    returns nothing, so the cited tree is
+    code-identical. Gate: pytest --collect-only
+    -q = 670.
+    SLOT CHECK — METHOD CORRECTED: the manager
+    /v1/models (:11434) IS queryable as `edible`
+    with the user token copy
+    ~/.config/llama/manager-token (the same file
+    opencode's own provider config reads). The
+    METHOD NOTEs from dispatches 33-36 that call
+    the token unreadable refer to
+    /etc/llama/manager-token.env (640
+    root:_llama-mgr); the direct llama-server
+    fallback (:8084/:8081) is NOT needed from
+    here on. Measured via the manager:
+    Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+    loaded_on=["egpu"], Qwen3.8-27B-UD-Q6_K on
+    main, gemma-4-26b-a4b-it-q4_k_m unloaded.
+    SLOT EXPECTATION RE-SPECIFIED (stop the
+    clock): the "egpu slot free" phrasing had
+    produced a recorded "deviation" on 17
+    consecutive dispatches while step 2's own
+    text in this file already states the
+    requirement is a LOADED, IDLE model. The
+    check is now: the reviewer model is resident
+    on egpu and no request is in flight. No
+    further deviation notes unless that fails.
+    HANDOVER (operator decision, 2026-11-24):
+    from this dispatch on the orchestrating
+    Claude session launches the reviewer itself
+    (`opencode run --agent reviewer-egpu -m
+    local/Qwen3.6-35B-A3B-UD-IQ4_NL_XL`,
+    foreground, one file at a time) and closes
+    the dispatch out, instead of the operator
+    couriering briefs and RETURNs. The
+    adjudicate-then-persist gate is UNCHANGED
+    and structural, not a prompt convention:
+    reviewer-egpu's agent config
+    (~/.config/opencode/agents/reviewer-egpu.md)
+    denies `edit` outside .superpowers/sdd/*, and
+    `--auto` auto-approves only permissions that
+    are not explicitly denied — so the reviewer
+    still cannot write into docs/audit/ and its
+    report still arrives in the RETURN for
+    re-adjudication. That gate is what has caught
+    the RETURN miscounts (21 recorded) and the
+    synthesis-side flips, so it stays. Escalate
+    to the operator on: any CONFIRMED finding,
+    any synthesis-side flip, any grant outside
+    the repo, any product-code change.
+    State updates: findings.md (tally 36 of 52;
+    Status entry; FULLY-adjudicated paragraph —
+    26th file; Ruled-out bullet; Not-yet-covered
+    16 of 52; checklist ticked);
+    established_context.md dispatch-36 block
+    appended — now 3565 lines, so the NEXT
+    dispatch's brief must verify that wc -l; this
+    entry. Commit: audit docs only (findings.md,
+    notes.md, established_context.md,
+    pare_tools_static_analyze.1.verified.md); the
+    4 untracked leftovers stay untracked; out/
+    stays gitignored. Tally: 36 of 52 closed;
+    fully adjudicated files now 26
+    (+ pare/tools/static_analyze.py zero). Next
+    dispatch 37/52: pare/tools/_http.py (20
+    leads: p1(5)+p4(3)+p5(12) — HAS p1 leads;
+    include the p1 schema in the brief).
 
 ## Inventory quality
 

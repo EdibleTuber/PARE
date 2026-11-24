@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 35 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 36 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -330,6 +330,54 @@ not a verification gap, no lost leads, no new leads;
 deferred to the step-8 manual p5-rejects review
 (dispatch-32 precedent); p1/p2/p3/p4 rejects 0
 bytes.
+`pare/tools/static_analyze.py` (single task, 21
+leads: p2(1)+p4(2)+p5(18); p1/p3 are `{"none": true}`
+(15 bytes each), verified pre-dispatch) → no
+findings, all 21 ruled out: p2:48 + p4:45/p4:47 —
+the `except RuntimeError` (:48) guards only the two
+docstring-declared failure modes (job failed / poll
+timeout, _http.py:81/:85); the other escapes
+(httpx.HTTPStatusError from raise_for_status
+_http.py:48/:54, transport errors, JSONDecodeError)
+are caught and converted by the executor's catch-all
+(agent_core/tools/executor.py:130-131) per the Tool
+base-class contract (agent_core/tools/base.py:28-30)
+→ surfaced to the operator, no crash, no silent
+loss; Q2 distinguished (its escape reached an
+unguarded do_GET with NO HTTP response — silent to
+the kiosk); the tool is unreachable by default
+(enable_apk_re_agents=False, config.py:37). p5
+18/18 — raw tallies over kept jsonl
+consistent=12/contradicted=0/cannot_tell=6 (EXACT);
+the 12 consistent all verified TRUE (synthesis full
+re-read, all 58 lines); 5 of the 6 cannot_tells
+resolved TRUE cross-file via the read-only grant to
+/mnt/secondary/apk-re-agents (HEAD 794844b, first
+use of this checkout) against the real pipeline file
+src/apk_re/coordinator/pipeline.py (findings under
+the shared volume :60 and :96-:119; AGENT_NAMES
+:26-:30; shared-volume→/work translate :135), 1
+(p5:26, a usage recommendation) stands cannot_tell.
+22nd subagent write denial — report returned in full
+in the RETURN and persisted by synthesis after
+re-adjudication + full 58-line re-read (every
+in-file cite verified; no subagent ruling flipped).
+RETURN "Ruled out: 9 leads" = 21st recorded RETURN
+miscount (the body covers all 21 — the 12 consistent
+p5 entries were parked in the subagent's Notes and
+moved to Ruled-out per house style); the RETURN's p5
+raw tallies (consistent=12/contradicted=0/
+cannot_tell=6) EXACT against the kept jsonl. Rejects:
+the p5 rejects file (12065 bytes / 171 `not_json`
+line-fragments) reassembles to 19 objects = the 18
+kept leads (1:1 stream-order-identical, no `file`) +
+1 extra (rejects line 22, a description claim whose
+quote carries a spurious `"""` → gate-fail;
+subsumed by the kept p5:23 lead); not a
+verification gap, no lost leads, no new leads;
+deferred to the step-8 manual p5-rejects review
+(dispatch-32 precedent); p1/p2/p3/p4 rejects 0
+bytes.
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -371,14 +419,16 @@ rejects fragment); zero findings (23rd file).
 leads; zero findings (24th file).
 `pare/tui/sources/fake_console.py` is FULLY
 adjudicated too — all 22 leads; zero findings
-(25th file).
+(25th file). `pare/tools/static_analyze.py` is FULLY
+adjudicated too — all 21 leads; zero findings
+(26th file).
 Steps 3–8 pending (see
 "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `d417ea4`), so the tree is code-identical, and the
+time of writing HEAD is `cdb9721`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -2146,6 +2196,83 @@ under `docs/audit/qwen/verified/`.
    kept jsonl. **pare/tui/sources/fake_console.py
    complete: 22/22 leads adjudicated; zero findings
    (25th file fully adjudicated).**
+- `pare/tools/static_analyze.py` (dispatch 36,
+   single task, 21 leads: p2(1)+p4(2)+p5(18);
+   p1/p3 are `{"none": true}` (15 bytes each),
+   verified pre-dispatch) → no findings, all 21
+   ruled out: p2:48 `except RuntimeError as exc:`
+   guards the two docstring-declared failure modes
+   (job state="failed" → RuntimeError _http.py:81-83;
+   poll deadline → RuntimeError _http.py:85-88); the
+   other escapes — httpx.HTTPStatusError from
+   `raise_for_status` (_http.py:48/:54), httpx
+   transport errors, `JSONDecodeError` from
+   `resp.json()` — are the documented
+   "caught by the executor" path, not a defect: the
+   Tool base-class contract (agent_core/tools/
+   base.py:28-30) requires errors to be returned as
+   descriptive strings and states "Unhandled
+   exceptions are caught by the executor and
+   converted", and the executor's catch-all
+   (agent_core/tools/executor.py:130-131) converts
+   any escape to `f"Error in static_analyze: {exc}"`
+   → surfaced to the operator, no crash, no silent
+   loss. Q2 distinguished: its escape terminated at
+   an unguarded do_GET with NO HTTP response
+   (silent to the kiosk); this escape is caught and
+   surfaced. The tool is unreachable by default
+   (enable_apk_re_agents=False, config.py:37; the
+   live daemon env carries only PARE_ARCTICBASE_URL
+   + PARE_MANAGER_TOKEN); Q/Low considered and not
+   filed — no operator-visible failure. p4:45 plain
+   attribute read (requires validated at
+   registration, executor.py:65-73; a None client
+   fails on :47 and is likewise caught + surfaced).
+   p4:47 the external effect is the HTTP POST /jobs
+   + poll loop (run_to_completion _http.py:57-89
+   via submit_job :42-49 / get_status :51-55); both
+   failure paths surfaced. p5 18/18 — raw tallies
+   over kept jsonl consistent=12/contradicted=0/
+   cannot_tell=6 (EXACT); all 12 consistent
+   verified TRUE (synthesis full re-read, all 58
+   lines); 5 of the 6 cannot_tells resolved TRUE
+   cross-file via the read-only grant to
+   /mnt/secondary/apk-re-agents (HEAD 794844b —
+   first use of this checkout) against the real
+   pipeline file src/apk_re/coordinator/pipeline.py
+   (findings under the shared volume :60 +
+   :96-:119; AGENT_NAMES :26-:30; shared-volume→
+   /work translate :135), 1 (p5:26, a usage
+   recommendation) stands cannot_tell. The
+   subagent's cross-file cites: `:60` and `:135`
+   accurate; the AGENT_NAMES cite ":36" imprecise
+   (real :26-:30; :36 is `else:` in __init__) —
+   content correct, no lead changed class. 22nd
+   subagent write denial (22 denied vs 4
+   non-denied) — report returned in full in the
+   RETURN and persisted by synthesis after
+   re-adjudication + full 58-line re-read (every
+   in-file cite verified; no subagent ruling
+   flipped). RETURN "Ruled out: 9 leads" = 21st
+   recorded miscount (the body covers all 21 — the
+   12 consistent p5 entries were parked in the
+   subagent's Notes and moved to Ruled-out per
+   house style); the RETURN's p5 raw tallies
+   (consistent=12/contradicted=0/cannot_tell=6)
+   EXACT against the kept jsonl. Rejects: the p5
+   rejects file (12065 bytes / 171 `not_json`
+   line-fragments) reassembles to 19 objects = the
+   18 kept leads (1:1 stream-order-identical, no
+   `file` field) + 1 extra (rejects line 22, a
+   description claim whose quote carries a spurious
+   `"""` → gate-fail; subsumed by the kept p5:23
+   lead); not a verification gap, no lost leads, no
+   new leads; deferred to the step-8 manual
+   p5-rejects review (dispatch-32 precedent);
+   p1/p2/p3/p4 rejects 0 bytes. **pare/tools/
+   static_analyze.py complete: 21/21 leads
+   adjudicated; zero findings (26th file fully
+   adjudicated).**
 
 ## Inventory quality
 
@@ -2264,7 +2391,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 17 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 16 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -2290,7 +2417,8 @@ stopped — cite the commands there):
   complete — zero findings; `pare/tui/prefs.py`
   complete — zero findings;
   `pare/tui/sources/fake_console.py` complete — zero
-  findings).
+  findings; `pare/tools/static_analyze.py`
+  complete — zero findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -2826,7 +2954,7 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `scripts/check_arcticbase_md_escaping.py` p2(2)+p3(5)+p5(17)=24
 - [x] `pare/tui/prefs.py` p2(8)+p3(1)+p4(9)+p5(4)=22
 - [x] `pare/tui/sources/fake_console.py` p3(17)+p5(5)=22
-- [ ] `pare/tools/static_analyze.py` p2(1)+p4(2)+p5(18)=21
+- [x] `pare/tools/static_analyze.py` p2(1)+p4(2)+p5(18)=21
 - [ ] `pare/tools/_http.py` p1(5)+p4(3)+p5(12)=20
 - [ ] `pare/tools/publish_finding.py` p2(2)+p4(6)+p5(9)=17
 - [ ] `pare/commands/_frida.py` p2(1)+p5(15)=16

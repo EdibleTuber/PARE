@@ -3363,3 +3363,203 @@ out. FILE NOW FULLY ADJUDICATED (25th file).
   d417ea4 is the docs-only dispatch-34 closeout).
   Do not re-file any of the 22 leads; zero
   findings for this file.
+
+pare/tools/static_analyze.py (dispatch 36,
+task 1/1 — 21 leads: p2(1)+p4(2)+p5(18); p1/p3
+are `{"none": true}` (15 bytes each), verified
+pre-dispatch; report
+docs/audit/qwen/verified/
+pare_tools_static_analyze.1.verified.md,
+persisted by synthesis after re-adjudication —
+22nd denied write): zero findings, all 21 ruled
+out. FILE NOW FULLY ADJUDICATED (26th file).
+
+- Rulings (21 closed, all ruled out; no
+  re-filing):
+  p2:48 `except RuntimeError as exc:` — the
+  guard covers the two docstring-declared
+  RuntimeError paths (job state="failed" →
+  RuntimeError _http.py:81-83; poll deadline →
+  RuntimeError _http.py:85-88; the Raises block
+  is _http.py:66-67). The other exceptions —
+  httpx.HTTPStatusError from `raise_for_status`
+  (_http.py:48/:54), httpx transport errors
+  (ConnectError/TimeoutException from
+  submit_job :42-49 / get_status :51-55),
+  JSONDecodeError from `resp.json()` — escape
+  the guard, but that escape is the documented
+  "caught by the executor" path, not a defect:
+  the Tool base-class contract
+  (agent_core/tools/base.py:28-30) requires
+  run() to return a string, errors to be
+  "returned as descriptive strings, not raised",
+  and states "Unhandled exceptions are caught by
+  the executor and converted"; the executor's
+  catch-all (agent_core/tools/executor.py:130-
+  131, `except Exception as exc: return f"Error
+  in {name}: {exc}"`) converts any escape to an
+  in-band string surfaced to the LLM and the
+  operator — no crash, no silent loss, no data
+  loss. agent.py:774-780's comment names exactly
+  this pattern (a ConnectError surfacing as the
+  raw tool result — "the single line they need
+  to distinguish a dead host from a quiet
+  host"). The read_vault_doc.py precedent
+  (dispatch 32) ruled out the same mechanism
+  ("the executor's catch-all (executor.py:130-
+  131) is a safety net, not the primary
+  mechanism"). Q2 (bench/status_server.py)
+  considered and distinguished: Q2's escape
+  terminated at an unguarded do_GET with NO HTTP
+  response — silent to the kiosk; this escape is
+  caught and surfaced. Reachability is opt-in
+  only: the tool's `requires`
+  ("apk_re_agents_client", :41) is None by
+  default (enable_apk_re_agents: bool = False,
+  config.py:37; the live daemon env carries only
+  PARE_ARCTICBASE_URL + PARE_MANAGER_TOKEN);
+  Q/Low considered and not filed — no operator-
+  visible failure.
+  p4:45 `client = ctx.agent.apk_re_agents-
+  client` — plain attribute read; `requires` is
+  validated at registration (ToolExecutor.build,
+  executor.py:65-73) so the attribute always
+  exists; when it is None (the default) the
+  failure lands on :47 (AttributeError), which
+  is likewise caught and converted by the
+  executor's catch-all → surfaced.
+  p4:47 `result = await client.run_to_
+  completion(apk_path=apk_path)` — the external
+  effect is the HTTP POST /jobs + poll loop
+  (run_to_completion _http.py:57-89 via
+  submit_job :42-49 / get_status :51-55); the
+  RuntimeError path is handled in-line at
+  :48-49, the httpx path is caught + converted
+  at the executor → both failure paths
+  surfaced.
+  p5 18/18 — raw tallies over kept jsonl
+  consistent=12 / contradicted=0 / cannot_tell=6
+  (EXACT): the 12 consistent all verified TRUE
+  by synthesis's full re-read (all 58 lines):
+  p5:1 (the /jobs wrapper — the tool's sole
+  effect is :47), p5:3 (submits the APK —
+  submit_job POSTs `{base}/jobs`,
+  _http.py:44-47), p5:4 (polls until
+  completion — run_to_completion's while-loop
+  _http.py:71-89), p5:6 (a reference, not raw
+  content — :57 appends the path string),
+  p5:7 (reading findings is a separate
+  operation — :55-58 return only paths),
+  p5:18 (returns findings refs on completion —
+  :55-58), p5:23(a) (waits for the job to
+  complete — blocks to a terminal state),
+  p5:23(b) (a summary of findings paths per
+  analyser — :55-57), p5:49 (RuntimeError →
+  "static_analyze failed: {exc}" — :49),
+  p5:52 (empty results → no-findings completion
+  string — :50-54), p5:55 (non-empty results →
+  findings summary — :55), p5:56 (findings
+  listed sorted by analyser name —
+  `sorted(result.results.items())` :56). The 6
+  cannot_tells: 5 resolved TRUE cross-file via
+  the read-only grant to /mnt/secondary/
+  apk-re-agents (HEAD 794844b — first use of
+  this checkout in the audit) against the real
+  pipeline file src/apk_re/coordinator/
+  pipeline.py: p5:5 (findings remain on the
+  shared volume — :60/:61 job_dir under
+  shared_volume/findings + :96-:97/:103/:119
+  per-analyser findings_file written under it),
+  p5:24 (manifest_analyzer — in AGENT_NAMES
+  :26-30 and a stage at :50), p5:25
+  (string_extractor/network_mapper/code_
+  analyzer/api_extractor — all in AGENT_NAMES
+  :26-30 and stages :50-:55), p5:27 (path must
+  be reachable by the shared volume — :135
+  shared-volume→/work translate), p5:36
+  (apk_path is on the shared volume — same :135
+  + :96). One stands: p5:26 ("Use this as the
+  first step on a new APK") — a usage
+  recommendation in the description, not a
+  code-verifiable factual claim; no
+  contradiction, no W finding.
+
+- Audit record: established_context.md wc -l
+  verified 3365 before adjudicating (brief
+  requirement; also confirmed in the RETURN);
+  after this append the file ends at line
+  3565 — the next dispatch's brief
+  must verify that new wc -l. Quote check
+  21/21 hits, 0 mismatches, 0 NOTEs (+ 12/12
+  p5 evidence hits; scratch
+  /tmp/opencode/pare-audit/
+  quote_check_static_analyze36.py). Rejects:
+  the p5 rejects file (12065 bytes / 171
+  `not_json` line-fragments) reassembles to 19
+  objects = the 18 kept leads (1:1 stream-
+  order-identical, no `file` field) + 1 extra
+  (rejects line 22, the description claim "
+  submits an APK file to the pipeline", verdict
+  consistent, evidence :47 hits, but its quote
+  carries a spurious `"""` prefix → gate-fail;
+  subsumed by the kept p5:23 lead); not a
+  verification gap, no lost leads, no new
+  leads; left untouched for the step-8 manual
+  p5-rejects review (dispatch-32 precedent);
+  p1/p2/p3/p4 rejects 0 bytes (scratch
+  /tmp/opencode/pare-audit/
+  rejects_check_static_analyze36.py). Subagent
+  RETURN: write DENIED — 22nd of the audit (22
+  denied vs 4 non-denied); 0 confirmed; the
+  full report was returned in the RETURN; "
+  Ruled out: 9 leads" = 21st recorded RETURN
+  miscount (the body covers all 21 — the 12
+  consistent p5 entries were parked in the
+  subagent's Notes and moved into Ruled-out per
+  house style); "p5 verdicts seen (raw tallies
+  over kept jsonl): consistent=12,
+  contradicted=0, cannot_tell=6" EXACT against
+  the kept jsonl; the 6 cannot_tells were the
+  subagent's ordinal p5:5/p5:10/p5:11/p5:12/
+  p5:13/p5:14 = kept-jsonl source lines
+  5/24/25/26/27/36; wc -l 3365 confirmed in the
+  RETURN. Synthesis re-adjudicated all 21 leads
+  with its own full reads (58-line source;
+  _http.py in full; executor/base/daemon
+  dispatch chain; the granted checkout) — no
+  subagent ruling was flipped. Cross-file
+  citation verification: the subagent cited the
+  grant file as `pipeline.py` at the
+  /mnt/secondary/apk-re-agents root; the real
+  path is src/apk_re/coordinator/pipeline.py
+  (located by ls + grep AGENT_NAMES — no
+  pipeline.py at the top level). The
+  subagent's :60 (job_dir findings) and :135
+  (/work replace) line cites are accurate; its
+  AGENT_NAMES cite ":36" is imprecise (the real
+  list is :26-:30; line 36 is `else:` in
+  __init__) — the content claim is correct,
+  only the line number is off; no lead changed
+  class. Grant: read-only /mnt/secondary/
+  apk-re-agents (HEAD 794844b), ranged reads
+  only, used solely to resolve the 6
+  cannot_tell p5 claims; no writes, no out-of-
+  scope reads. Slot state: Qwen3.6-35B-
+  A3B-UD-IQ4_NL_XL on egpu (used),
+  Qwen3.8-27B-UD-Q6_K on main, gemma-4-26b-
+  a4b-it-q4_k_m unloaded — 17th recorded slot
+  deviation; the re-check ran via direct
+  llama-server queries (egpu :8084, main :8081)
+  instead of the manager /v1/models (:11434) —
+  the manager token file
+  /etc/llama/manager-token.env is 640
+  root:_llama-mgr, unreadable as `edible` (its
+  not-world-readable state itself satisfies the
+  S drift check); proceeded per the dispatch-19
+  precedent (no impact — reviewer-egpu is
+  pinned to the loaded Qwen3.6). Citation base
+  d417ea4→cdb9721 (tree code-identical; 0
+  commits touch pare/ bench/ scripts/ since
+  050751e; cdb9721 is the docs-only
+  dispatch-35 closeout). Do not re-file any of
+  the 21 leads; zero findings for this file.
