@@ -2894,3 +2894,99 @@ pare/tui/session.py (dispatch 31, task 1/1 — 30 leads:
   re-file any of the 30 leads; the 4 resolved cannot_tells
   (p5 lines 4/6/8/105) stay closed-consistent; zero
   findings for this file.
+
+pare/tools/read_vault_doc.py (dispatch 32, task 1/1 — 26
+leads: p2(2)+p4(1)+p5(23); p1 and p3 are `{"none": true}`;
+report docs/audit/qwen/verified/pare_tools_read_vault_doc.
+1.verified.md, persisted by synthesis after re-adjudication
+— 18th denied write): zero findings, all 26 ruled out.
+FILE NOW FULLY ADJUDICATED (26 leads in a single task;
+22nd file).
+
+- Rulings (26 closed, all ruled out; no re-filing): p2 2/2
+  — p2-A:47 the FileNotFoundError arm :47–49 returns a
+  JSON error string (no log/re-raise); p2-A:50 the broad
+  Exception arm :50–52 returns type+message :51–52 — both
+  correct per the Tool base-class contract (agent_core/
+  tools/base.py:28-30: "errors that should reach the LLM
+  are returned as descriptive strings, not raised"); the
+  executor's catch-all (agent_core/tools/executor.py:130-
+  131) is a safety net, not the primary mechanism. p4 1/1
+  — :46 `await ctx.agent.retrieval.get_document(doc_id)` is
+  the file's only external effect: kind "http" GENUINE
+  (RetrievalClient.get_document is an httpx GET,
+  agent_core/retrieval.py:66-68; timeout 30.0 at :30;
+  ValueError :64–65 on path-traversal doc_id; 404→
+  FileNotFoundError :69–70), guarded HERE :45–52
+  (failure_handled_here: yes); `target: "computed"` over-
+  labeled — the "computed" value is the doc_id at :41, the
+  effect is the retrieval-service call — instance #19 of
+  the p4 over-label family. p5 23/23 closed — raw 23
+  consistent / 0 contradicted / 0 cannot_tell, every one
+  verified TRUE by synthesis (full re-read, all 61 lines;
+  every evidence quote re-checked — including the p5:30
+  quote, a true substring of line 30 missing only the
+  line's leading `"`).
+
+- Established cross-file facts for future dispatches
+  (verified this session; cite, do not re-derive): (1)
+  agent_core/tools/base.py:28-30 — the Tool contract:
+  run() "must return a string; errors that should reach
+  the LLM are returned as descriptive strings, not raised.
+  Unhandled exceptions are caught by the executor and
+  converted"; (2) the executor's catch-all is agent_core/
+  tools/executor.py:130-131 (`except Exception as exc:
+  return f"Error in {name}: {exc}"`, CancelledError re-
+  raised :128–129) — a safety net, not the primary error
+  path; (3) RetrievalClient.get_document (agent_core/
+  retrieval.py:57–72) is an httpx GET (:66–68, timeout
+  30.0 at :30), ValueError on a path-traversal doc_id
+  (:64–65), 404→FileNotFoundError (:69–70), and returns a
+  dict with keys id, name, collection, summary, content,
+  metadata (:60); (4) `agent.retrieval = RetrievalClient(
+  ...)` is wired in agent_core/runtime.py:107–109, so a
+  tool's `requires = ("retrieval",)` (read_vault_doc.py:
+  35) is satisfied by the framework; (5) pare/tools/
+  read_vault_doc.py is async (single await :46) — 22nd
+  file fully adjudicated, zero findings.
+
+- Audit record: established_context.md wc -l verified
+  2896 before adjudicating (brief requirement; also
+  confirmed in the RETURN); after this append the file
+  ends at line 2992 — the next dispatch's brief must
+  verify that new wc -l. Quote check 26/26 hits, 0
+  mismatches, 1 benign span NOTE (p5:30 — quote fully
+  contained on line 30, missing the line's leading `"`;
+  exact after normalization; scratch
+  /tmp/opencode/pare-audit/quote_check_read_vault_doc32.
+  py). Rejects: the p5 rejects file is 1881 bytes / 6
+  well-formed quote_mismatch objects — a NEW sub-flavor vs
+  the not_json fragment class: wrap spans (line 6 spans
+  the :5→:6 module-docstring wrap; five line-23 rows span
+  the :22→:23 `description` string wrap) — every quote a
+  true substring once the adjacent string literals are
+  dequoted/joined (verified mechanically); all verdict
+  "consistent"; not a verification gap, no lost leads, no
+  new leads; p1–p4 rejects 0 bytes. Subagent RETURN:
+  write DENIED — 18th of the audit (18 denied vs 4 non-
+  denied); the full report was returned in the RETURN;
+  "Ruled out: 26 leads" EXACT (no RETURN miscount this
+  dispatch — contrast dispatch 31's 18th recorded
+  miscount); "p5 verdict tallies (RAW mechanical tallies
+  over the kept jsonl): consistent=23, contradicted=0,
+  cannot_tell=0" EXACT against raw; "Quote/schema
+  mismatches: none"; "Unverifiable: none". Slot state:
+  Qwen3.6-35B-A3B-UD-IQ4_NL_XL on egpu (used), Qwen3.8-
+  27B-UD-Q6_K main, gemma-4-26b-a4b-it-q4_k_m unloaded —
+  13th recorded slot deviation; the re-check ran via
+  direct llama-server queries (egpu :8084, main :8081)
+  instead of the manager /v1/models (:11434) — the
+  manager token file /etc/llama/manager-token.env is 640
+  root:_llama-mgr, unreadable as `edible` (its not-world-
+  readable state itself satisfies the S drift check);
+  proceeded per dispatch-19 precedent (no impact —
+  reviewer-egpu is pinned to the loaded Qwen3.6).
+  Citation base 3c300b2→65db492 (tree code-identical; 0
+  commits touch pare/ bench/ scripts/ since 050751e). Do
+  not re-file any of the 26 leads; zero findings for this
+  file.

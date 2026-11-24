@@ -1677,6 +1677,113 @@ inference-server audit. This file is the handoff state for a fresh session.
     p5(23) — HAS p4 leads (p1 and p3 are {"none": true}) —
     include the p4 schema in the brief); re-check the egpu
     slot first.
+  - 2026-11-24: dispatch 32/52 closed — pare/tools/
+    read_vault_doc.py (26 leads: p2:2 + p4:1 + p5:23, single
+    task 1/1; p1 and p3 = {"none": true}, verified pre-
+    dispatch). Date rolled over from dispatch 31's
+    2026-11-23 (dispatch 32 ran 2026-11-24). One foreground
+    reviewer-egpu (session ses_df4ebd099ffemj788cnyCsWt3q).
+    Carry-BY-REFERENCE deviation again: the brief instructs
+    the reviewer to read
+    docs/audit/qwen/verified/established_context.md in full
+    and verify wc -l = 2896 before adjudicating (user-
+    approved deviation since dispatch 22; 2896 verified
+    exactly at dispatch and confirmed in the RETURN). egpu
+    slot check: Qwen3.6-35B-A3B-UD-IQ4_NL_XL loaded on egpu
+    (P40, GPU1 UUID GPU-09ce5b4b-6459-e93f-404a-e972e7eb078c
+    = SLOT_EGPU_DEVICE — matches); Qwen3.8-27B-UD-Q6_K on
+    main; gemma-4-26b-a4b-it-q4_k_m unloaded — 13th recorded
+    slot deviation; proceeded per the dispatch-19 precedent
+    (no impact — reviewer-egpu is pinned to the loaded
+    Qwen3.6). METHOD NOTE: the re-check ran via direct
+    llama-server queries (egpu :8084, main :8081) instead of
+    the manager /v1/models (:11434) — the manager token file
+    /etc/llama/manager-token.env is 640 root:_llama-mgr,
+    unreadable as `edible` (its not-world-readable state
+    itself satisfies the S drift check). Pre-dispatch
+    mechanical quote check over all 26 kept leads: 26/26
+    hits, 0 mismatches, 1 benign span NOTE (p5:30 — the
+    quote is fully contained on line 30, missing the line's
+    leading `"`; script at
+    /tmp/opencode/pare-audit/quote_check_read_vault_doc32.py).
+    Rejects characterized pre-dispatch: the p5 rejects file
+    is 1881 bytes / 6 well-formed quote_mismatch objects —
+    a NEW sub-flavor vs the not_json fragment class (well-
+    formed OBJECTS, not fragments): wrap spans (line 6
+    spans the :5→:6 module-docstring wrap; five line-23
+    rows span the :22→:23 `description` string wrap) —
+    every quote a true substring once the adjacent string
+    literals are dequoted/joined (verified mechanically);
+    all verdict "consistent"; not a verification gap, no
+    lost leads, no new leads; p1–p4 rejects 0 bytes.
+    Citation base: 65db492 = dispatch-31 closeout (audit
+    docs only); 3c300b2 = dispatch-30 closeout = current
+    citation base; git log 050751e..HEAD --oneline -- pare
+    bench scripts = 0 commits (tree code-identical);
+    closeout moves the citation base 3c300b2→65db492.
+    Subagent RETURN: write DENIED — 18th denied write of
+    the audit (18 denied vs 4 non-denied); full report
+    returned in the RETURN. "Ruled out: 26 leads" EXACT (no
+    RETURN miscount this dispatch — contrast dispatch 31's
+    18th recorded miscount); "p5 verdict tallies (RAW
+    mechanical tallies over the kept jsonl): consistent=23,
+    contradicted=0, cannot_tell=0" EXACT against raw (no p5
+    miscount); "Quote/schema mismatches: none";
+    "Unverifiable: none". Synthesis re-adjudication (own
+    ranged reads — full re-read of read_vault_doc.py, all 61
+    lines, so every in-file cite verified and all 26 lead
+    quotes re-checked; agent_core/tools/base.py:1-40 (the
+    Tool contract :28-30); agent_core/tools/executor.py:
+    100-144 (the catch-all :130-131, CancelledError re-
+    raised :128-129); agent_core/retrieval.py:55-79
+    (get_document :57-72 — httpx GET :66-68, timeout 30.0
+    at :30, ValueError :64-65 on path-traversal doc_id,
+    404→FileNotFoundError :69-70, returns dict with keys id,
+    name, collection, summary, content, metadata :60);
+    agent_core/runtime.py:107-109 (agent.retrieval =
+    RetrievalClient(...)) — all in
+    .venv/lib/python3.12/site-packages/agent_core/; agent_
+    core 1.13.0 is an INSTALLED package, NOT in the repo):
+    spot-checked ruled-out leads p5:41 (both branches),
+    p5:53, p5:58, p2-A:47, p2-A:50, p4:46 — all subagent
+    rulings hold, NO flips. p4:46: kind "http" is GENUINE
+    (RetrievalClient.get_document is an httpx GET); the
+    over-label is `target: "computed"` (the "computed" value
+    is the doc_id at :41; the effect is the retrieval-
+    service call) — instance #19 of the p4 over-label
+    family (#14–#18 were dispatch 31). Final tallies: 26
+    leads = 0 findings + 26 ruled out (p2:2 + p4:1 + p5:23).
+    State files updated (findings.md Status 31→32 +
+    read_vault_doc.py status paragraph + FULLY-adjudicated
+    line + citation base 3c300b2→65db492 + the Ruled-out
+    bullet + Not-yet-covered 21→20 + read_vault_doc.py in
+    the complete-files list + Inventory quality p4 over-
+    label instance #19 + checklist line marked [x];
+    established_context.md dispatch-32 block appended — now
+    2992 lines, so the NEXT dispatch's brief must verify
+    the new wc -l; this entry). Gate: pytest --collect-only
+    -q = 670. Commit: audit docs only (findings.md,
+    notes.md, established_context.md,
+    pare_tools_read_vault_doc.1.verified.md); the 4
+    untracked leftovers stay untracked; out/ stays
+    gitignored. Tally: 32 of 52 closed; fully adjudicated
+    files now 22 (pare/agent.py A1; pare/tui/app.py zero;
+    pare/tui/panes/uart.py A2; pare/tui/daemon_lifecycle.py
+    zero; scripts/smoke_worker_commands.py Q1; scripts/
+    live_worker_lifecycle.py zero; bench/status_server.py
+    Q2; pare/tui/panes/base.py zero; pare/commands/
+    health.py W1; pare/project_slug.py zero;
+    pare/arcticbase.py zero; scripts/smoke_networked_frida.
+    py Q3; pare/capture_store.py zero; pare/handback.py
+    zero; pare/tui/sources/mcp_console.py A3;
+    pare/commands/worker.py W2+W3; pare/tui/widgets/
+    transcript.py zero; pare/heartbeat.py W4;
+    pare/repeat_guard.py zero; pare/commands/mitm.py zero;
+    pare/tui/session.py zero; pare/tools/read_vault_doc.py
+    zero). Next dispatch 33/52: scripts/
+    check_arcticbase_md_escaping.py (24 leads: p2(2)+p3(5)+
+    p5(17) — HAS p3 leads; include the p3 schema in the
+    brief); re-check the egpu slot first.
 
 ## Inventory quality
 
