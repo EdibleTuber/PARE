@@ -1,7 +1,7 @@
 """Generate the boilerplate half of a reviewer-egpu dispatch brief.
 
 Every number in the generated text is MEASURED here, not transcribed: lead
-counts per pass, which passes are {"none": true}, the established_context.md
+counts per pass, which passes are {"none": true}, the carry_context.md
 line count the reviewer must confirm, HEAD, the rejects characterization, and
 any reflow-resolved leads. That removes the class of brief defect where a
 count was copied from the previous dispatch.
@@ -34,7 +34,7 @@ def main(stem: str, srcpath: str, out_dir: str = "docs/audit/qwen/out") -> None:
     src = pathlib.Path(srcpath).read_text().splitlines()
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
                           capture_output=True, text=True, check=True).stdout.strip()
-    ctx = pathlib.Path("docs/audit/qwen/verified/established_context.md")
+    ctx = pathlib.Path("docs/audit/qwen/verified/carry_context.md")
     ctx_lines = len(ctx.read_text().splitlines())
 
     present, none_passes, total = [], [], 0
@@ -118,7 +118,7 @@ INPUT LEADS (jsonl, one JSON object per line):""")
 
     print(f"""
 ESTABLISHED CONTEXT — CARRY BY REFERENCE: read
-{REPO}/docs/audit/qwen/verified/established_context.md IN
+{REPO}/docs/audit/qwen/verified/carry_context.md IN
 FULL before adjudicating anything, and confirm its length is {ctx_lines} lines (report
 the number you measured in your RETURN). Build on it; do not re-litigate
 anything it settles and do not re-file a finding it already records.
@@ -161,7 +161,7 @@ Format:
 RETURN (final message, under ~70 lines — the synthesis session works from this
 alone; if the report could not be written, include the FULL report here):
 - `Report written: yes|no`
-- `established_context.md lines measured: <n>`
+- `carry_context.md lines measured: <n>`
 - `Confirmed:` one line per finding: `[cat][sev] <title> — <file:line>`
 - `Ruled out: <N> leads (report has reasons)` — N must account for all {total + len(recs)}
 - `p5 verdicts seen: consistent=<n> contradicted=<n> cannot_tell=<n>`{' (the kept leads only; report the recovered one(s) separately)' if recs else ''}

@@ -1,0 +1,308 @@
+# Carry context — PARE audit synthesis (BOUNDED; read this one in full)
+
+Derived 2026-11-24 from docs/audit/qwen/verified/established_context.md, which
+remains the full archive and is NOT deleted. WHY THIS FILE EXISTS: the archive
+grows ~60 lines per dispatch and every dispatch re-read all of it, so by
+dispatch 40 it was 3817 lines (~200 KB) of preamble to adjudicate files of
+~100 lines. Total reading was quadratic in dispatch count. This file is flat:
+seeds + confirmed findings + reusable cross-file facts + an index of closed
+files. Per-dispatch narrative and per-lead rulings are NOT here; they live in
+docs/audit/notes.md and in each file's own verified/*.verified.md, and the
+index below says which report to open.
+
+HOW TO USE IT. Read this file in full and confirm its `wc -l` in your RETURN,
+as before. If a lead's adjudication turns on a ruling already made for another
+file, open that file's report from the index rather than guessing — and say in
+the RETURN that you did. Do NOT re-file a lead against a file the index marks
+CLOSED. The dispatch brief's own RELEVANT CONTEXT section carries the
+cross-file facts that this dispatch is expected to need; this file is the
+backstop, not the primary channel.
+
+## Seeds (verified 2026-11-15 against installed agent_core 1.13.0 + repo)
+
+- agent_core (the shared library) lives at
+  /mnt/secondary/projects/PARE/.venv/lib/python3.12/site-packages/agent_core/
+  — follow helper chains into it when judging cross-file behavior (grep +
+  ranged reads only). PARE is a thin subclass: RiskAwareToolPool
+  (agent_core/workers/risk_pool.py:153), the capture layer
+  (agent_core/capture/), worker discovery (agent_core/workers/), and the
+  daemon itself (agent_core/daemon.py) are agent_core's.
+- Daemon: ONE task per message — agent_core/daemon.py:118-127 wraps each
+  ChatMessage/CommandMessage in its own
+  `asyncio.create_task(self._run_handler(...))` (tasks tracked in
+  owned_tasks, cancelled on connection close, daemon.py:145-152).
+  `_run_handler` (daemon.py:159-174) catches exceptions from the handler's
+  async-for iteration only and writes an ErrorMessage; tasks SPAWNED inside
+  the handler are NOT covered by that catch (their exceptions surface as
+  "Task exception was never retrieved"). Same pattern as PAL A1/A4.
+- RiskAwareToolPool (agent_core/workers/risk_pool.py:153): call_tool is the
+  single chokepoint (risk_pool.py:4); only high/critical are gated
+  (risk_pool.py:513); session approval is consulted only when
+  `effective != "critical"` (risk_pool.py:514), and a session-scoped
+  approval decision is recorded only for non-critical (risk_pool.py:595) —
+  critical is NEVER session-approved. low/medium pass through ungated.
+- Capture store: `resolve_capture_db` (agent_core/capture/project.py:6-16)
+  walks up from cwd for the marker, stopping BEFORE $HOME ("a marker exactly
+  at $HOME is ignored"; `if d == home or d == d.parent: break`, :15-16).
+  CaptureStoreManager (pare/capture_store.py:28) holds an fcntl advisory
+  lock on .pare/daemon.lock (pare/capture_store.py:83-85) so a second daemon
+  on the same project fails loudly instead of racing FTS writes
+  (pare/capture_store.py:7-8). Heuristic from the ledger: the capture store
+  is an audit/side-channel, NOT a substitute for the tool's output
+  ("Store != Substitute") — judge its writes on guard/consequence.
+- workers.yaml is the trust anchor: WorkerSpec (agent_core/workers/types.py:64)
+  has `model_config = ConfigDict(extra="forbid")` (types.py:67), so an
+  unknown key aborts the whole file; tests/test_workers_yaml_format_comment.py
+  pins the header comment block.
+- apk_re_agents is dead code (operator-confirmed): the commented-out
+  workers.yaml block and tests/test_apk_re_agents_client.py are traces, not
+  findings.
+
+## Confirmed findings (append as dispatches complete)
+
+- A1 [A][Low] (pare/agent.py:349–386, + :402–437): `ashutdown`'s `try` has
+  NO `except` — only the `finally` (:383–386, closes capture stores).
+  `_drain_pane_activity_queue` catches only `asyncio.TimeoutError`
+  (:426), so any other exception escaping the drain at :368 skips the
+  pane-activity task cancellation (:369–373) and
+  `worker_manager.stop_liveness()`/`close_all()` (:374–382) — worker
+  subprocesses left running. The only realistic raise today is
+  `CancelledError` (ashutdown's own task cancelled mid-drain), which
+  correctly propagates — defensive gap, not live misbehavior. Filed from
+  dispatch 1 (pare_agent.1.verified.md); synthesis re-adjudicated CONFIRMED
+  2026-11-15 by ranged reads.
+
+- A2 [A][Low] (pare/tui/panes/uart.py:386–395, + :444–481): `submit`'s
+  `finally`-await — `await self._log_activity("sent", data, self.cursor,
+  self.cursor)` (:393) — is NOT covered by the `except` (:390) that
+  captured the send failure into `error` without re-raising. If
+  `_log_activity` raised, the operator's "send failed" marker
+  (`self._mark(f"send failed: {error}")` :394–395) would be skipped and
+  the captured send exception lost from the pane (the `_log_activity`
+  exception would surface through Textual's handler machinery instead).
+  No realistic trigger today: PaneActivityMessage is a plain @dataclass
+  with no validation (pare/protocol.py:13–33), so the construction at
+  :456–465 cannot raise, and `_log_activity`'s only await — the
+  daemon-session send (:467) — is itself `try/except Exception`-guarded
+  (:466–478). Defensive gap, not live misbehavior; the mirror of A1 (a
+  MISSING except skips daemon cleanup; an UNGUARDED finally-await skips
+  the error display). The file's own comment (:131–138) anticipated the
+  session-send raise and guarded it — the one remaining unguarded await
+  is the finally-await. Filed from dispatch 10 task 1 (p2:B:10,
+  mislabeled part-B); synthesis re-adjudicated CONFIRMED 2026-11-18 by
+  ranged reads.
+
+- W1 [W][Low] (pare/commands/health.py:63, + pare/arcticbase.py:70–86):
+  the comment on `except NotConfigured` (:63, "cannot happen given the
+  guard above") is false. The guard (:55) rejects only a FALSY url, so a
+  slash-only value (e.g. "///") passes it; `ArcticBaseClient.__init__`
+  (pare/arcticbase.py:70–74) does `(base_url or "").rstrip("/")` (:72)
+  with no raise (the client is built at health.py:59, outside the :60
+  try), and `_api` (pare/arcticbase.py:78–86) then raises
+  `NotConfigured` from inside `client.health` (health.py:61, within the
+  :60–73 try) — caught by the very handler the comment says is dead,
+  which sets the informative `not configured: {exc}` line (:64). No
+  crash, no traceback, no silent swallow; except ordering is correct
+  (NotConfigured is a child of ArcticBaseError, arcticbase.py:49 vs
+  :45; the child clause :63 precedes the parent :65). Impact: a
+  misleading comment only — for a set-but-fully-slash URL the operator
+  is told "not configured" when a URL was set. [W][Low] — not the
+  speculative-future-drift class: the comment affirmatively asserts
+  "cannot happen" of present code and a concrete reachable input
+  falsifies it (contrast the dispatch-14 close_fds F1, flipped out as
+  future drift). Derived from p5:10 (within-file verdict "consistent"
+  against the :55 guard — true and incomplete; overturned by synthesis
+  chain-following into pare/arcticbase.py). Filed from dispatch 19
+  (pare_commands_health.1.verified.md); synthesis re-adjudicated
+  CONFIRMED 2026-11-19 by ranged reads (health.py:46–77;
+  arcticbase.py:45–86, :104–108). Relevant to the upcoming
+  pare/arcticbase.py dispatch (21/52): the :72 no-raise rstrip and the
+  :79–85 `_api` raise pair IS the mechanism.
+
+## Reusable cross-file facts (verbatim from the archive)
+
+These are the facts later dispatches have actually needed. Blocks from
+dispatches 1-36 did not separate their reusable facts from their narrative, so
+for those the index below points at the report.
+
+### From `pare/tools/_http.py` (dispatch 37)
+
+- REUSABLE FACTS for later dispatches:
+  - The apk_re_agents HTTP client
+    (ApkReAgentsClient) is constructed ONCE per
+    daemon process at pare/agent.py:171-172, and
+    _http.py's `close()` (:39-40) has NO caller in
+    pare/. One unclosed httpx connection pool per
+    process, released at process exit, behind
+    `enable_apk_re_agents: bool = False`
+    (pare/config.py:37). Recorded as an
+    observation, below the finding bar — do not
+    re-file it as a leak; if a later dispatch finds
+    a per-CALL construction site, that IS new.
+  - p1 kind over-label is now a RECORDED CLASS,
+    the counterpart of the standing p4 one: in this
+    file 5 of 5 p1 leads cite non-waits (parameter
+    defaults, arithmetic, a conditional, a
+    bound-setting line). Judge the quote.
+  - REFLOWED-QUOTE REJECTS: a lead whose quote is a
+    docstring SENTENCE the source wraps across
+    lines fails the single-line citation gate and
+    lands in rejects, even though the claim is
+    real. Measured across the remaining tail, this
+    is not marginal: pare/tui/widgets/approval.py
+    keeps 1 of 11 claims and pare/tui/sources/
+    base.py 1 of 10. docs/audit/qwen/reflow.py maps
+    each such reject back to the minimal source
+    span whose whitespace-normalized join contains
+    the quote, so it can be dispatched as
+    p5-rec:<start>-<end> instead of deferred to the
+    step-8 manual review. Dispatches 38+ include
+    them in the brief.
+### From `pare/tools/publish_finding.py` (dispatch 38)
+
+- REUSABLE FACTS for later dispatches (verified
+  this dispatch, cite rather than re-derive):
+  - ProjectSlugError (pare/project_slug.py:45) has
+    exactly two subclasses, NoProjectError (:49)
+    and InvalidStoredSlugError (:53). A handler
+    catching ProjectSlugError catches the whole
+    slug layer; the marker READ can still raise
+    OSError / UnicodeDecodeError, which is why
+    publish_finding.py:70 catches all three.
+  - ArcticBaseError (pare/arcticbase.py:45) has
+    exactly FIVE subclasses: NotConfigured (:49),
+    Unreachable (:53), PublishFailed (:57),
+    ContentTooLarge (:61), UnpublishableKind
+    (:65). Transport errors are wrapped into
+    Unreachable at arcticbase.py:100
+    (`raise Unreachable(...) from e`). So
+    `except ArcticBaseError` covers the publish
+    layer. NOTE: the ":83-85 five candidates"
+    comment in publish_finding.py is TRUE against
+    this list — five subclasses, five candidates.
+    Dispatch 38's RETURN enumerated only four
+    (omitting ContentTooLarge) while adjudicating
+    that very comment; the ruling was unaffected,
+    but do not inherit the four-item list.
+  - A finding that fails to publish is REPORTED,
+    not retried and not spooled: there is no
+    queue and no second attempt, and the markdown
+    exists only in the conversation that produced
+    it. This is the documented posture
+    (pare/config.py:44-48 — an unconfigured
+    workbench publishes nothing rather than
+    defaulting to localhost), NOT a defect. Do not
+    file it as data loss; if a later dispatch
+    finds a caller that treats a `status: error`
+    return as success, THAT is a finding.
+### From `pare/commands/_frida.py` (dispatch 39)
+
+- REUSABLE FACTS verified this dispatch (cite,
+  do not re-derive):
+  - ONE dispatch entry point for every caller:
+    RiskAwareToolPool.call_tool (risk_pool.py:454)
+    branches on tier and `produces`, never on who
+    called it — so "identically to an
+    agent-initiated call" is true for the
+    operator fast-path commands.
+  - Unknown WORKER (spec is None) →
+    resolve_declared_tier returns
+    ("high", "unknown_worker") (risk.py:63-64).
+    Distinct from an unadvertised TOOL, which
+    resolves to the worker's risk_default FLOOR,
+    not to high (risk_pool.py:456-462). Keep the
+    two apart.
+  - A specless worker that gets dispatched fails
+    at client_pool._ensure_connected:
+    `if worker not in self._specs: raise KeyError(
+    f"no worker named {worker!r} in this pool")`.
+    `_execute_and_audit` catches it with
+    `except Exception` and audits the outcome, so
+    the operator sees a failed audited call, not a
+    traceback.
+  - capture=False semantics, BOTH halves verified:
+    the capture layer writes the record
+    unconditionally before any substitution
+    decision (capture/layer.py:62-66), and the
+    pool passes `substitute=capture`
+    (risk_pool.py:539), so
+    `if not substitute or body_bytes <= budget:
+    return result` (layer.py:69-70) means the
+    caller always sees the real payload. Errors
+    are never stubbed either way
+    (layer.py:67-68). So capture=False disables
+    SUBSTITUTION, never STORAGE.
+### From `pare/tui/widgets/statusbar.py` (dispatch 40)
+
+- REUSABLE FACTS for later dispatches:
+  - `Pane` owns `cursor`, `healthy` and
+    `last_error` (pare/tui/panes/base.py:79-81).
+    StatusBar's `_pane_summary` (:96-105) only
+    READS them — no TUI widget duplicates pane
+    state. Cite this rather than re-deriving it.
+  - THE TUI TESTS ASSERT DIFFERENCE, NOT EXACT
+    STRINGS, BY DESIGN: `assert failed != healthy`
+    (tests/test_tui_app_integration.py:85),
+    `up_text != down_text` / `!= failed_text` /
+    `down_text != failed_text` (:99-101),
+    `fake_text != live_text` (:281), per the
+    "assert the difference" rule quoted at
+    statusbar.py:9-10. This is the CORRECT
+    pattern — a relationship assertion survives a
+    legitimate label change where a magic string
+    breaks on it. Do NOT file "the status-line
+    tests do not pin the rendered output" as a
+    coverage gap in a later dispatch or in step 4.
+  - REASSEMBLER BUG, FIXED 2026-11-24 (3c2a76e):
+    one malformed object in a rejects stream used
+    to poison the buffer and swallow every object
+    after it (observed here: an 859-char tail
+    hiding two valid leads, because the model
+    quoted a docstring line including its closing
+    triple quote). reflow.reassemble() now uses
+    raw_decode and resyncs. CONSEQUENCE FOR
+    EARLIER DISPATCHES: any "the rejects
+    reassemble to exactly the kept set" statement
+    made before this date was made with the old
+    reader. docs/audit/qwen/sweep_rejects.py
+    measures the whole inventory — run it; the
+    extras are concentrated in files closed before
+    dispatch 38 and belong to the step-8 manual
+    p5-rejects review.
+
+## Closed files (index — rulings live in the named reports)
+
+- `pare/agent.py` — dispatches 1-5, CLOSED; rulings in docs/audit/qwen/verified/pare_agent.*.verified.md
+- `pare/tui/app.py` — dispatches 6-9, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_app.*.verified.md
+- `pare/tui/panes/uart.py` — dispatches 10-13, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_panes_uart.*.verified.md
+- `pare/tui/daemon_lifecycle.py` — dispatch 14, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_daemon_lifecycle.*.verified.md
+- `scripts/smoke_worker_commands.py` — dispatch 15, CLOSED; rulings in docs/audit/qwen/verified/scripts_smoke_worker_commands.*.verified.md
+- `scripts/live_worker_lifecycle.py` — dispatch 16, CLOSED; rulings in docs/audit/qwen/verified/scripts_live_worker_lifecycle.*.verified.md
+- `bench/status_server.py` — dispatch 17, CLOSED; rulings in docs/audit/qwen/verified/bench_status_server.*.verified.md
+- `pare/tui/panes/base.py` — dispatch 18, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_panes_base.*.verified.md
+- `pare/commands/health.py` — dispatch 19, CLOSED; rulings in docs/audit/qwen/verified/pare_commands_health.*.verified.md
+- `pare/project_slug.py` — dispatch 20, CLOSED; rulings in docs/audit/qwen/verified/pare_project_slug.*.verified.md
+- `pare/arcticbase.py` — dispatch 21, CLOSED; rulings in docs/audit/qwen/verified/pare_arcticbase.*.verified.md
+- `scripts/smoke_networked_frida.py` — dispatch 22, CLOSED; rulings in docs/audit/qwen/verified/scripts_smoke_networked_frida.*.verified.md
+- `pare/capture_store.py` — dispatch 23, CLOSED; rulings in docs/audit/qwen/verified/pare_capture_store.*.verified.md
+- `pare/handback.py` — dispatch 24, CLOSED; rulings in docs/audit/qwen/verified/pare_handback.*.verified.md
+- `pare/tui/sources/mcp_console.py` — dispatch 25, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_sources_mcp_console.*.verified.md
+- `pare/commands/worker.py` — dispatch 26, CLOSED; rulings in docs/audit/qwen/verified/pare_commands_worker.*.verified.md
+- `pare/tui/widgets/transcript.py` — dispatch 27, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_widgets_transcript.*.verified.md
+- `pare/heartbeat.py` — dispatch 28, CLOSED; rulings in docs/audit/qwen/verified/pare_heartbeat.*.verified.md
+- `pare/repeat_guard.py` — dispatch 29, CLOSED; rulings in docs/audit/qwen/verified/pare_repeat_guard.*.verified.md
+- `pare/commands/mitm.py` — dispatch 30, CLOSED; rulings in docs/audit/qwen/verified/pare_commands_mitm.*.verified.md
+- `pare/tui/session.py` — dispatch 31, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_session.*.verified.md
+- `pare/tools/read_vault_doc.py` — dispatch 32, CLOSED; rulings in docs/audit/qwen/verified/pare_tools_read_vault_doc.*.verified.md
+- `scripts/check_arcticbase_md_escaping.py` — dispatch 33, CLOSED; rulings in docs/audit/qwen/verified/scripts_check_arcticbase_md_escaping.*.verified.md
+- `pare/tui/prefs.py` — dispatch 34, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_prefs.*.verified.md
+- `pare/tui/sources/fake_console.py` — dispatch 35, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_sources_fake_console.*.verified.md
+- `pare/tools/static_analyze.py` — dispatch 36, CLOSED; rulings in docs/audit/qwen/verified/pare_tools_static_analyze.*.verified.md
+- `pare/tools/_http.py` — dispatch 37, CLOSED; rulings in docs/audit/qwen/verified/pare_tools__http.*.verified.md
+- `pare/tools/publish_finding.py` — dispatch 38, CLOSED; rulings in docs/audit/qwen/verified/pare_tools_publish_finding.*.verified.md
+- `pare/commands/_frida.py` — dispatch 39, CLOSED; rulings in docs/audit/qwen/verified/pare_commands__frida.*.verified.md
+- `pare/tui/widgets/statusbar.py` — dispatch 40, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_widgets_statusbar.*.verified.md
+
+For the current tally and the per-file prose, read docs/audit/findings.md;
+for the run log, docs/audit/notes.md. Do not cite a lead count from this
+file — it deliberately carries none.
