@@ -17,6 +17,23 @@ import json, pathlib, re, sys
 def norm(s: str) -> str:
     return re.sub(r"\s+", " ", s.replace("—", "--").replace("’", "'")).strip()
 
+def prose(line: str) -> str:
+    """One source line as the prose it carries, with the seams a reflowed quote
+    crosses removed: a leading comment marker, and the string-literal quote
+    characters at either END of an implicitly-concatenated fragment.
+
+    A docstring sentence the source wraps becomes several lines. When those
+    lines are adjacent string literals ("...a " "b...") or comment
+    continuations (# a / # b), joining the raw lines leaves a seam ('" "' or
+    '#') inside the text and the quote can never be found. Stripping only at
+    the ends of each line leaves the prose itself intact.
+    """
+    s = line.strip()
+    s = re.sub(r'^#+\s*', '', s)
+    s = re.sub(r'^[rbfuRBFU]{0,2}("""|\'\'\'|"|\')', '', s)
+    s = re.sub(r'("""|\'\'\'|"|\')\s*,?\s*$', '', s)
+    return norm(s)
+
 def reassemble(rejects: pathlib.Path) -> tuple[list[dict], list[dict]]:
     """Return (objects reassembled from not_json fragments, other reject rows)."""
     rows = [json.loads(l) for l in rejects.read_text().splitlines() if l.strip()]
@@ -35,10 +52,14 @@ def reassemble(rejects: pathlib.Path) -> tuple[list[dict], list[dict]]:
 
 def locate(quote: str, src: list[str], max_span: int = 8) -> tuple[int, int] | None:
     """Minimal 1-indexed [start, end] whose normalized join contains the quote."""
-    q = norm(quote)
+    # The quote carries the SAME seams as the source, and carries them
+    # internally: a model quoting a two-line comment keeps the second line's
+    # "#", and one quoting concatenated literals keeps the '" "'. So treat the
+    # quote as lines and prose() each, exactly as the source side is treated.
+    q = norm(" ".join(prose(l) for l in quote.splitlines()))
     if not q:
         return None
-    nsrc = [norm(l) for l in src]
+    nsrc = [prose(l) for l in src]
     for span in range(1, max_span + 1):
         for i in range(len(src) - span + 1):
             if q in norm(" ".join(nsrc[i:i + span])):
