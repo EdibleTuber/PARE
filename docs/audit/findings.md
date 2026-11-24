@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 33 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 34 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -240,6 +240,51 @@ one of the 29 zero-byte p5 passes) — no gap, no lost
 leads, no new leads; the p3 rejects file (1 fragment)
 = the lost line-79 lead, recovered as above; p1/p2/p4
 rejects 0 bytes.
+`pare/tui/prefs.py` (single task, 22 leads: p2(8)+
+p3(1)+p4(9)+p5(4); p1 is `{"none": true}`, verified pre-
+dispatch) → no findings, all 22 ruled out: p2 8/8 —
+p2-A:35 FileNotFoundError → None silently (the documented
+"absent" fallback, :31); p2-A:37 (OSError/
+UnicodeDecodeError) and p2-A:42 (JSONDecodeError) →
+warning + None (the documented "unreadable"/"corrupt"
+fallbacks, :38/:43); p2-A:81 the inner `except
+BaseException` unlinks the temp file and re-raises (no
+hiding); p2-A:84 `except OSError: pass` around
+os.unlink(:83) is cleanup-only (the outer re-raise at :86
+still propagates the save failure); p2-A:87 outer `except
+OSError` → warning + False, matching the :70 docstring;
+p2-B:1/p2-C:1 mislabeled — line 1 is the module
+docstring, the file has no async code (grep
+await|create_task|async def|asyncio = 0). p3 1/1 — :72
+is a local-dict write in a purely synchronous function.
+p4 9/9 — every effect guarded (→ None/False + warning, or
+inner-block cleanup + re-raise); p4:25 kind "env_read"
+over-labeled (`env` is a Mapping parameter, not
+os.environ) — instance #20 of the p4 over-label family.
+p5 4/4 consistent, every one verified TRUE (full re-read,
+all 90 lines). 20th subagent write denial — report
+returned in full in the RETURN and persisted by
+synthesis after re-adjudication + full re-read (every
+in-file cite verified). RETURN "Ruled out: 21 leads" /
+"All 21 leads are ruled out" = 19th recorded RETURN
+miscount (the report body covers all 22 — the 4 p5
+entries were parked in the subagent's Notes and moved to
+Ruled-out per house style); the RETURN's p5 raw tallies
+(consistent=4/contradicted=0/cannot_tell=0) EXACT
+against the kept jsonl. Rejects: the p4 rejects file
+(4798 bytes / 81 not_json field-per-line fragments)
+reassembles 1:1 stream-order-identical (except the gate-
+stamped `file` field) with the 9 kept leads — no gap, no
+lost leads, no new leads; the p5 rejects file (6549
+bytes / 90 not_json fragments) reassembles to 10 objects
+= the 4 kept leads + 6 wrap-span extras (lines 5/6/23/
+31/55/69; spans :3→:6, :5→:6, :23→:24, :31→:32, :55→:
+56, :68→:69 — each quote a true substring once the
+adjacent string literals are dequoted/joined; all
+verdict "consistent") — not a verification gap, no lost
+leads, no new leads; deferred to the step-8 manual
+p5-rejects review (dispatch-32 precedent); p1/p2/p3
+rejects 0 bytes.
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -277,13 +322,15 @@ all 26 leads; zero findings (22nd file).
 `scripts/check_arcticbase_md_escaping.py` is FULLY
 adjudicated too — all 24 leads (plus 1 recovered p3
 rejects fragment); zero findings (23rd file).
+`pare/tui/prefs.py` is FULLY adjudicated too — all 22
+leads; zero findings (24th file).
 Steps 3–8 pending (see
 "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `2ea5d9c`), so the tree is code-identical, and the
+time of writing HEAD is `53a63f8`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -1836,6 +1883,106 @@ under `docs/audit/qwen/verified/`.
    leads + the recovered line-79 fragment all
    adjudicated (25 total); zero findings (23rd file
    fully adjudicated).**
+ - `pare/tui/prefs.py` (dispatch 34, single task, 22
+   leads: p2(8)+p3(1)+p4(9)+p5(4); p1 is `{"none":
+   true}` (15 bytes), verified pre-dispatch) → no
+   findings, all 22 ruled out: p2 8/8 — p2-A:35
+   FileNotFoundError silently returns None (missing
+   file is documented design for a preferences
+   config); p2-A:37 OSError/UnicodeDecodeError caught
+   with logger.warning then None (documented
+   "unreadable" fallback); p2-A:42
+   json.JSONDecodeError caught with logger.warning
+   then None (documented "corrupt" fallback);
+   p2-A:81 BaseException in save_theme's inner block
+   cleans up the temp file then re-raises (no error
+   hiding); p2-A:84 the OSError swallow on
+   os.unlink(tmp) is minor cleanup only (the outer
+   BaseException re-raises, so the save failure still
+   propagates); p2-A:87 OSError caught with
+   logger.warning and return False (matches the
+   docstring "Returns False, with a warning, on any
+   failure."); p2-B:1 and p2-C:1 are mislabeled
+   leads — both quote the line-1 module docstring, and
+   the file contains no async code at all (grep for
+   await/async def/create_task/asyncio = 0); p3 1/1 —
+   p3:72 `data["theme"] = theme` operates on a local
+   dict (`data = _read(path) or {}`); no concurrent
+   readers, no awaits, purely synchronous save; p4
+   9/9 — p4:25 `kind: "env_read"` over-label (`env` is
+   a Mapping[str, str] parameter, not os.environ;
+   local dict lookup — instance #20 of the p4 over-
+   label family, #19 was dispatch 32's read_vault_doc
+   p4:46); p4:34 read_text guarded by try/except
+   :33–:39 (failure returns None with warning);
+   p4:74 mkdir inside outer try/except OSError
+   :73–:89 (failure returns False with warning);
+   p4:75 mkstemp inside the outer try/except OSError;
+   p4:77 os.fdopen inside both the outer OSError and
+   inner BaseException handlers; p4:78 json.dump,
+   p4:79 fh.write, p4:80 os.replace all inside the
+   inner BaseException handler (failure triggers
+   cleanup and re-raise); p4:83 os.unlink is the
+   cleanup handler itself (its own OSError swallowed —
+   minor cleanup only); p5 4/4 — raw tallies over kept
+   jsonl consistent=4/contradicted=0/cannot_tell=0
+   (EXACT), all 4 verified TRUE (synthesis full
+   re-read, all 90 lines, every in-file cite): p5:3
+   load_theme extracts only "theme" while save_theme
+   preserves other keys; p5:32 _read warns at :38 and
+   :43 for unreadable/corrupt; p5:68 :71 reads
+   existing data, :72 sets only "theme", the full
+   dict is written; p5:70 consistent in substance
+   (every reachable failure path returns False with a
+   warning; the inner `except BaseException` re-raises
+   non-OSError, but `data` is {} or json.loads output
+   so it is always JSON-serializable — the only escape
+   is unreachable; not a W finding: the in-repo
+   comment is not falsified by a direct read). Quote
+   check 22/22 hits, 0 mismatches, 0 NOTEs (+ 4/4 p5
+   evidence hits; scratch /tmp/opencode/pare-audit/
+   quote_check_prefs34.py). Rejects: the p4 rejects
+   file (4798 bytes / 81 not_json field-per-line
+   fragments) reassembles 1:1 stream-order-identical
+   (except the gate-stamped `file` field) with the 9
+   kept leads — a degenerate-format run recovered
+   2026-11-15; no gap, no lost leads, no new leads.
+   The p5 rejects file (6549 bytes / 90 not_json
+   fragments) reassembles to 10 objects: the 4 kept
+   leads (1:1 except `file`) plus 6 wrap-span extras —
+   p5:5 (spans :3→:6), p5:6 (spans :5→:6), p5:23
+   (spans :23→:24), p5:31 (spans :31→:32), p5:55
+   (spans :55→:56), p5:69 (spans :68→:69) — each quote
+   a true substring once the adjacent string literals
+   are dequoted/joined (verified mechanically), all
+   verdict "consistent"; not a verification gap, no
+   lost leads, no new leads; left untouched for the
+   step-8 manual p5-rejects review (dispatch-32
+   precedent). p1/p2/p3 rejects 0 bytes. Slot
+   re-check: 15th recorded slot deviation — via
+   direct llama-server queries (egpu :8084, main
+   :8081) instead of the manager /v1/models (:11434):
+   the manager token file
+   /etc/llama/manager-token.env is 640
+   root:_llama-mgr, unreadable as `edible` (its
+   not-world-readable state itself satisfies the S
+   drift check); Qwen3.6-35B-A3B-UD-IQ4_NL_XL loaded
+   on the egpu, Qwen3.8-27B-UD-Q6_K on main,
+   gemma-4-26b-a4b-it-q4_k_m unloaded; reviewer-egpu
+   pinned to the loaded Qwen3.6 — no impact;
+   proceeded per the dispatch-19 precedent. 20th
+   subagent write denial (20 denied vs 4 non-denied)
+   — report returned in full in the RETURN and
+   persisted by synthesis after re-adjudication +
+   full 90-line re-read. RETURN "Ruled out: 21
+   leads" = 19th recorded miscount (the body covers
+   all 22 — the 4 p5 consistent claims were parked in
+   the subagent's Notes and moved into Ruled-out per
+   house style); the RETURN's p5 raw tallies
+   (consistent=4 contradicted=0 cannot_tell=0) EXACT
+   against the kept jsonl. **pare/tui/prefs.py
+   complete: 22/22 leads adjudicated; zero findings
+   (24th file fully adjudicated).**
 
 ## Inventory quality
 
@@ -1954,7 +2101,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 19 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 18 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -1977,6 +2124,7 @@ stopped — cite the commands there):
   `pare/tui/session.py` complete — zero findings;
   `pare/tools/read_vault_doc.py` complete — zero
   findings; `scripts/check_arcticbase_md_escaping.py`
+  complete — zero findings; `pare/tui/prefs.py`
   complete — zero findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
@@ -2511,7 +2659,7 @@ notes.md: the earlier transcript of this list had dropped
   **FILE COMPLETE: 26/26 leads adjudicated; zero findings
   (22nd file)**
 - [x] `scripts/check_arcticbase_md_escaping.py` p2(2)+p3(5)+p5(17)=24
-- [ ] `pare/tui/prefs.py` p2(8)+p3(1)+p4(9)+p5(4)=22
+- [x] `pare/tui/prefs.py` p2(8)+p3(1)+p4(9)+p5(4)=22
 - [ ] `pare/tui/sources/fake_console.py` p3(17)+p5(5)=22
 - [ ] `pare/tools/static_analyze.py` p2(1)+p4(2)+p5(18)=21
 - [ ] `pare/tools/_http.py` p1(5)+p4(3)+p5(12)=20

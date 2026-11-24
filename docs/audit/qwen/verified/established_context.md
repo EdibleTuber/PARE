@@ -3105,3 +3105,120 @@ fragment; 23rd file).
   2ea5d9c is the docs-only dispatch-32 closeout). Do not
   re-file any of the 24 kept leads or the recovered line-
   79 lead; zero findings for this file.
+
+pare/tui/prefs.py (dispatch 34, task 1/1 — 22 leads:
+p2(8)+p3(1)+p4(9)+p5(4); p1 is `{"none": true}` (15
+bytes, verified pre-dispatch); report
+docs/audit/qwen/verified/pare_tui_prefs.1.verified.md,
+persisted by synthesis after re-adjudication — 20th
+denied write): zero findings, all 22 ruled out. FILE
+NOW FULLY ADJUDICATED (24th file).
+
+- Rulings (22 closed, all ruled out; no re-filing):
+  p2 8/8 — p2-A:35 FileNotFoundError silently returns
+  None (missing file is documented design for a
+  preferences config); p2-A:37 OSError/
+  UnicodeDecodeError caught with logger.warning then
+  None (documented "unreadable" fallback); p2-A:42
+  json.JSONDecodeError caught with logger.warning then
+  None (documented "corrupt" fallback); p2-A:81
+  BaseException in save_theme's inner block cleans up
+  the temp file then re-raises (no error hiding);
+  p2-A:84 the OSError swallow on os.unlink(tmp) is
+  minor cleanup only (the outer BaseException
+  re-raises, so the save failure still propagates);
+  p2-A:87 OSError caught with logger.warning and
+  return False (matches the docstring "Returns False,
+  with a warning, on any failure."). p2-B:1 and
+  p2-C:1 are mislabeled leads — both quote the line-1
+  module docstring; the file contains no async code at
+  all (grep for await/async def/create_task/asyncio =
+  0, confirmed by full re-read). p3 1/1 — p3:72
+  `data["theme"] = theme` operates on a local dict
+  (`data = _read(path) or {}`); no concurrent
+  readers, no awaits, purely synchronous save. p4 9/9
+  — p4:25 `kind: "env_read"` over-label (`env` is a
+  Mapping[str, str] parameter, not os.environ; local
+  dict lookup — instance #20 of the p4 over-label
+  family, #19 was dispatch 32's read_vault_doc
+  p4:46); p4:34 read_text guarded by try/except
+  :33–:39 (failure returns None with warning); p4:74
+  mkdir inside outer try/except OSError :73–:89
+  (failure returns False with warning); p4:75 mkstemp
+  inside the outer try/except OSError; p4:77 os.fdopen
+  inside both the outer OSError and inner BaseException
+  handlers; p4:78 json.dump, p4:79 fh.write, p4:80
+  os.replace all inside the inner BaseException handler
+  (failure triggers cleanup and re-raise); p4:83
+  os.unlink is the cleanup handler itself (its own
+  OSError swallowed — minor cleanup only). p5 4/4 —
+  raw tallies over kept jsonl consistent=4 /
+  contradicted=0 / cannot_tell=0 (EXACT), all 4
+  consistent verified TRUE by synthesis's full 90-line
+  re-read: p5:3 load_theme extracts only "theme" while
+  save_theme preserves other keys; p5:32 _read warns
+  at :38 and :43 for unreadable/corrupt; p5:68 :71
+  reads existing data, :72 sets only "theme", the full
+  dict is written; p5:70 consistent in substance —
+  every reachable failure path returns False with a
+  warning; the inner `except BaseException` re-raises
+  non-OSError, but `data` is {} or json.loads output
+  so it is always JSON-serializable and json.dump
+  cannot raise TypeError (the only escape is
+  unreachable — not a W finding: the in-repo comment
+  is not falsified by a direct read).
+
+- Audit record: established_context.md wc -l verified
+  3107 before adjudicating (brief requirement; also
+  confirmed in the RETURN); after this append the file
+  ends at line 3224 — the next dispatch's brief must
+  verify that new wc -l. Quote check 22/22 hits, 0
+  mismatches, 0 NOTEs (+ 4/4 p5 evidence hits; scratch
+  /tmp/opencode/pare-audit/quote_check_prefs34.py).
+  Rejects: the p4 rejects file (4798 bytes / 81
+  not_json field-per-line fragments) reassembles 1:1
+  stream-order-identical (except the gate-stamped
+  `file` field) with the 9 kept leads — a
+  degenerate-format run recovered 2026-11-15; no gap,
+  no lost leads, no new leads. The p5 rejects file
+  (6549 bytes / 90 not_json fragments) reassembles to
+  10 objects: the 4 kept leads (1:1 except `file`)
+  plus 6 wrap-span extras — p5:5 (spans :3→:6), p5:6
+  (spans :5→:6), p5:23 (spans :23→:24), p5:31 (spans
+  :31→:32), p5:55 (spans :55→:56), p5:69 (spans
+  :68→:69) — each quote a true substring once the
+  adjacent string literals are dequoted/joined
+  (verified mechanically), all verdict "consistent";
+  not a verification gap, no lost leads, no new leads;
+  left untouched for the step-8 manual p5-rejects
+  review (dispatch-32 precedent). p1/p2/p3 rejects 0
+  bytes. Subagent RETURN: write DENIED — 20th of the
+  audit (20 denied vs 4 non-denied); the full report
+  was returned in the RETURN; "Ruled out: 21 leads" /
+  "All 21 leads are ruled out" = 19th recorded RETURN
+  miscount (the body covers all 22 — the 4 p5
+  consistent claims were parked in the subagent's
+  Notes and moved into Ruled-out per house style);
+  "p5 verdicts seen (raw tallies over kept jsonl):
+  consistent=4, contradicted=0, cannot_tell=0" EXACT
+  against the kept jsonl; "Quote/schema mismatches:
+  none"; "Unverifiable: none"; synthesis spot-checks
+  (p2-A:35, p2-A:81, p2-A:84, p2-A:87, p2-B:1,
+  p2-C:1, p3:72, p4:25, p4:77, p5:32, p5:68, p5:70)
+  all hold — no subagent ruling was flipped. Slot
+  state: Qwen3.6-35B-A3B-UD-IQ4_NL_XL on egpu (used),
+  Qwen3.8-27B-UD-Q6_K main, gemma-4-26b-a4b-it-q4_k_m
+  unloaded — 15th recorded slot deviation; the
+  re-check ran via direct llama-server queries (egpu
+  :8084, main :8081) instead of the manager
+  /v1/models (:11434) — the manager token file
+  /etc/llama/manager-token.env is 640 root:_llama-mgr,
+  unreadable as `edible` (its not-world-readable state
+  itself satisfies the S drift check); proceeded per
+  dispatch-19 precedent (no impact — reviewer-egpu is
+  pinned to the loaded Qwen3.6). Citation base
+  2ea5d9c→53a63f8 (tree code-identical; 0 commits
+  touch pare/ bench/ scripts/ since 050751e; 53a63f8
+  is the docs-only dispatch-33 closeout). Do not
+  re-file any of the 22 leads; zero findings for this
+  file.

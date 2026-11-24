@@ -1893,6 +1893,122 @@ inference-server audit. This file is the handoff state for a fresh session.
     p2(8)+p3(1)+p4(9)+p5(4) — HAS p3 leads; include the
     p3 schema in the brief); re-check the egpu slot
     first.
+  - 2026-11-24: dispatch 34/52 closed — pare/tui/
+    prefs.py (22 leads: p2:8 + p3:1 + p4:9 + p5:4,
+    single task 1/1; p1 = {"none": true} (15 bytes),
+    verified pre-dispatch). One foreground
+    reviewer-egpu (session
+    ses_df439b698ffeNjWyO5qMla3ppE). Carry-BY-REFERENCE
+    deviation again: the brief instructs the reviewer
+    to read docs/audit/qwen/verified/
+    established_context.md in full and verify wc -l =
+    3107 before adjudicating (user-approved deviation
+    since dispatch 22; 3107 verified exactly at
+    dispatch and confirmed in the RETURN). egpu slot
+    check: Qwen3.6-35B-A3B-UD-IQ4_NL_XL loaded on egpu
+    (P40); Qwen3.8-27B-UD-Q6_K on main;
+    gemma-4-26b-a4b-it-q4_k_m unloaded — 15th recorded
+    slot deviation; proceeded per the dispatch-19
+    precedent (no impact — reviewer-egpu is pinned to
+    the loaded Qwen3.6). METHOD NOTE: the re-check ran
+    via direct llama-server queries (egpu :8084, main
+    :8081) instead of the manager /v1/models (:11434) —
+    the manager token file /etc/llama/manager-token.env
+    is 640 root:_llama-mgr, unreadable as `edible`
+    (its not-world-readable state itself satisfies the
+    S drift check). NO ArcticBase grant (no
+    cannot_tell_from_this_file p5 claims this
+    dispatch). Pre-dispatch quote check 22/22 hits, 0
+    mismatches, 0 NOTEs (+ 4/4 p5 evidence hits;
+    scratch /tmp/opencode/pare-audit/
+    quote_check_prefs34.py). Rejects characterization
+    (pre-dispatch, mechanical): the p4 rejects file is
+    4798 bytes / 81 not_json field-per-line fragments
+    that reassemble 1:1 STREAM-ORDER-IDENTICAL (except
+    the gate-stamped `file` field) with the 9 kept
+    leads — a degenerate-format run recovered
+    2026-11-15; no gap, no lost leads, no new leads.
+    The p5 rejects file is 6549 bytes / 90 not_json
+    fragments that reassemble to 10 objects: the 4
+    kept leads (1:1 except `file`) plus 6 wrap-span
+    extras — p5:5 (spans :3→:6), p5:6 (spans :5→:6),
+    p5:23 (spans :23→:24), p5:31 (spans :31→:32),
+    p5:55 (spans :55→:56), p5:69 (spans :68→:69) —
+    each quote a true substring once the adjacent
+    string literals are dequoted/joined (verified
+    mechanically), all verdict "consistent"; not a
+    verification gap, no lost leads, no new leads;
+    left untouched for the step-8 manual p5-rejects
+    review (dispatch-32 precedent). p1/p2/p3 rejects 0
+    bytes. Citation base: 53a63f8 (the docs-only
+    dispatch-33 closeout commit; 0 commits touch
+    pare/ bench/ scripts/ since 050751e, so tree code-
+    identical); the live citation base moves
+    2ea5d9c→53a63f8 with this closeout. Subagent
+    RETURN: write DENIED — 20th denied write of the
+    audit (20 denied vs 4 non-denied); the full report
+    was returned in the RETURN; "Ruled out: 21 leads"
+    / "All 21 leads are ruled out" = 19th recorded
+    RETURN miscount (the body covers all 22 — the 4
+    p5 consistent claims were parked in the
+    subagent's Notes and moved into Ruled-out per house
+    style); "p5 verdicts seen (raw tallies over kept
+    jsonl): consistent=4, contradicted=0,
+    cannot_tell=0" EXACT against the kept jsonl;
+    "Quote/schema mismatches: none"; "Unverifiable:
+    none". Synthesis re-adjudication (the report never
+    landed on disk — write denied): FULL RE-READ of
+    the 90-line source (all in-file cites verified;
+    grep for await/async def/create_task/asyncio = 0,
+    backing the p2-B:1/p2-C:1 mislabel rulings) —
+    spot-checks p2-A:35, p2-A:81, p2-A:84, p2-A:87,
+    p2-B:1, p2-C:1, p3:72, p4:25, p4:77, p5:32, p5:68,
+    p5:70 all hold; NO subagent ruling was flipped.
+    p4:25 `kind: "env_read"` = instance #20 of the p4
+    over-label family (#19 was dispatch 32's
+    read_vault_doc p4:46; this file never reads
+    os.environ). p5:70 nuance judged not a W finding:
+    `data` is {} or json.loads output, so always
+    JSON-serializable — no reachable non-OSError path
+    out of the inner `except BaseException` (:81); the
+    W class requires an in-repo comment falsified by a
+    direct read. Report persisted by synthesis to
+    docs/audit/qwen/verified/pare_tui_prefs.1.verified.md.
+    State updates: findings.md (tally 34 of 52;
+    Status entry; FULLY-adjudicated paragraph — 24th
+    file; citation base 2ea5d9c→53a63f8; Ruled-out
+    bullet; Not-yet-covered 18 of 52; checklist
+    ticked); established_context.md dispatch-34 block
+    appended — now 3224 lines, so the NEXT dispatch's
+    brief must verify the new wc -l; this entry).
+    Gate: pytest --collect-only -q = 670. Commit:
+    audit docs only (findings.md, notes.md,
+    established_context.md, pare_tui_prefs.1.verified.
+    md); the 4 untracked leftovers stay untracked;
+    out/ stays gitignored. Tally: 34 of 52 closed;
+    fully adjudicated files now 24 (pare/agent.py A1;
+    pare/tui/app.py zero; pare/tui/panes/uart.py A2;
+    pare/tui/daemon_lifecycle.py zero;
+    scripts/smoke_worker_commands.py Q1;
+    scripts/live_worker_lifecycle.py zero;
+    bench/status_server.py Q2; pare/tui/panes/base.py
+    zero; pare/commands/health.py W1;
+    pare/project_slug.py zero; pare/arcticbase.py zero;
+    scripts/smoke_networked_frida.py Q3;
+    pare/capture_store.py zero; pare/handback.py zero;
+    pare/tui/sources/mcp_console.py A3;
+    pare/commands/worker.py W2+W3; pare/tui/widgets/
+    transcript.py zero; pare/heartbeat.py W4;
+    pare/repeat_guard.py zero; pare/commands/mitm.py
+    zero; pare/tui/session.py zero;
+    pare/tools/read_vault_doc.py zero;
+    scripts/check_arcticbase_md_escaping.py zero;
+    pare/tui/prefs.py zero). Next dispatch 35/52:
+    pare/tui/sources/fake_console.py (22 leads:
+    p3(17)+p5(5) — HAS p3 leads; include the p3 schema
+    in the brief); re-check the egpu slot first; the
+    brief must verify the NEW established_context.md
+    wc -l.
 
 ## Inventory quality
 
