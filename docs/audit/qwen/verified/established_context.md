@@ -3757,3 +3757,61 @@ FULLY ADJUDICATED (29th file).
     are never stubbed either way
     (layer.py:67-68). So capture=False disables
     SUBSTITUTION, never STORAGE.
+
+pare/tui/widgets/statusbar.py (dispatch 40, task
+1/1 — 20 leads: 16 kept p3(4)+p5(12) + 3 recovered
+via reflow.py + 1 hand-transcribed; p1/p2/p4 are
+`{"none": true}` (15 bytes each); report
+docs/audit/qwen/verified/pare_tui_widgets_statusbar.1.verified.md,
+persisted by synthesis after re-adjudication —
+26th denied write): zero findings, all 20 ruled
+out. FILE NOW FULLY ADJUDICATED (30th file).
+
+- Rulings (20 closed, all ruled out; no
+  re-filing): p3:53/:54 are `__init__`
+  assignments; p3:67 writes `_daemon_state` only
+  AFTER validating against `_DAEMON_LABELS` and
+  raising ValueError otherwise (:61-67), so a
+  rejected value leaves the prior state intact;
+  p3:76 delegates to that setter. The file has
+  ZERO awaits, ZERO async defs and ZERO try
+  blocks, so no p3 lead here can be a
+  lost-update. p5 12/12 consistent and TRUE;
+  p5-rec:10/:36/:100 and p5-hand:92 all
+  consistent and TRUE.
+
+- REUSABLE FACTS for later dispatches:
+  - `Pane` owns `cursor`, `healthy` and
+    `last_error` (pare/tui/panes/base.py:79-81).
+    StatusBar's `_pane_summary` (:96-105) only
+    READS them — no TUI widget duplicates pane
+    state. Cite this rather than re-deriving it.
+  - THE TUI TESTS ASSERT DIFFERENCE, NOT EXACT
+    STRINGS, BY DESIGN: `assert failed != healthy`
+    (tests/test_tui_app_integration.py:85),
+    `up_text != down_text` / `!= failed_text` /
+    `down_text != failed_text` (:99-101),
+    `fake_text != live_text` (:281), per the
+    "assert the difference" rule quoted at
+    statusbar.py:9-10. This is the CORRECT
+    pattern — a relationship assertion survives a
+    legitimate label change where a magic string
+    breaks on it. Do NOT file "the status-line
+    tests do not pin the rendered output" as a
+    coverage gap in a later dispatch or in step 4.
+  - REASSEMBLER BUG, FIXED 2026-11-24 (3c2a76e):
+    one malformed object in a rejects stream used
+    to poison the buffer and swallow every object
+    after it (observed here: an 859-char tail
+    hiding two valid leads, because the model
+    quoted a docstring line including its closing
+    triple quote). reflow.reassemble() now uses
+    raw_decode and resyncs. CONSEQUENCE FOR
+    EARLIER DISPATCHES: any "the rejects
+    reassemble to exactly the kept set" statement
+    made before this date was made with the old
+    reader. docs/audit/qwen/sweep_rejects.py
+    measures the whole inventory — run it; the
+    extras are concentrated in files closed before
+    dispatch 38 and belong to the step-8 manual
+    p5-rejects review.

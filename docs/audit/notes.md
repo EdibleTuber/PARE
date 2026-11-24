@@ -2644,6 +2644,157 @@ inference-server audit. This file is the handoff state for a fresh session.
     unreassembled rejects tail (859 chars) to
     characterize pre-dispatch).
 
+  - 2026-11-24: dispatch 40/52 closed —
+    pare/tui/widgets/statusbar.py (20 leads: 16
+    kept p3(4)+p5(12) + 3 RECOVERED via
+    reflow.py + 1 HAND-TRANSCRIBED; p1/p2/p4 =
+    {"none": true} (15 bytes each)). Zero
+    findings, all 20 ruled out. 26th denied
+    write; fourth self-launched dispatch.
+    MEASURED PRE-DISPATCH AND PUT IN THE BRIEF:
+    the file has ZERO `await`, ZERO `async def`
+    and ZERO `try:` — which is WHY p1/p2/p4 are
+    empty, and which means no p3 lead here can be
+    a lost-update-across-an-await. Stating that in
+    the brief turned four p3 leads from "judge the
+    concurrency" into "say why each assignment is
+    safe", and the reviewer did exactly that.
+    A REASSEMBLER BUG OF MINE, FOUND AND FIXED
+    THIS DISPATCH (commit 3c2a76e). While
+    characterizing this file's 859-character
+    "unreassembled tail" I found it was not a
+    tail at all: it was THREE more complete
+    objects concatenated without separators. The
+    old reflow.reassemble() accumulated fragments
+    and tried to parse the buffer as ONE object,
+    so a single malformed object poisoned the
+    buffer and every object behind it was
+    silently swallowed. The malformed one here is
+    at rejects position :92 — the model quoted a
+    docstring line INCLUDING its closing triple
+    quote, producing an unterminated JSON string.
+    Of the three hidden objects: :97 was a
+    duplicate of kept p5:97 (correctly excluded),
+    :99 became p5-rec:100 (a real lead that was
+    invisible), and :92 is unparseable by any
+    tool, so it went into the brief
+    HAND-TRANSCRIBED as p5-hand:92 with its span
+    verified (the quote is line 92 verbatim).
+    reassemble() now takes objects off the buffer
+    with raw_decode and resyncs past a poisoned
+    prefix; 13 objects became 15.
+    INVENTORY-WIDE CONSEQUENCE — NEW OPEN ITEM.
+    The fixed reader was swept across every
+    rejects file in out/
+    (docs/audit/qwen/sweep_rejects.py, committed
+    this dispatch; RUN IT rather than citing a
+    number here, the count moves as files are
+    adjudicated). At the time of writing it
+    reports recoverable extras in 23 pass files
+    and a residue of fragments that still cannot
+    be parsed, CONCENTRATED IN FILES CLOSED
+    BEFORE DISPATCH 38 (capture_store,
+    tui/panes/base, tui/sources/mcp_console,
+    handback, tui/prefs, tui/session,
+    commands/worker, tui/widgets/transcript,
+    scripts/live_worker_lifecycle,
+    scripts/smoke_networked_frida). This is NOT
+    newly lost data: those dispatches did
+    reconstruct their fragments and classified
+    them as gate failures deferred to the step-8
+    manual p5-rejects review. What is new is (a)
+    they are now RESOLVABLE to citable spans by
+    reflow.py, and (b) they are countable. DECISION
+    (operator informed, reversible): the closed
+    files are NOT re-opened now — re-opening ten
+    of them would break the descending-lead-count
+    order and blow the round cap for no gain,
+    since step 8 can process the whole set in one
+    pass with the same tool. Dispatches from 38 on
+    carry their own resolvable rejects, so the
+    two remaining files that consist almost
+    entirely of them (tui/widgets/approval.py,
+    1 kept of 11; tui/sources/base.py, 1 of 10)
+    will get them in their own dispatches.
+    LABEL QUALIFIED IN findings.md: "FULLY
+    adjudicated" now has an explicit definition in
+    the Status section — it asserts that every
+    KEPT lead was adjudicated, plus (from
+    dispatch 38) the reject leads reflow.py can
+    resolve; it does NOT assert that a file's
+    rejected-but-real claims are all adjudicated.
+    30 files carry the label and it should not be
+    read as more than it is.
+    RULINGS: p3:53/:54 are `__init__`
+    assignments, unreachable by any reader until
+    construction returns; p3:67 writes
+    `_daemon_state` only AFTER validating against
+    `_DAEMON_LABELS` and raising ValueError
+    otherwise (:61-67), so a rejected value leaves
+    the prior state intact; p3:76 delegates to
+    that setter. p5 12/12 consistent and TRUE.
+    p5-rec:10 was the inventory's ONLY cannot_tell
+    for this file and resolved TRUE against the
+    tests: they assert `failed != healthy`
+    (tests/test_tui_app_integration.py:85),
+    `up_text != down_text` / `!= failed_text` /
+    `down_text != failed_text` (:99-101) and
+    `fake_text != live_text` (:281) — difference,
+    never an exact rendered string, per the
+    "assert the difference" rule quoted at
+    statusbar.py:9-10. RECORDED AS CORRECT, not as
+    a gap: a relationship assertion survives a
+    legitimate label change where a magic string
+    breaks on it. Step 4 should not file it as
+    missing coverage.
+    COUNTS CLEAN (second dispatch running):
+    "Ruled out: 20" matches the body (4+12+3+1)
+    and the p5 raw tally consistent=12
+    contradicted=0 cannot_tell=0 is EXACT against
+    the kept jsonl. One RETURN field slip, no
+    ruling affected: "Quote/schema mismatches:
+    none (no rejects file exists for this
+    target)" — the answer is right, the
+    parenthetical is false; that rejects file is
+    where this dispatch's four recovered leads
+    came from, as the brief said. The subagent
+    also noted its own header notation
+    (p3(4)+p5(12)+rec(3)=19) omits the
+    hand-transcribed lead — fair, and this
+    report's header counts all four groups.
+    Synthesis re-verified every cross-file cite
+    rather than inheriting it:
+    tests/test_tui_app_integration.py:79/:83/:85/
+    :99-101/:281, pare/tui/panes/base.py:79-81,
+    and the validate-then-write order at
+    statusbar.py:61-67. All check out; no ruling
+    flipped. Pre-dispatch mechanical checks: quote
+    check 16/16 kept leads, 0 mismatches; p5
+    evidence 12/12 of the 12 cited. Citation base
+    050751e→3c2a76e, tree code-identical. Slot via
+    the manager: Qwen3.6 resident on egpu,
+    Qwen3.8-27B on main, gemma unloaded.
+    Gate: pytest --collect-only -q = 670.
+    State updates: findings.md (tally 40 of 52;
+    Status per-file paragraph; FULLY-adjudicated
+    sentence — 30th file; the label definition;
+    Ruled-out entry; Not-yet-covered 12 of 52;
+    checklist ticked); established_context.md
+    dispatch-40 block appended — now 3817 lines,
+    so the NEXT dispatch's brief must verify that
+    wc -l; this entry. Commit: audit docs only
+    (findings.md, notes.md,
+    established_context.md,
+    pare_tui_widgets_statusbar.1.verified.md); the
+    4 untracked leftovers stay untracked; out/
+    stays gitignored. Tally: 40 of 52 closed;
+    fully adjudicated files now 30
+    (+ pare/tui/widgets/statusbar.py zero). Next
+    dispatch 41/52: pare/commands/snapshot.py (14
+    kept leads, p5(14) only — no reflow extras for
+    this file; run mkbrief.py and sweep_rejects.py
+    to confirm before dispatch).
+
 ## Inventory quality
 
 - 3 cap failures at 16k (2 p5 + p6 full); p5 re-runs clean at 32k; p6 split

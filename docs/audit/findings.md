@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 39 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 40 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -502,6 +502,42 @@ verdicts seen" line reported its OWN post-adjudication
 reclassification (consistent=15 contradicted=1
 cannot_tell=0) rather than the inventory's raw tally,
 which is consistent=7 contradicted=0 cannot_tell=8.
+`pare/tui/widgets/statusbar.py` (single task, 20
+leads: 16 kept — p3(4)+p5(12) — plus 3 RECOVERED via
+reflow.py and 1 HAND-TRANSCRIBED; p1/p2/p4 are
+`{"none": true}` (15 bytes each), and measured
+pre-dispatch the file has ZERO `await`, ZERO
+`async def` and ZERO `try:`, which is why those passes
+are empty) → no findings, all 20 ruled out. THE
+RECOVERY IS THIS DISPATCH'S POINT: a malformed object
+in the rejects stream at :92 — the model quoted a
+docstring line INCLUDING its closing triple quote,
+making an unterminated JSON string — had POISONED the
+reassembly buffer, so everything after it was
+swallowed into an 859-character tail and two valid
+leads were invisible. reflow.reassemble() now takes
+objects off with raw_decode and resyncs past a
+poisoned prefix (3c2a76e): 13 objects became 15, and
+the one unparseable object was hand-transcribed into
+the brief as p5-hand:92 with its span verified (the
+quote is line 92 verbatim). All four p3 leads are
+assignments — two in `__init__` (:53/:54) and two in
+property setters, where the `daemon_state` setter
+VALIDATES against `_DAEMON_LABELS` and raises before
+writing (:61-67), so a rejected value leaves the prior
+state intact. p5-rec:10 was the inventory's only
+cannot_tell and resolved TRUE against the tests, which
+assert `failed != healthy` and never an exact rendered
+string (test_tui_app_integration.py:85, :99-101,
+:281) — recorded as deliberate and correct, so a later
+reader does not file it as a coverage gap. 26th
+subagent write denial. Counts clean: "Ruled out: 20"
+matches the body and the p5 raw tally
+consistent=12/contradicted=0/cannot_tell=0 is EXACT.
+One RETURN field slip, no ruling affected: it wrote
+"no rejects file exists for this target", which is
+false — that file is where this dispatch's four
+recovered leads came from.
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -556,6 +592,25 @@ reflow-recovered); zero findings (28th file).
 adjudicated too — all 17 leads (16 kept + 1
 reflow-recovered); zero findings after the third
 synthesis-side flip (29th file).
+`pare/tui/widgets/statusbar.py` is FULLY
+adjudicated too — all 20 leads (16 kept + 3
+reflow-recovered + 1 hand-transcribed); zero findings
+(30th file).
+WHAT "FULLY ADJUDICATED" ASSERTS (qualified 2026-11-24): a file carrying
+that label has had every KEPT lead of its pass files adjudicated — plus, from
+dispatch 38 on, the reject leads that `docs/audit/qwen/reflow.py` can resolve
+to a citable source span. It does NOT assert that the file's rejected-but-real
+claims are all adjudicated. Those are the reflowed-quote class: a claim about
+real code whose CITATION the single-line quote gate could not validate.
+Measured inventory-wide on 2026-11-24 with
+`.venv/bin/python docs/audit/qwen/sweep_rejects.py` — run it rather than
+citing a count from here — they are concentrated in files CLOSED BEFORE
+dispatch 38, and they remain the step-8 manual p5-rejects review's work. The
+dispatches closed before 38 did reconstruct their fragments and classified
+them as gate failures; what is new is that they are now resolvable, and
+countable. Two files still ahead in the queue are mostly made of them, so
+their own dispatches will carry them.
+
 Steps 3–8 pending (see
 "Not yet covered").
 
@@ -2498,6 +2553,33 @@ under `docs/audit/qwen/verified/`.
    adjudicated; zero findings (29th file fully
    adjudicated).**
 
+- `pare/tui/widgets/statusbar.py` (dispatch 40, task
+   1/1 — 20 leads: 16 kept p3(4)+p5(12) plus 3
+   recovered via reflow.py and 1 hand-transcribed;
+   p1/p2/p4 are `{"none": true}` (15 bytes each), the
+   file having zero awaits, zero async defs and zero
+   try blocks; report docs/audit/qwen/verified/
+   pare_tui_widgets_statusbar.1.verified.md, persisted
+   by synthesis after re-adjudication — 26th denied
+   write): zero findings, all 20 ruled out. p3 all four
+   are assignments: :53/:54 in `__init__`, :67 in the
+   `daemon_state` setter which validates against
+   `_DAEMON_LABELS` and raises BEFORE writing (:61-67),
+   :76 delegating to it. p5 12/12 consistent and TRUE.
+   The three recovered leads include two that the old
+   reassembler could not see at all — a malformed
+   object at :92 poisoned the buffer and swallowed
+   them (fixed in 3c2a76e) — and the unparseable one
+   became the hand-transcribed p5-hand:92, verified
+   verbatim against line 92. p5-rec:10 resolved TRUE
+   against tests/test_tui_app_integration.py:85/
+   :99-101/:281: the status-line tests assert
+   difference, never an exact string, which is the
+   right pattern and is recorded as such so it is not
+   later filed as a coverage gap. **pare/tui/widgets/
+   statusbar.py complete: 20/20 leads adjudicated; zero
+   findings (30th file fully adjudicated).**
+
 ## Inventory quality
 
 - p5 PARAPHRASE DRIFT (recorded 2026-11-24, dispatch 39): the p5 `claim` field
@@ -2625,7 +2707,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 13 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 12 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -3192,7 +3274,7 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/tools/_http.py` p1(5)+p4(3)+p5(12)=20 (+1 recovered from the p1 rejects = 21) — DONE: zero findings, all 21 ruled out (27th file)
 - [x] `pare/tools/publish_finding.py` p2(2)+p4(6)+p5(9)=17 (+2 reflow-recovered from the p5 rejects = 19) — DONE: zero findings, all 19 ruled out (28th file)
 - [x] `pare/commands/_frida.py` p2(1)+p5(15)=16 (+1 reflow-recovered from the p5 rejects = 17) — DONE: zero findings, all 17 ruled out after the third synthesis-side flip (29th file)
-- [ ] `pare/tui/widgets/statusbar.py` p3(4)+p5(12)=16
+- [x] `pare/tui/widgets/statusbar.py` p3(4)+p5(12)=16 (+3 reflow-recovered +1 hand-transcribed = 20) — DONE: zero findings, all 20 ruled out (30th file)
 - [ ] `pare/commands/snapshot.py` p5(14)=14
 - [ ] `pare/tui/sanitize.py` p5(10)=10
 - [ ] `pare/commands/frida_views.py` p5(8)=8
