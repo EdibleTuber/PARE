@@ -1784,6 +1784,115 @@ inference-server audit. This file is the handoff state for a fresh session.
     check_arcticbase_md_escaping.py (24 leads: p2(2)+p3(5)+
     p5(17) — HAS p3 leads; include the p3 schema in the
     brief); re-check the egpu slot first.
+  - 2026-11-24: dispatch 33/52 closed — scripts/
+    check_arcticbase_md_escaping.py (24 leads: p2:2 + p3:5
+    + p5:17, single task 1/1; p1 and p4 = {"none": true},
+    verified pre-dispatch; +1 recovered p3 rejects
+    fragment adjudicated as a 25th lead). One foreground
+    reviewer-egpu (session ses_df4a933d6ffe1wzr1NVTOcb8pC).
+    Carry-BY-REFERENCE deviation again: the brief instructs
+    the reviewer to read
+    docs/audit/qwen/verified/established_context.md in full
+    and verify wc -l = 2992 before adjudicating (user-
+    approved deviation since dispatch 22; 2992 verified
+    exactly at dispatch and confirmed in the RETURN). egpu
+    slot check: Qwen3.6-35B-A3B-UD-IQ4_NL_XL loaded on egpu
+    (P40); Qwen3.8-27B-UD-Q6_K on main; gemma-4-26b-a4b-it-
+    q4_k_m unloaded — 14th recorded slot deviation;
+    proceeded per the dispatch-19 precedent (no impact —
+    reviewer-egpu is pinned to the loaded Qwen3.6). METHOD
+    NOTE: the re-check ran via direct llama-server queries
+    (egpu :8084, main :8081) instead of the manager
+    /v1/models (:11434) — the manager token file
+    /etc/llama/manager-token.env is 640 root:_llama-mgr,
+    unreadable as `edible` (its not-world-readable state
+    itself satisfies the S drift check). NEW GRANT: the
+    brief granted the sibling ArcticBase checkout at
+    /mnt/secondary/projects/ArcticBase (HEAD bbf9a7e)
+    READ-ONLY, ranged reads only, SOLELY to resolve the 8
+    cannot_tell_from_this_file p5 claims — first dispatch
+    of the audit to use it; ArcticBase is a consumed
+    dependency, never modified. Pre-dispatch quote check
+    24/24 hits, 0 mismatches, 2 benign span NOTEs
+    (p5:12/p5:13 — the line-68 quote omits one `"` of the
+    `"""` triple-quote delimiter; fully contained on line
+    68; scratch /tmp/opencode/pare-audit/
+    quote_check_arcticbase33.py), + 1 known off_by_one
+    (p5 lead 2 evidence_line 146 — evidence_quote "raise
+    SystemExit(main())" sits on line 147; line 146 is
+    `if __name__`). Rejects characterization (pre-
+    dispatch, mechanical): the p5 rejects file is 153
+    not_json field-per-line fragments that reassemble 1:1
+    FULL-TUPLE-IDENTICAL with the 17 kept leads — a
+    degenerate-format run recovered 2026-11-15 (this pass
+    is one of the 29 zero-byte p5 passes); no gap, no
+    lost leads, no new leads. The p3 rejects file is 1
+    fragment (cap-truncated, all fields recoverable) =
+    the audit's ONLY true lost lead — the line-79
+    handle_starttag append — recovered into the brief as
+    the 25th lead, cited "p3:79 (recovered)", quote
+    verified against source line 79; p1/p2/p4 rejects 0
+    bytes. Citation base: 2ea5d9c (the docs-only
+    dispatch-32 closeout commit; 0 commits touch pare/
+    bench/ scripts/ since 050751e, so tree code-
+    identical); the live citation base moves
+    65db492→2ea5d9c with this closeout. Subagent RETURN:
+    write DENIED — 19th denied write of the audit (19
+    denied vs 4 non-denied); the full report was returned
+    in the RETURN; "Ruled out: 25 leads" EXACT (no RETURN
+    miscount this dispatch); "p5 verdicts seen (raw
+    tallies over kept jsonl): consistent=9, contradicted=
+    0, cannot_tell_from_this_file=8" EXACT against the
+    kept jsonl; "Quote/schema mismatches: none";
+    "Unverifiable: none"; all 8 cannot_tells resolved
+    consistent cross-file (ArcticBase bbf9a7e: render.py
+    :21-33 `_make_md` + pyproject.toml:13 +
+    MdViewer.svelte:32). Synthesis re-adjudication (the
+    report never landed on disk — write denied): FULL
+    RE-READ of the 147-line source (all in-file cites
+    verified) + own ranged reads into ArcticBase
+    (render.py:18-40 — the :21-33 `_make_md` is an exact
+    mirror of PARE's build_renderer :42-60, the tasklists
+    fallback `except Exception: pass` at :30-32 makes the
+    docstring's "swallows the ImportError" accurate since
+    ImportError ⊂ Exception; MdViewer.svelte:20-45 — the
+    :32 iframe has no `sandbox` attribute; backend/
+    pyproject.toml:1-25 — :13 `mdit-py-plugins>=0.4`) —
+    spot-checks p2-A:38, p2-A:53, p5:5, p5:9, p5:15,
+    p5:16, p3:79 (recovered) all hold; NO subagent ruling
+    was flipped. Report persisted by synthesis to
+    docs/audit/qwen/verified/
+    scripts_check_arcticbase_md_escaping.1.verified.md.
+    State updates: findings.md (tally 33 of 52; Status
+    entry; FULLY-adjudicated paragraph — 23rd file;
+    citation base 65db492→2ea5d9c; Ruled-out bullet; Not-
+    yet-covered 19 of 52; checklist ticked);
+    established_context.md dispatch-33 block appended —
+    now 3107 lines, so the NEXT dispatch's brief must
+    verify the new wc -l; this entry). Gate: pytest --
+    collect-only -q = 670. Commit: audit docs only
+    (findings.md, notes.md, established_context.md,
+    scripts_check_arcticbase_md_escaping.1.verified.md);
+    the 4 untracked leftovers stay untracked; out/ stays
+    gitignored. Tally: 33 of 52 closed; fully adjudicated
+    files now 23 (pare/agent.py A1; pare/tui/app.py zero;
+    pare/tui/panes/uart.py A2; pare/tui/daemon_lifecycle.
+    py zero; scripts/smoke_worker_commands.py Q1; scripts/
+    live_worker_lifecycle.py zero; bench/status_server.py
+    Q2; pare/tui/panes/base.py zero; pare/commands/
+    health.py W1; pare/project_slug.py zero;
+    pare/arcticbase.py zero; scripts/smoke_networked_frida.
+    py Q3; pare/capture_store.py zero; pare/handback.py
+    zero; pare/tui/sources/mcp_console.py A3;
+    pare/commands/worker.py W2+W3; pare/tui/widgets/
+    transcript.py zero; pare/heartbeat.py W4;
+    pare/repeat_guard.py zero; pare/commands/mitm.py zero;
+    pare/tui/session.py zero; pare/tools/read_vault_doc.py
+    zero; scripts/check_arcticbase_md_escaping.py zero).
+    Next dispatch 34/52: pare/tui/prefs.py (22 leads:
+    p2(8)+p3(1)+p4(9)+p5(4) — HAS p3 leads; include the
+    p3 schema in the brief); re-check the egpu slot
+    first.
 
 ## Inventory quality
 

@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 32 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 33 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -196,6 +196,50 @@ docstring wrap; five line-23 rows span the :22→:23
 once the adjacent string literals are dequoted/joined;
 all verdict "consistent"; not lost leads, not new
 leads); p1–p4 rejects 0 bytes.
+`scripts/check_arcticbase_md_escaping.py` (single task,
+24 leads: p2(2)+p3(5)+p5(17); p1 and p4 are `{"none":
+true}`; +1 recovered p3 rejects fragment — the audit's
+only true lost lead, the cap-truncated line-79
+handle_starttag append, recovered into the brief and
+adjudicated as a 25th lead) → no findings, all 25 ruled
+out: p2-A:38/:53 both catch ImportError specifically and
+sys.exit with a descriptive message — correct fail-loud
+behavior for a check script (not error swallowing); p3
+6/6 — the file is purely sync single-threaded (no
+asyncio, no threading, no file I/O, no network, no
+awaits), so the :72 constructor assignment, the
+:76/:79/:83 handle_starttag appends, and the :118/:125
+main-local `leaks` writes have no concurrent access
+(p3:79 cited "p3:79 (recovered)"); p5 17/17 — raw
+consistent=9/contradicted=0/cannot_tell=8 (EXACT against
+the kept jsonl), all 9 consistent verified TRUE (full
+re-read, all 147 lines), all 8 cannot_tells resolved
+consistent cross-file against the sibling ArcticBase
+checkout at HEAD bbf9a7e (FIRST dispatch granted it —
+READ-ONLY, ranged reads only; ArcticBase is consumed,
+not modified): p5:5/:6/:11 render.py:21-33 `_make_md`
+(the tasklists fallback `except Exception: pass` :30-32
+— ImportError ⊂ Exception, so the docstring's
+"swallows the ImportError" is accurate; the :21-33
+structure mirrors PARE's build_renderer :42-60),
+p5:9/:10 backend/pyproject.toml:13
+`mdit-py-plugins>=0.4` + render.py:27-29, p5:15/:16
+MdViewer.svelte:32 unsandboxed iframe, p5:7 the forward-
+looking drift statement true by construction. 19th
+subagent write denial — report returned in full in the
+RETURN and persisted by synthesis after re-adjudication
++ full re-read (every in-file cite) + the ArcticBase
+ranged reads; RETURN "Ruled out: 25 leads" EXACT (no
+RETURN miscount this dispatch); the RETURN's p5 raw
+tallies (consistent=9/contradicted=0/cannot_tell=8)
+EXACT against the kept jsonl. The p5 rejects file (153
+not_json field-per-line fragments) reassembles 1:1
+full-tuple-identical with the 17 kept leads (a
+degenerate-format run recovered 2026-11-15; this pass is
+one of the 29 zero-byte p5 passes) — no gap, no lost
+leads, no new leads; the p3 rejects file (1 fragment)
+= the lost line-79 lead, recovered as above; p1/p2/p4
+rejects 0 bytes.
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -230,13 +274,16 @@ findings. `pare/commands/mitm.py` is FULLY adjudicated too — all
 adjudicated too — all 30 leads; zero findings.
 `pare/tools/read_vault_doc.py` is FULLY adjudicated too —
 all 26 leads; zero findings (22nd file).
+`scripts/check_arcticbase_md_escaping.py` is FULLY
+adjudicated too — all 24 leads (plus 1 recovered p3
+rejects fragment); zero findings (23rd file).
 Steps 3–8 pending (see
 "Not yet covered").
 
 Citation base: leads are cited against the audit base `main @ 050751e`
 (recorded in `docs/audit/notes.md` step 1, which also ran the mechanical
 quote check). Every commit after the base is audit docs/tooling only (at the
-time of writing HEAD is `65db492`), so the tree is code-identical, and the
+time of writing HEAD is `2ea5d9c`), so the tree is code-identical, and the
 live daemon (pid 1560, started Thu Nov 12 20:30:53 2026) runs the same code —
 see the provenance block in notes.md.
 
@@ -1714,6 +1761,81 @@ under `docs/audit/qwen/verified/`.
    against raw (no p5 miscount). **pare/tools/
    read_vault_doc.py complete: 26/26 leads adjudicated;
    zero findings (22nd file fully adjudicated).**
+ - `scripts/check_arcticbase_md_escaping.py` (dispatch
+   33, single task, 24 leads: p2(2)+p3(5)+p5(17); p1
+   and p4 are `{"none": true}`; +1 recovered p3 rejects
+   fragment = 25 leads adjudicated) → no findings, all
+   25 ruled out: p2 2/2 — p2-A:38 and p2-A:53 both catch
+   ImportError (not bare/broad Exception) and sys.exit
+   with a descriptive message — correct fail-loud
+   behavior for a check script, the opposite of error
+   swallowing; p3 6/6 — the file is purely sync
+   single-threaded (no asyncio, no threading, no
+   multiprocessing, no file I/O, no network, no awaits):
+   the :72 constructor assignment, the :76/:79/:83
+   handle_starttag appends, and the :118/:125 main-local
+   `leaks` writes are ruled out by definition (p3:79 =
+   the recovered line-79 rejects fragment, quote
+   verified against source line 79, cited "p3:79
+   (recovered)"); p5 17/17 — raw tallies over kept
+   jsonl consistent=9/contradicted=0/cannot_tell=8
+   (EXACT), all 9 consistent verified TRUE (synthesis
+   full re-read, all 147 lines, every in-file cite);
+   all 8 cannot_tells resolved consistent cross-file by
+   the subagent against the sibling ArcticBase checkout
+   (HEAD bbf9a7e — FIRST dispatch granted it; READ-ONLY,
+   ranged reads only; ArcticBase is consumed, not
+   modified), verified by synthesis: p5:5/:6/:11 via
+   render.py:21-33 `_make_md` (the tasklists fallback
+   `except Exception: pass` at :30-32 — ImportError ⊂
+   Exception, so the script docstring's "swallows the
+   ImportError" is accurate; the :21-33 structure is an
+   exact mirror of PARE's build_renderer :42-60),
+   p5:9/:10 via backend/pyproject.toml:13
+   `mdit-py-plugins>=0.4` + render.py:27-29, p5:15/:16
+   via MdViewer.svelte:32 (the iframe has no `sandbox`
+   attribute), p5:7 the forward-looking drift statement
+   true by construction. Quote check 24/24 hits, 0
+   mismatches, 2 benign span NOTEs (p5:12/p5:13 — quote
+   omits one `"` of the `"""` triple-quote delimiter on
+   line 68; fully contained on line 68; scratch
+   /tmp/opencode/pare-audit/quote_check_arcticbase33.
+   py). Known off_by_one: p5 lead 2 evidence_line 146 —
+   evidence_quote "raise SystemExit(main())" sits on
+   line 147 (line 146 is `if __name__`). Rejects: the
+   p5 rejects file (153 not_json field-per-line
+   fragments) reassembles 1:1 full-tuple-identical with
+   the 17 kept leads — a degenerate-format run
+   recovered 2026-11-15 (this pass is one of the 29
+   zero-byte p5 passes); no gap, no lost leads, no new
+   leads. The p3 rejects file (1 fragment, cap-
+   truncated, all fields recoverable) = the audit's
+   only true lost lead — the line-79 handle_starttag
+   append — recovered into the brief as the 25th lead;
+   p1/p2/p4 rejects 0 bytes. Slot re-check: 14th
+   recorded slot deviation — via direct llama-server
+   queries (egpu :8084, main :8081) instead of the
+   manager /v1/models (:11434): the manager token file
+   /etc/llama/manager-token.env is 640 root:_llama-mgr,
+   unreadable as `edible` (its not-world-readable state
+   itself satisfies the S drift check); Qwen3.6-
+   35B-A3B-UD-IQ4_NL_XL loaded on the egpu, Qwen3.8-
+   27B-UD-Q6_K on main, gemma-4-26b-a4b-it-q4_k_m
+   unloaded; reviewer-egpu pinned to the loaded
+   Qwen3.6 — no impact; proceeded per the dispatch-19
+   precedent. 19th subagent write denial (19 denied vs
+   4 non-denied) — report returned in full in the RETURN
+   and persisted by synthesis after re-adjudication +
+   full re-read + the ArcticBase ranged reads. RETURN
+   "Ruled out: 25 leads" EXACT (no RETURN miscount this
+   dispatch — contrast dispatch 31's 18th recorded
+   miscount); the RETURN's p5 raw tallies
+   (consistent=9 contradicted=0 cannot_tell=8) EXACT
+   against the kept jsonl (no p5 miscount). **scripts/
+   check_arcticbase_md_escaping.py complete: 24 kept
+   leads + the recovered line-79 fragment all
+   adjudicated (25 total); zero findings (23rd file
+   fully adjudicated).**
 
 ## Inventory quality
 
@@ -1832,7 +1954,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 20 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 19 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -1854,7 +1976,8 @@ stopped — cite the commands there):
   `pare/commands/mitm.py` complete — zero findings;
   `pare/tui/session.py` complete — zero findings;
   `pare/tools/read_vault_doc.py` complete — zero
-  findings).
+  findings; `scripts/check_arcticbase_md_escaping.py`
+  complete — zero findings).
 - Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
@@ -2387,7 +2510,7 @@ notes.md: the earlier transcript of this list had dropped
   cannot_tell=0" EXACT against raw (no p5 miscount).
   **FILE COMPLETE: 26/26 leads adjudicated; zero findings
   (22nd file)**
-- [ ] `scripts/check_arcticbase_md_escaping.py` p2(2)+p3(5)+p5(17)=24
+- [x] `scripts/check_arcticbase_md_escaping.py` p2(2)+p3(5)+p5(17)=24
 - [ ] `pare/tui/prefs.py` p2(8)+p3(1)+p4(9)+p5(4)=22
 - [ ] `pare/tui/sources/fake_console.py` p3(17)+p5(5)=22
 - [ ] `pare/tools/static_analyze.py` p2(1)+p4(2)+p5(18)=21

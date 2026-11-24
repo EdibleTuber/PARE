@@ -2990,3 +2990,118 @@ FILE NOW FULLY ADJUDICATED (26 leads in a single task;
   commits touch pare/ bench/ scripts/ since 050751e). Do
   not re-file any of the 26 leads; zero findings for this
   file.
+
+scripts/check_arcticbase_md_escaping.py (dispatch 33, task
+1/1 — 24 leads: p2(2)+p3(5)+p5(17); p1 and p4 are `{"none":
+true}`; +1 recovered p3 rejects fragment adjudicated as a
+25th lead; report docs/audit/qwen/verified/
+scripts_check_arcticbase_md_escaping.1.verified.md,
+persisted by synthesis after re-adjudication — 19th denied
+write): zero findings, all 25 ruled out. FILE NOW FULLY
+ADJUDICATED (24 kept leads + the recovered line-79
+fragment; 23rd file).
+
+- Rulings (25 closed, all ruled out; no re-filing): p2 2/2
+  — p2-A:38 and p2-A:53 both catch ImportError specifically
+  (not bare/broad Exception) and call sys.exit with a
+  descriptive message — correct fail-loud behavior for a
+  check script, the opposite of error swallowing. p3 6/6 —
+  the file is purely sync single-threaded (no asyncio, no
+  threading, no multiprocessing, no file I/O, no network,
+  no awaits): the :72 constructor __init__ assignment, the
+  :76/:79/:83 handle_starttag appends, and the :118/:125
+  main-local `leaks` list writes have no concurrent
+  readers or cross-path reads (p3:79 = the recovered
+  line-79 rejects fragment, cap-truncated, all fields
+  recoverable, quote verified against source line 79,
+  cited "p3:79 (recovered)"). p5 17/17 closed — raw
+  tallies over the kept jsonl consistent=9 /
+  contradicted=0 / cannot_tell=8 (EXACT); all 9
+  consistent verified TRUE by synthesis (full re-read,
+  all 147 lines, every in-file cite); all 8 cannot_tells
+  resolved consistent cross-file by the subagent against
+  the sibling ArcticBase checkout (HEAD bbf9a7e — FIRST
+  dispatch granted it; READ-ONLY, ranged reads only),
+  verified by synthesis's own ranged reads: p5:5/:6/:11
+  via render.py:21-33 `_make_md` (the tasklists fallback
+  `except Exception: pass` at :30-32 — ImportError ⊂
+  Exception, so the script docstring's "swallows the
+  ImportError" is accurate), p5:9/:10 via backend/
+  pyproject.toml:13 `mdit-py-plugins>=0.4` + render.py:
+  27-29 (render.py loads tasklists_plugin), p5:15/:16 via
+  MdViewer.svelte:32 (the iframe has no `sandbox`
+  attribute), p5:7 the forward-looking drift statement
+  true by construction.
+
+- Established cross-file facts for future dispatches
+  (verified this session against the sibling ArcticBase
+  checkout at /mnt/secondary/projects/ArcticBase, HEAD
+  bbf9a7e; cite, do not re-derive): (1) ArcticBase
+  backend/src/arctic_base/api/render.py:21-33 `_make_md`
+  — builds the shared md renderer with tasklists_plugin;
+  the :30-32 fallback is `except Exception: pass` (any
+  import failure — ImportError included — silently falls
+  back to default rendering without the plugin); its
+  structure is an exact mirror of PARE's
+  build_renderer (scripts/check_arcticbase_md_escaping.
+  py:42-60), which is the drift the script checks for.
+  (2) ArcticBase backend/pyproject.toml:13 —
+  `mdit-py-plugins>=0.4` is a DECLARED backend dependency
+  (so the plugin is expected present in a correct
+  install). (3) ArcticBase frontend/src/lib/themed/
+  MdViewer.svelte:32 — the preview iframe carries NO
+  `sandbox` attribute; rendered markdown executes scripts
+  in the page context (render.py:97-137 serves it). (4)
+  ArcticBase is a CONSUMED dependency of PARE (URL-based
+  client), not modified by PARE; the p5 claims about it
+  are true statements about ArcticBase, not PARE
+  findings. (5) scripts/check_arcticbase_md_escaping.py
+  is sync single-threaded (no awaits/threads/IO beyond
+  print) — 23rd file fully adjudicated, zero findings.
+
+- Audit record: established_context.md wc -l verified
+  2992 before adjudicating (brief requirement; also
+  confirmed in the RETURN); after this append the file
+  ends at line 3107 — the next dispatch's brief must
+  verify that new wc -l. Quote check 24/24 hits, 0
+  mismatches, 2 benign span NOTEs (p5:12/p5:13 — quote on
+  line 68 omits one `"` of the `"""` triple-quote
+  delimiter; fully contained on line 68; scratch
+  /tmp/opencode/pare-audit/quote_check_arcticbase33.py).
+  Known off_by_one: p5 lead 2 evidence_line 146 —
+  evidence_quote "raise SystemExit(main())" sits on line
+  147 (line 146 is `if __name__`). Rejects: the p5
+  rejects file (153 not_json field-per-line fragments)
+  reassembles 1:1 full-tuple-identical with the 17 kept
+  leads — a degenerate-format run recovered 2026-11-15
+  (this pass is one of the 29 zero-byte p5 passes); no
+  gap, no lost leads, no new leads. The p3 rejects file
+  (1 fragment, cap-truncated, all fields recoverable) =
+  the audit's only true lost lead — the line-79
+  handle_starttag append — recovered into the brief as
+  the 25th lead and adjudicated; p1/p2/p4 rejects 0
+  bytes. Subagent RETURN: write DENIED — 19th of the
+  audit (19 denied vs 4 non-denied); the full report was
+  returned in the RETURN; "Ruled out: 25 leads" EXACT (no
+  RETURN miscount this dispatch); "p5 verdicts seen (raw
+  tallies over kept jsonl): consistent=9, contradicted=0,
+  cannot_tell_from_this_file=8" EXACT against the kept
+  jsonl; "Quote/schema mismatches: none";
+  "Unverifiable: none"; synthesis spot-checks (p2-A:38,
+  p2-A:53, p5:5, p5:9, p5:15, p5:16, p3:79 recovered) all
+  hold — no subagent ruling was flipped. Slot state:
+  Qwen3.6-35B-A3B-UD-IQ4_NL_XL on egpu (used), Qwen3.8-
+  27B-UD-Q6_K main, gemma-4-26b-a4b-it-q4_k_m unloaded —
+  14th recorded slot deviation; the re-check ran via
+  direct llama-server queries (egpu :8084, main :8081)
+  instead of the manager /v1/models (:11434) — the
+  manager token file /etc/llama/manager-token.env is 640
+  root:_llama-mgr, unreadable as `edible` (its not-world-
+  readable state itself satisfies the S drift check);
+  proceeded per dispatch-19 precedent (no impact —
+  reviewer-egpu is pinned to the loaded Qwen3.6).
+  Citation base 65db492→2ea5d9c (tree code-identical; 0
+  commits touch pare/ bench/ scripts/ since 050751e;
+  2ea5d9c is the docs-only dispatch-32 closeout). Do not
+  re-file any of the 24 kept leads or the recovered line-
+  79 lead; zero findings for this file.
