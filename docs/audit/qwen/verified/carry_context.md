@@ -119,6 +119,99 @@ backstop, not the primary channel.
   pare/arcticbase.py dispatch (21/52): the :72 no-raise rstrip and the
   :79–85 `_api` raise pair IS the mechanism.
 
+REPAIRED 2026-11-25: the seven entries below (A3, Q1, Q2, Q3, W2, W3, W4)
+were filed into docs/audit/findings.md between dispatches 15 and 28 but were
+NEVER appended here, so from roughly dispatch 15 to dispatch 41 every brief
+told the reviewer "do not re-file a finding this context already records"
+while this section recorded only A1, A2 and W1 — 3 of 10. See the dispatch-41
+ledger entry for the exposure assessment. Each entry below is CARRIED from
+findings.md (where it was adjudicated at filing); every file:line anchor was
+re-verified against the tree on 2026-11-25. Full mechanism and the
+reachability analysis stay in findings.md and in the named report.
+
+- A3 [A][Low] (pare/tui/sources/mcp_console.py:121, + :132-133): `start()`'s
+  `await self._ready.wait()` (:121) is unbounded, and `_own()`'s factory call
+  `client = self._client_factory(self.endpoint)` (:132) sits OUTSIDE the
+  `try` at :133, so a factory raise never sets `_ready` — the pane's
+  on_mount -> attach() -> start() hangs forever and silently, and the failed
+  owner task stays referenced via `self._owner` so asyncio never emits
+  "exception was never retrieved". NOT reachable through the shipped path
+  (app.py:456-460 constructs the source only for a non-None
+  hardware_endpoint); reachable via the public API and the documented
+  `client_factory` test seam. Subagent filed [Q]; synthesis corrected the
+  category to [A]. Dispatch 25, pare_tui_sources_mcp_console.1.verified.md.
+
+- Q1 [Q][Low] (scripts/smoke_worker_commands.py:240, in the finally at :232):
+  the post-SIGKILL `proc.wait(timeout=5)` is unguarded inside the `finally`,
+  so a wait timeout raises out of cleanup. Dispatch 15 task 1/2,
+  scripts_smoke_worker_commands.1.verified.md.
+
+- Q2 [Q][Low] (bench/status_server.py:186, + :180-191): `probe_heartbeat`'s
+  second fetch (:186) and the payload parses (:180-191) sit outside every
+  `try`, so a transport or payload failure escapes `collect`'s
+  `except ProbeError` and the unguarded `do_GET` returns NO HTTP response at
+  all — the kiosk then blames the local status service. Dispatch 17,
+  bench_status_server.1.verified.md.
+
+- Q3 [Q][Low] (scripts/smoke_networked_frida.py:134): the poll loop's
+  `except Exception:` keeps only `errors += 1`, discarding the exception
+  details, so a persistent failure is counted but never diagnosable.
+  Dispatch 22, scripts_smoke_networked_frida.1.verified.md.
+
+- W2 [W][Low] (pare/commands/worker.py:135-137): the comment "Resolved
+  BEFORE the unload: the worker is gone from status() afterwards" is FALSE —
+  `status()` (agent_core/workers/manager.py:283-298) iterates
+  `_registry.all()`, which `_unload_locked` (:534-568) never mutates, so the
+  worker is still listed post-unload (loaded=False, tool_count=0, transport
+  set). The resolve-before-unload is redundant, not required; only the
+  comment's rationale is wrong. Dispatch 26,
+  pare_commands_worker.1.verified.md.
+
+- W3 [W][Low] (pare/commands/worker.py:169-171): the comment's claim that a
+  realistic spawn_failed message "is well over 100 chars on its own" is
+  contradicted by MEASUREMENT — the production `last_error` for the named
+  spec-8.4 case (a stale `command:` path) is `str(FileNotFoundError)`
+  (manager.py:403-405, stored verbatim :515), which measures 91-93 chars for
+  every current workers.yaml path; the class-prefixed 114-char form exists
+  only in a test fixture. The footer design is unaffected. Dispatch 26.
+
+- W4 [W][Low] (pare/heartbeat.py:60-62): the docstring rationale "an
+  exception here would take worker liveness down with it" is FALSE at HEAD —
+  a raise out of `beat()` would be absorbed by the belt-and-braces
+  `except Exception` at pare/agent.py:316-319 and the `_sweep_loop` catch-all
+  at :292-295; only `CancelledError` stops the loop. The "never raises"
+  property itself is TRUE, enforced by the in-file try at :73-85. Filed by
+  the FIRST synthesis-side flip INTO a finding (the subagent had resolved the
+  lead "consistent" while citing the very counter-evidence). Dispatch 28,
+  pare_heartbeat.1.verified.md.
+
+- Q4 [Q][Medium] (pare/commands/snapshot.py:64, + agent_core/capture/
+  layer.py:55-64): `_render` does `rows = infer_rows(json.loads(row["body"]))`
+  with NO guard, but the capture layer explicitly STORES NON-JSON BODIES. At
+  layer.py:55 `text = stringify_result(result)` merely concatenates the MCP
+  result's text blocks — it does not produce JSON — and layer.py:56-59 wraps
+  its own parse in `try/except (ValueError, TypeError, RecursionError):
+  value = text  # opaque blob / error text -> degenerate row`, then stores
+  `body=text` (:64), the RAW text. `store.get` returns that string unchanged
+  (agent_core/capture/store.py:211-223). So `/snapshot <ref>` on any capture
+  of a plain-text tool result raises JSONDecodeError at snapshot.py:64.
+  PROVEN, not inferred: `Snapshot()._render({"body": "ERROR: device not
+  found", "tool": "frida_list", "ref": "c-0001"})` raises
+  `JSONDecodeError: Expecting value: line 1 column 1 (char 0)`, while the
+  same call with a JSON body renders the table correctly. The daemon catches
+  it (agent_core/daemon.py:159-174) and the operator sees
+  "JSONDecodeError: ..." instead of the capture — so no crash and no data
+  loss (the body is intact in the store), but the viewer whose stated purpose
+  is a "complete, deterministic" view (snapshot.py:22) fails for exactly the
+  class of capture the storage layer went out of its way to support. Error
+  results are stored and never stubbed (layer.py:67-68), and those are plain
+  text, so the affected class is routine. MEDIUM, not Low, and the audit's
+  first non-Low: every prior finding was a defensive gap, a wrong comment, or
+  a narrow path — this is live misbehavior on an ordinary operator action.
+  The fix is to mirror layer.py's own guard at snapshot.py:64. No test
+  exercises this file (no test instantiates `Snapshot`). Filed by SYNTHESIS
+  in dispatch 41; the subagent ruled all 20 leads out and did not reach it.
+
 ## Reusable cross-file facts (verbatim from the archive)
 
 These are the facts later dispatches have actually needed. Blocks from
@@ -269,6 +362,29 @@ for those the index below points at the report.
     extras are concentrated in files closed before
     dispatch 38 and belong to the step-8 manual
     p5-rejects review.
+### From `pare/commands/snapshot.py` (dispatch 41)
+
+- REUSABLE FACTS for later dispatches:
+  - CAPTURE BODIES ARE NOT NECESSARILY JSON.
+    agent_core/capture/layer.py:55 `stringify_result`
+    merely concatenates the MCP result's text blocks;
+    layer.py:56-59 guards its own parse and stores
+    `body=text` (:64) raw. store.get returns it
+    unchanged (capture/store.py:211-223). Any code
+    that does json.loads on a capture body needs a
+    guard — that omission IS Q4.
+  - The capture write happens at layer.py:62-66
+    BEFORE any substitution decision (:67 isError,
+    :69 budget, :71-74 stub), and errors are stored
+    but never stubbed (:67-68). Cite this for any
+    "captures are written at the wire layer" or
+    "complete view" claim.
+  - AN EMPTY p4 PASS FILE IS NOT EVIDENCE OF NO I/O.
+    p4 under-detects calls on an indirectly-bound
+    receiver (dispatch 41: six store calls missed
+    because of `getattr(ctx.agent, "capture_store",
+    None)` at :25). Before accepting `{"none": true}`
+    for p4, grep the file for calls on a local object.
 
 ## Closed files (index — rulings live in the named reports)
 
@@ -302,6 +418,7 @@ for those the index below points at the report.
 - `pare/tools/publish_finding.py` — dispatch 38, CLOSED; rulings in docs/audit/qwen/verified/pare_tools_publish_finding.*.verified.md
 - `pare/commands/_frida.py` — dispatch 39, CLOSED; rulings in docs/audit/qwen/verified/pare_commands__frida.*.verified.md
 - `pare/tui/widgets/statusbar.py` — dispatch 40, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_widgets_statusbar.*.verified.md
+- `pare/commands/snapshot.py` — dispatch 41, CLOSED; rulings in docs/audit/qwen/verified/pare_commands_snapshot.*.verified.md
 
 For the current tally and the per-file prose, read docs/audit/findings.md;
 for the run log, docs/audit/notes.md. Do not cite a lead count from this

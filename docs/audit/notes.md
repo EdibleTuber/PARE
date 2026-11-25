@@ -2795,6 +2795,103 @@ inference-server audit. This file is the handoff state for a fresh session.
     this file; run mkbrief.py and sweep_rejects.py
     to confirm before dispatch).
 
+  - 2026-11-25: dispatch 41/52 closed —
+    pare/commands/snapshot.py (20 leads: 14 kept p5 +
+    6 HAND-TRANSCRIBED p4). **Q4 [Q][Medium] filed by
+    SYNTHESIS; the subagent ruled all 20 out and did
+    not reach it.** First finding since dispatch 28
+    and the audit's first non-Low. 27th denied write;
+    fifth self-launched dispatch.
+    Q4: snapshot.py:64 does
+    `infer_rows(json.loads(row["body"]))` unguarded,
+    but agent_core/capture/layer.py DELIBERATELY
+    STORES NON-JSON BODIES — :55 `stringify_result`
+    only concatenates text blocks, :56-59 guards its
+    own parse with `except (ValueError, TypeError,
+    RecursionError): value = text  # opaque blob`,
+    and :64 stores `body=text` raw. PROVEN by running
+    it: `Snapshot()._render({"body": "ERROR: device
+    not found", ...})` raises JSONDecodeError; the
+    same call with a JSON body renders fine. Caught by
+    the daemon (daemon.py:159-174) so no crash and no
+    data loss, but the "complete, deterministic"
+    viewer (:22) fails for exactly the capture class
+    the store supports, and error results are stored
+    unstubbed (layer.py:67-68) so that class is
+    routine. No test instantiates Snapshot.
+    **THE FINDING EXISTS BECAUSE OF THE p4 GAP-FILL.**
+    p4 was `{"none": true}` for a file making six
+    capture-store calls; its taxonomy covers them
+    (it emits "kind":"db" for capture_store.py,
+    uart.py, session.py), so this is UNDER-DETECTION
+    on an indirectly-bound receiver — `store =
+    getattr(ctx.agent, "capture_store", None)` at :25
+    means no call site names a literal I/O object.
+    Synthesis hand-transcribed the six calls into the
+    brief (all quotes verified verbatim); Q4 sits one
+    step downstream of them. Without that, this file
+    would have closed FULLY adjudicated with a Medium
+    defect in it. New standing rule, in findings.md
+    Inventory quality: an empty p4 file is not
+    evidence that a file performs no I/O.
+    **SECOND DEFECT, IN THE AUDIT'S OWN MACHINERY.**
+    established_context.md's Confirmed findings
+    section held only A1, A2 and W1 — 3 of 10 — while
+    every brief told the reviewer not to re-file what
+    it records. A3, Q1, Q2, Q3, W2, W3 and W4 were
+    filed into findings.md between dispatches 15 and
+    28 and never appended there. Exposure, stated
+    plainly: for ~26 dispatches a re-filing would have
+    had to be caught by synthesis rather than
+    prevented. None occurred — weak evidence, not
+    none, since per-file scoping rarely puts another
+    file's finding in view and synthesis
+    re-adjudicates every RETURN anyway. REPAIRED: all
+    seven appended with anchors re-verified against
+    the tree, plus Q4 — the section now holds 11.
+    STRUCTURAL FIX so it cannot recur: the reviewer
+    now reads carry_context.md, GENERATED from the
+    archive by docs/audit/qwen/mkcarry.py, so the
+    findings section can no longer drift from its
+    source by hand. Run mkcarry.py in every closeout.
+    CARRY CONTEXT BOUNDED (commit 8f7f380, this
+    dispatch's other half). The archive grew ~60 lines
+    per dispatch and every dispatch re-read all of it:
+    3817 lines by dispatch 40, i.e. quadratic total
+    reading, 2.3x dispatch 21's preamble to adjudicate
+    a file 20x smaller. carry_context.md is derived —
+    seeds, confirmed findings, reusable cross-file
+    facts, and a one-line index per closed file
+    pointing at its verified report — and deliberately
+    carries NO lead counts (they rot; findings.md is
+    the tally's home). It measured 308 lines at
+    dispatch 41 and the RETURN confirmed that number,
+    so the bounded carry demonstrably works. Index
+    verified: 30 entries resolving to all 42 reports
+    on disk, no orphans. The archive is unchanged and
+    retained.
+    COUNTS CLEAN: 20 accounted for; p5 raw tally
+    10/0/4 EXACT; the RETURN gave the raw tally with
+    its four resolutions listed separately — the
+    dispatch-39 class did not recur. Brief defect, no
+    effect: mkbrief.py computed the RETURN spec from
+    the pass files alone, so it said "all 14" while
+    the appended section said 20; the subagent
+    correctly followed 20. mkbrief needs a
+    hand-transcribed-leads argument — OPEN.
+    Gate: pytest --collect-only -q = 670.
+    State updates: findings.md (tally 41 of 52; Q4;
+    prose; FULLY-adjudicated sentence — 31st file; two
+    new Inventory quality entries; Ruled-out entry;
+    Not-yet-covered 11 of 52; checklist);
+    established_context.md (Confirmed section repaired
+    to 11, dispatch-41 block appended);
+    carry_context.md regenerated; this entry. Tally:
+    41 of 52 closed; 31 files fully adjudicated; 11
+    confirmed findings. Next dispatch 42/52:
+    pare/tui/sanitize.py (10 kept leads) — and CHECK
+    ITS p4 BY HAND before trusting `{"none": true}`.
+
 ## Inventory quality
 
 - 3 cap failures at 16k (2 p5 + p6 full); p5 re-runs clean at 32k; p6 split

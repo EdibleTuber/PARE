@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 40 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 41 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -538,6 +538,53 @@ One RETURN field slip, no ruling affected: it wrote
 "no rejects file exists for this target", which is
 false — that file is where this dispatch's four
 recovered leads came from.
+`pare/commands/snapshot.py` (single task, 20
+leads: 14 kept p5 + 6 HAND-TRANSCRIBED p4) → **Q4
+[Q][Medium] FILED BY SYNTHESIS**, 19 ruled out. The
+subagent ruled all 20 out and did not reach it.
+Q4: `_render` parses the stored capture body with no
+guard — `infer_rows(json.loads(row["body"]))`
+(snapshot.py:64) — but the capture layer deliberately
+STORES NON-JSON BODIES: `stringify_result`
+(agent_core/capture/layer.py:55, defined :23-28) only
+concatenates the MCP result's text blocks, and
+layer.py:56-59 guards its OWN parse
+(`except (ValueError, TypeError, RecursionError):
+value = text  # opaque blob / error text`) before
+storing `body=text` at :64. PROVEN not inferred:
+`Snapshot()._render({"body": "ERROR: device not
+found", ...})` raises JSONDecodeError, while the same
+call with a JSON body renders correctly. The daemon
+catches it (daemon.py:159-174) so there is no crash
+and no data loss, but the command whose description
+promises a "complete, deterministic" view (:22) fails
+for exactly the capture class the storage layer went
+out of its way to support — and error results are
+stored and never stubbed (layer.py:67-68), so those
+bodies are plain text and the class is routine.
+MEDIUM, the audit's first non-Low: every prior finding
+is a defensive gap, a wrong comment or a narrow path;
+this is live misbehavior on an ordinary operator
+action. No test instantiates `Snapshot`. THE FINDING
+EXISTS BECAUSE OF THE p4 GAP-FILL: p4 was
+`{"none": true}` for a file making six capture-store
+calls, because the receiver is bound indirectly at :25
+(`getattr(ctx.agent, "capture_store", None)`) so no
+call site names a literal I/O object — a new
+under-detection class. The six calls were
+hand-transcribed into the brief, and F1 sits one step
+downstream of them. Without that, the file would have
+closed "FULLY adjudicated" with a Medium defect in it.
+All four p5 cannot_tell leads resolved TRUE (the
+LLM-not-in-path claim, the wire-layer write, and the
+"complete"/"deterministic" pair), with the narrower
+reading of "deterministic" recorded: the RENDERING is
+deterministic, but a bare `/snapshot` renders
+`recent(limit=1)` and so changes as captures arrive.
+27th subagent write denial. Counts clean: 20 accounted
+for, p5 raw tally 10/0/4 exact, and the RETURN
+reported the raw tally with its own resolutions listed
+separately — the dispatch-39 class did not recur.
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -596,6 +643,9 @@ synthesis-side flip (29th file).
 adjudicated too — all 20 leads (16 kept + 3
 reflow-recovered + 1 hand-transcribed); zero findings
 (30th file).
+`pare/commands/snapshot.py` is FULLY adjudicated —
+all 20 leads (14 kept + 6 hand-transcribed); Q4
+[Q][Medium] filed (31st file).
 WHAT "FULLY ADJUDICATED" ASSERTS (qualified 2026-11-24): a file carrying
 that label has had every KEPT lead of its pass files adjudicated — plus, from
 dispatch 38 on, the reject leads that `docs/audit/qwen/reflow.py` can resolve
@@ -2580,6 +2630,26 @@ under `docs/audit/qwen/verified/`.
    statusbar.py complete: 20/20 leads adjudicated; zero
    findings (30th file fully adjudicated).**
 
+- `pare/commands/snapshot.py` (dispatch 41, task 1/1
+   — 20 leads: 14 kept p5 + 6 hand-transcribed p4;
+   report docs/audit/qwen/verified/
+   pare_commands_snapshot.1.verified.md, persisted by
+   synthesis after re-adjudication — 27th denied
+   write): **Q4 [Q][Medium] filed by synthesis**, 19
+   ruled out. p5 10/10 consistent TRUE; all 4
+   cannot_tell resolved TRUE against
+   agent_core/capture/layer.py:55-74,
+   agent_core/daemon.py:161-164 and
+   pare/commands/_snapshot_render.py (38 lines, no
+   imports but `annotations`, no I/O). The 6
+   hand-transcribed p4 leads are all read-only store
+   calls with guards at :42/:49/:51/:62. **Q4 is at
+   snapshot.py:64 and no lead pointed at it** — it
+   came from the p4 gap-fill, one step downstream of
+   the `store.get` reads. pare/commands/snapshot.py
+   complete: 20/20 leads adjudicated; 1 finding
+   (31st file fully adjudicated).**
+
 ## Inventory quality
 
 - p5 PARAPHRASE DRIFT (recorded 2026-11-24, dispatch 39): the p5 `claim` field
@@ -2705,9 +2775,44 @@ stopped — cite the commands there):
   4 `*_live` test files (arcticbase_client, health_arcticbase, heartbeat,
   publish_finding) noted as real-service-dependent.
 
+- **p4 UNDER-DETECTION ON INDIRECTLY-BOUND RECEIVERS
+  (found dispatch 41, 2026-11-25).** p4_external_effects emitted
+  `{"none": true}` for pare/commands/snapshot.py, which makes six
+  capture-store calls (`store.recent` :36/:41, `store.get` :45/:48/:58,
+  `store.search` :50). The pass's taxonomy covers them — it emits
+  `"kind": "db"` leads for pare/capture_store.py, pare/tui/panes/uart.py and
+  pare/tui/session.py — so this is under-detection, not a taxonomy gap. The
+  distinguishing feature: the receiver is bound indirectly at :25
+  (`store = getattr(ctx.agent, "capture_store", None)`), so no call site
+  names a literal I/O object. CONSEQUENCE, and the reason this matters: the
+  six calls were hand-transcribed into the dispatch brief, and the Medium
+  finding Q4 sits one step downstream of them — an empty p4 file is NOT
+  evidence that a file performs no I/O. ACTION FOR THE REMAINING DISPATCHES
+  AND FOR STEP 8: before accepting a `{"none": true}` p4, grep the file for
+  calls on a locally-bound object and check them by hand. Files still ahead
+  with the same shape should be assumed affected until checked.
+
+- **THE CARRY CONTEXT'S CONFIRMED-FINDINGS SECTION WAS STALE FROM ~DISPATCH
+  15 TO DISPATCH 41 (found and repaired 2026-11-25).** A3, Q1, Q2, Q3, W2,
+  W3 and W4 were filed into this file but never appended to
+  docs/audit/qwen/verified/established_context.md, whose "Confirmed findings"
+  section held only A1, A2 and W1 — 3 of 10 — while every brief instructed
+  the reviewer "do not re-file a finding it already records". EXPOSURE, stated
+  plainly rather than minimized: for ~26 dispatches a reviewer could have
+  re-filed one of the seven and synthesis would have had to catch it. None
+  did, which is weak evidence rather than none — the per-file scoping means a
+  reviewer rarely has another file's finding in view, and synthesis
+  re-adjudicates every RETURN against the repo regardless. Repaired by
+  appending all seven (anchors re-verified against the tree) plus Q4, so the
+  section now holds 11. STRUCTURAL FIX so it cannot recur: the reviewer now
+  reads docs/audit/qwen/verified/carry_context.md, which is GENERATED from
+  the archive by docs/audit/qwen/mkcarry.py — the findings section can no
+  longer drift from its source by hand, because it is derived from it. Run
+  mkcarry.py as part of every closeout, after the archive's new block.
+
 ## Not yet covered
 
-- Step 2: 12 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 11 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -3275,7 +3380,7 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/tools/publish_finding.py` p2(2)+p4(6)+p5(9)=17 (+2 reflow-recovered from the p5 rejects = 19) — DONE: zero findings, all 19 ruled out (28th file)
 - [x] `pare/commands/_frida.py` p2(1)+p5(15)=16 (+1 reflow-recovered from the p5 rejects = 17) — DONE: zero findings, all 17 ruled out after the third synthesis-side flip (29th file)
 - [x] `pare/tui/widgets/statusbar.py` p3(4)+p5(12)=16 (+3 reflow-recovered +1 hand-transcribed = 20) — DONE: zero findings, all 20 ruled out (30th file)
-- [ ] `pare/commands/snapshot.py` p5(14)=14
+- [x] `pare/commands/snapshot.py` p5(14)=14 (+6 hand-transcribed p4 = 20) — DONE: **Q4 [Q][Medium]**, 19 ruled out (31st file)
 - [ ] `pare/tui/sanitize.py` p5(10)=10
 - [ ] `pare/commands/frida_views.py` p5(8)=8
 - [ ] `pare/commands/_snapshot_render.py` p5(6)=6
