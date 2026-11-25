@@ -711,6 +711,45 @@ for those the index below points at the report.
     construction and proves only delegation, never
     that clip_args' output is safe to render. Do not
     cite it as coverage.
+### From `pare/__main__.py` (dispatch 48)
+
+- REUSABLE FACTS for later dispatches:
+  - p4 HAS A FOURTH ERROR CLASS: SCOPE OMISSION. The pass's include-list
+    (docs/audit/qwen/prompts/p4_external_effects.md:4-7) and its kind enum
+    (:11 `file_read|file_write|fs_query|subprocess|http|db|env_read|
+    system_info`) BOTH omit socket operations entirely. p4 was never
+    instructed to report a socket bind, so no p4 silence about IPC is
+    evidence of absence. The three prior classes: under-detection when the
+    receiver is not literally named at the call site (d41, d43),
+    over-detection of URL/path-shaped DATA as effects (d45), and now this.
+  - p4 LABELLING ERRORS ARE INVENTORY CONTEXT, NEVER PRODUCT FINDINGS. The
+    d48 subagent filed this one as `F1 [D][Low]`; synthesis accepted the
+    substance and REFUTED the classification. D-class is config/docs drift in
+    the product (D1 is pare/config.py's model-name rot). d41/d43/d45 all
+    recorded p4 label defects with no finding ID; a brief must not invite one
+    by calling an instrument defect "a finding".
+  - CONSTRUCTION BEFORE CONFIGURATION IS SAFE and documented. `PareAgent.
+    __init__` is :113-148 (NOT :113-122, which synthesis had been carrying
+    wrongly). `super().__init__()` (:114) sets only `last_usage`
+    (agent_core/agent.py:97-100). The comment at :115-119 states why the
+    bare `asyncio.Queue(maxsize=256)` (:120-121) is loop-free-safe. First
+    config use is in `setup()` — `WorkerRegistry.load(self.config.
+    workers_yaml_path)` (pare/agent.py:175) — after runtime.py:89 assigns it.
+    Base-class contract: agent_core/agent.py:65-67.
+  - ALL THREE DAEMON LAUNCH PATHS converge on pare/__main__.py:8 `main()`:
+    the `pare-daemon` console script (pyproject.toml:19, installed shim
+    .venv/bin/pare-daemon), the systemd unit
+    (~/.config/systemd/user/pare-daemon.service:25 `ExecStart=... python -m
+    pare`, sole drop-in manager-token.conf carries no ExecStart override,
+    identical to deploy/systemd/pare-daemon.service:25), and the TUI's
+    opt-in auto-spawn, which Popens the same `pare-daemon` script.
+    pare/cli.py:main is a socket CLIENT; pare/tui/app.py has no run_daemon.
+  - OUT-OF-SCOPE CROSS-REPO NOTE (not a PARE finding):
+    agent_core/daemon.py:71-72 justifies its astartup catch by naming
+    "systemd's Restart=on-failure", but PARE's installed and repo units both
+    set `Restart=always`. The conclusion is unaffected and conservative;
+    the named policy is simply not the one in use. Belongs to the agent_core
+    follow-up list.
 
 ## Closed files (index — rulings live in the named reports)
 
@@ -746,6 +785,7 @@ for those the index below points at the report.
 - `pare/tui/widgets/statusbar.py` — dispatch 40, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_widgets_statusbar.*.verified.md
 - `pare/commands/snapshot.py` — dispatch 41, CLOSED; rulings in docs/audit/qwen/verified/pare_commands_snapshot.*.verified.md
 - `pare/tui/sanitize.py` — dispatch 42, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_sanitize.*.verified.md
+- `pare/__main__.py` — dispatch 48, CLOSED; rulings in docs/audit/qwen/verified/pare___main__.*.verified.md
 
 For the current tally and the per-file prose, read docs/audit/findings.md;
 for the run log, docs/audit/notes.md. Do not cite a lead count from this

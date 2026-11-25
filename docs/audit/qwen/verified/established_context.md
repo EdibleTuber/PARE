@@ -4291,3 +4291,65 @@ ADJUDICATED (32nd file).
     construction and proves only delegation, never
     that clip_args' output is safe to render. Do not
     cite it as coverage.
+
+pare/__main__.py (dispatch 48, task 1/1 — 1 lead: p4:9; report
+docs/audit/qwen/verified/pare___main__.1.verified.md). CLOSED WITH ZERO
+FINDINGS. 13 lines of wiring; `main()` (:8) calls
+`run_daemon(PareAgent(), config_cls=PAREConfig)` (:9):
+
+- p4:9 RULED OUT on substance. The effect is real, so p4 was right to fire,
+  but `kind: "subprocess"` is wrong for what :9 does and
+  `target: "unknown"` is underspecified. `run_daemon`
+  (agent_core/runtime.py:74-123) spawns nothing: load_config (:86-88),
+  `agent.config = config` (:89), eleven managers (:90-115), `agent.setup()`
+  (:117), `_attach_registries` (:119), `asyncio.run(daemon.serve())`
+  (:122-123). The real principal effect is in `Daemon.serve`
+  (agent_core/daemon.py:49-82): mkdir (:52), `asyncio.start_unix_server(...,
+  start_serving=False)` (:62-67), `astartup()` (:69), `serve_forever()`
+  (:78-79) — binding and serving a long-lived UNIX socket.
+- `failure_handled_here: "no"` is ACCURATE, not a gap. Boot is deliberately
+  fail-fast (runtime.py:37), astartup exceptions are caught and the daemon
+  serves degraded (daemon.py:70-75), and the installed unit respawns a boot
+  crash (`Restart=always` :35, `RestartSec=5` :36).
+- The `subprocess` label is the right shape TWO HOPS too late: astartup
+  reaches `worker_manager.load_autoload()` (pare/agent.py:246) and
+  workers.yaml autoloads two stdio workers — `static` (:78-83) and `mitm`
+  (:96-101), both `transport: stdio`, `autoload: true`.
+
+- REUSABLE FACTS for later dispatches:
+  - p4 HAS A FOURTH ERROR CLASS: SCOPE OMISSION. The pass's include-list
+    (docs/audit/qwen/prompts/p4_external_effects.md:4-7) and its kind enum
+    (:11 `file_read|file_write|fs_query|subprocess|http|db|env_read|
+    system_info`) BOTH omit socket operations entirely. p4 was never
+    instructed to report a socket bind, so no p4 silence about IPC is
+    evidence of absence. The three prior classes: under-detection when the
+    receiver is not literally named at the call site (d41, d43),
+    over-detection of URL/path-shaped DATA as effects (d45), and now this.
+  - p4 LABELLING ERRORS ARE INVENTORY CONTEXT, NEVER PRODUCT FINDINGS. The
+    d48 subagent filed this one as `F1 [D][Low]`; synthesis accepted the
+    substance and REFUTED the classification. D-class is config/docs drift in
+    the product (D1 is pare/config.py's model-name rot). d41/d43/d45 all
+    recorded p4 label defects with no finding ID; a brief must not invite one
+    by calling an instrument defect "a finding".
+  - CONSTRUCTION BEFORE CONFIGURATION IS SAFE and documented. `PareAgent.
+    __init__` is :113-148 (NOT :113-122, which synthesis had been carrying
+    wrongly). `super().__init__()` (:114) sets only `last_usage`
+    (agent_core/agent.py:97-100). The comment at :115-119 states why the
+    bare `asyncio.Queue(maxsize=256)` (:120-121) is loop-free-safe. First
+    config use is in `setup()` — `WorkerRegistry.load(self.config.
+    workers_yaml_path)` (pare/agent.py:175) — after runtime.py:89 assigns it.
+    Base-class contract: agent_core/agent.py:65-67.
+  - ALL THREE DAEMON LAUNCH PATHS converge on pare/__main__.py:8 `main()`:
+    the `pare-daemon` console script (pyproject.toml:19, installed shim
+    .venv/bin/pare-daemon), the systemd unit
+    (~/.config/systemd/user/pare-daemon.service:25 `ExecStart=... python -m
+    pare`, sole drop-in manager-token.conf carries no ExecStart override,
+    identical to deploy/systemd/pare-daemon.service:25), and the TUI's
+    opt-in auto-spawn, which Popens the same `pare-daemon` script.
+    pare/cli.py:main is a socket CLIENT; pare/tui/app.py has no run_daemon.
+  - OUT-OF-SCOPE CROSS-REPO NOTE (not a PARE finding):
+    agent_core/daemon.py:71-72 justifies its astartup catch by naming
+    "systemd's Restart=on-failure", but PARE's installed and repo units both
+    set `Restart=always`. The conclusion is unaffected and conservative;
+    the named policy is simply not the one in use. Belongs to the agent_core
+    follow-up list.

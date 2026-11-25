@@ -94,6 +94,23 @@ INPUT LEADS (jsonl, one JSON object per line):""")
             seen.add(k)
             span = reflow.locate(o.get("quote") or "", src)
             recs.append((pas, span, o, other))
+        # quote_mismatch rejects ARE the wrapped-quote class reflow exists
+        # for. Unlike not_json fragments they need no reassembly: each row is
+        # already a complete lead object (line, quote, claim, verdict, about)
+        # that failed ONLY the citation gate's single-line substring match.
+        # reflow.reassemble() returns them in `other`, so recovering `objs`
+        # alone dropped every one of them from every brief ever generated --
+        # 222 deduped, locatable, never-adjudicated leads across 11 source
+        # files, measured 2026-11-25. They need locating, nothing more.
+        for o in other:
+            if not isinstance(o, dict) or o.get("reason") != "quote_mismatch":
+                continue
+            k = (o.get("line"), o.get("quote"))
+            if k in kept or k in seen:
+                continue
+            seen.add(k)
+            span = reflow.locate(o.get("quote") or "", src)
+            recs.append((pas, span, o, other))
     if recs:
         print(f"\nEXTRA LEAD(S) RECOVERED FROM THE REJECTS FILE (not in the jsonl above). The")
         print("citation gate validates a quote by single-line substring match, so a lead whose")
