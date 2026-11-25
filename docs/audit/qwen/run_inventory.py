@@ -125,7 +125,8 @@ def check_object(obj: object, sources: dict[str, list[str]], default_file: str |
     file carries an unusable type is a reject, not a crash: quote not a str
     is bad_quote_type, file not a str (or null) is bad_file_type. A dict
     whose fields are well-typed but whose quote is not on its cited line is
-    quote_mismatch. The reject reasons — not_object, bad_quote_type,
+    quote_mismatch, as is one whose line is a bool (bool subclasses int, so
+    an unguarded isinstance check would accept True as line 1). The reject reasons — not_object, bad_quote_type,
     bad_file_type, quote_mismatch — are all distinct and classifiable in the
     .rejects.jsonl files (census.py groups by reason).
 
@@ -144,7 +145,11 @@ def check_object(obj: object, sources: dict[str, list[str]], default_file: str |
         return "reject", {"reason": "bad_file_type", **obj}
     lines = sources.get(fname)
     n = obj["line"]
-    ok = (lines is not None and isinstance(n, int) and 1 <= n <= len(lines)
+    # `isinstance(n, int)` alone accepts True/False, because bool subclasses
+    # int: {"line": true} would then validate against lines[0] and be KEPT
+    # with a bool citation. evcheck.py:62 already excludes bool; match it.
+    ok = (lines is not None and isinstance(n, int) and not isinstance(n, bool)
+          and 1 <= n <= len(lines)
           and q.strip() and q.strip() in lines[n - 1])
     if not ok:
         return "reject", {"reason": "quote_mismatch", **obj}
