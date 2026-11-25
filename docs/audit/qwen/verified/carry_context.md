@@ -367,7 +367,7 @@ reachability analysis stay in findings.md and in the named report.
   the same two reasons as W5. Found via dispatch 43's brief Q-B(a); the defect
   LIVES IN dispatch 44's target file.
 
-- Q6 [Q][Low] (pare/commands/_snapshot_render.py:17): the column set comes from
+- Q6 [Q][Medium] (pare/commands/_snapshot_render.py:17): the column set comes from
   `rows[0].keys()` only and is never revisited, so a key present in a later row
   is dropped with no error and no marker. MEASURED:
   `render_table([{"pid":1,"name":"a"},{"pid":2,"name":"b","identifier":"com.evil.app"}])`
@@ -375,6 +375,13 @@ reachability analysis stay in findings.md and in the named report.
   output. Unlike W5/Q5 this failure is SILENT, which is why it is worth more
   than its severity suggests: the operator cannot tell a column is missing.
   Dispatch 43 brief Q-B(b); defect lives in dispatch 44's target file.
+  ESCALATED Low -> MEDIUM by dispatch 44: the row supplier ALSO CHOOSES ROW
+  ORDER, so the party feeding the data can decide which columns exist by
+  controlling which row lands first. Attacker-influenceable silent omission is
+  materially worse than incidental silent omission: a target app that enumerates
+  first without the revealing key suppresses that column for every later row,
+  and the operator sees a complete-looking table. Second upward severity
+  correction of the audit (the first was X1 Medium -> High).
 
 - REFUTED, do not re-file (dispatch 43): "Sessions description 'with liveness'
   is inaccurate" (frida_views.py:30). The subagent filed this lead BOTH ways —
@@ -385,6 +392,33 @@ reachability analysis stay in findings.md and in the named report.
   True`. `render_table` renders EVERY key of rows[0], so the `live` column
   reaches the operator without frida_views.py naming it. The description is
   accurate.
+
+- Q7 [Q][Low] (pare/commands/_snapshot_render.py:20, :28, :32): widths are
+  computed and clipped with `len()`, which counts code points, while East Asian
+  Wide/Fullwidth characters occupy TWO terminal columns. MEASURED: a row named
+  `微信支付宝应用程序管理器` renders at `len()==15` but 27 DISPLAY COLUMNS
+  against a 16-column header — an 11-column skew. Reached by ordinary use, since
+  Android app labels arrive CJK from the worker (frida_views.py:65 `/apps`).
+  LOW, not the subagent's Medium: synthesis measured that NO DATA IS LOST —
+  every character survives, because `_clip` and the final `line[:max_width]`
+  both slice by code point, so an under-measured column overflows rather than
+  truncating. Damage is confined to alignment. Ruled safe in the same pass: the
+  shrink loop (:24-26) cannot starve `_clip`, because its `any(w > 6)` guard
+  floors a loop-shrunk column at 6 and `_clip(v, 6)` returns exactly 6 chars.
+  Dispatch 44.
+
+- REUSABLE FACT (dispatch-failure mode, 2026-11-25): a reviewer dispatch can
+  FAIL SILENTLY WITH EXIT 0. Dispatch 44 attempt 1 read all three inputs, then
+  returned 299 bytes with no report and no final message; the opencode log gave
+  the cause as `InterruptError: All fibers interrupted without error`,
+  role=server, ~14.5 min in — the run's transient server died, not the model.
+  RULE: an empty or truncated RETURN is a FAILED DISPATCH, never an empty
+  finding set, and exit status does not distinguish the two. Adjudicate on
+  RETURN CONTENT. This mirrors run_inventory.py:112, which already raises
+  Incomplete rather than writing an empty jsonl when `finish_reason != "stop"`.
+  Re-dispatching the unchanged brief succeeded, so the failure is transient and
+  a retry is the correct response; check for stray `[o]pencode run` processes
+  first.
 
 ## Reusable cross-file facts (verbatim from the archive)
 
