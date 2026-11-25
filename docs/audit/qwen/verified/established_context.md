@@ -610,6 +610,83 @@ reachability analysis stay in findings.md and in the named report.
   When a finding is a citation, an annotation, or a sink, grep for its shape
   across pare/ before writing the report.
 
+### W9 [W][Low] — five stale agent_core citations, one one-line commit (dispatch 51)
+
+Sites: `pare/tui/widgets/approval.py:34` → `agent_core/workers/risk_pool.py:409-414`;
+`approval.py:37` → `risk_pool.py:481-482`; `tests/test_tui_approval.py:14` →
+`risk_pool.py:414`; `tests/test_tui_approval.py:204` → `risk_pool.py:481-482`;
+`pare/agent.py:515` → `agent_core/agent.py:147`.
+
+Against installed agent_core 1.13.0: `:409-414` is tool-discovery meta-commentary,
+real gate at `risk_pool.py:513-521`; `:481-482` is the artifact refusal string, real
+critical re-check at `risk_pool.py:586-587`; `agent.py:147` is
+`) -> AsyncIterator[object]:`, the signature tail of `handle_command` (which
+`raise NotImplementedError`s), while the real no-op `handle_other` is `def` at `:152`
+and `pass` at `:161`. Every claim's SUBSTANCE is true; only the coordinates rot.
+
+Exact-when-written is PROVEN, not inferred. All five were written 2026-09-18 under
+pin `@v1.10.0` (`e89b141` for approval.py, `fef1576` for pare/agent.py). At v1.10.0
+and v1.11.0 every cited span is verbatim what the docstring claims. All five broke at
+v1.12.0.
+
+Do not re-file. Do not renumber.
+
+### REUSABLE — name the commit that broke a rotting literal; the diff is the argument
+
+W7 and W8 each established that a citation was exact when written. W9 went one step
+further and found the breaking commit: PARE `49ba3bc` (2026-10-06, "build: require
+agent_core v1.12.0 (artifact_host field)"), whose entire diff is
+`pyproject.toml | 2 +-` — one line, `@v1.11.1` → `@v1.12.0`.
+
+That single fact did more work than the rest of the dispatch. It REVERSED the
+reviewer's Q-A conclusion, which had argued a versioned dependency is a LESSER hazard
+than W8's cross-repo case because the break arrives as "a single reviewable pin-bump
+commit in PARE". True in the letter; useless in effect. Nothing in a one-line
+pyproject diff can surface five stale docstrings in three other files, and the commit
+message names an unrelated field. The break is invisible from BOTH sides: the
+agent_core commit never touches PARE, and the PARE commit never touches the citing
+files. The hazard is EQUAL to W8's and in one respect worse — the causing diff looks
+trivially safe, so it passes review by construction.
+
+RULE for the remaining dispatches and for step 6: when a citation has rotted, do not
+stop at "exact when written". Run `git log -S` on the cited coordinate (or bisect the
+pin) and name the commit. If that commit's diff could not plausibly have prompted
+anyone to re-check the citation, say so — that is the finding's whole weight, and it
+is the difference between "someone was careless" and "no review process could have
+caught this".
+
+### REUSABLE — census the class before scoping the fix
+
+The reviewer swept `grep 'risk_pool\.py:[0-9]'` and reported "exactly 4 hits, all
+stale". Correct, and the right instinct — but the class is *citations into agent_core*,
+not *citations into risk_pool.py*. Widening the regex to
+`agent_core/[a-z_/]+\.py:[0-9]` plus the bare-filename form found a fifth stale cite
+in `pare/agent.py:515`, a CLOSED file.
+
+But the widened sweep also found the opposite of what W8 would have predicted: of 26
+agent_core citations, only 5 are stale. `cli.py` (13 cites), `client.py` (5),
+`daemon.py` (2) and `runtime.py` (1) are all still exact, because those files did not
+move at the cited spans. 21 of 26 survived.
+
+That census changed the finding. Without it the fix reads "stop citing dependencies",
+which is wrong and would delete 21 accurate, useful pointers. With it the fix reads
+"nothing re-checks the citations when the pin moves", which is the actual defect.
+SWEEP THE CLASS, then COUNT THE CLASS — the hit RATE is evidence, and a low rate is a
+finding about the fix, not a weaker finding.
+
+### REUSABLE — synthesis's own findings rot too
+
+Filing W9 made W8 false. W8 as written claimed "EVERY cross-repo line citation in
+`pare/` was EXACT WHEN WRITTEN and has since drifted ... exactly two exist". That
+measurement was only ever over citations into `pare-hardware-mcp`; 26 citations into
+agent_core are also cross-repo and 21 are fine. W8 was narrowed to the worker kit in
+the same commit that filed W9.
+
+The audit's own register is subject to the class it exists to find. Before filing a
+finding that widens a class, re-read the earlier findings in that class and check
+whether the new measurement falsifies a scope claim in one of them. A rotting literal
+inside the finding about rotting literals is the one this audit cannot afford.
+
 ## Ruled-out rulings (append as dispatches complete)
 
 pare/agent.py (dispatch 1, task 1/5 — 84 leads: p1:1-3, p2:1-32, p3:1-49;
@@ -4600,3 +4677,49 @@ filed, BOTH from brief questions; ALL 10 LEADS RULED OUT:
   data_b64, next_cursor, dropped, remaining, limit_applied, alive,
   capture_gaps); ConsoleSlice declares 7. The two departures are the two the
   docstring documents and justifies. The remaining six keep exact names.
+
+
+## Dispatch 51 — pare/tui/widgets/approval.py (11 leads, all ruled out)
+
+- p5:3 — `self.dismiss(...)` at `approval.py:140`; the callback is scheduled via
+  `call_next` (`textual/screen.py:143`); nothing awaits the decision. Non-blocking
+  claim holds.
+- rec:5-7 — poller progress while the modal is open; runtime test at
+  `tests/test_tui_approval.py:104-158`; no synchronous wait in the mount path.
+- rec:7-13 — `push_screen` is a sync `def` returning `AwaitMount`
+  (`textual/app.py:2895`, `:2967`); the mount is scheduled, not awaited
+  (`textual/app.py:2815`). Mechanism claim accurate against installed Textual 8.2.8.
+- rec:15-16 — `pare/tui/app.py:827-828` routes to the `:901-910` mount; `:912-931`
+  sends the response.
+- rec:33-35 — decision-set claim holds against the gate at `risk_pool.py:513-521`;
+  only its `:409-414` cite is wrong → W9.
+- rec:35-38 — both success buttons sit behind `if not self.is_critical:`
+  (`approval.py:105-109`); only its `:481-482` cite is wrong → W9.
+- rec:38-42 — the silent server-side conversion is real (`risk_pool.py:586-587`) and
+  unreachable from this modal because the buttons are withheld.
+- rec:42-45 — justification enforced client-side (`approval.py:125-126`) AND
+  server-side (`risk_pool.py:586-587`); CLI mirror at `cli.py:73`.
+- rec:95-98 — `clip_args(request.arguments)` at `:99`; no raw `str()` in the widget.
+  The markup-sink question about that same `Static` is settled X1, not re-filed.
+- rec:134-136 — Escape binding at `:73` → `action_deny_unanswered` →
+  `_resolve(approved=False, ...)` at `:133-137`.
+- rec:135-136 — no path leaves the daemon waiting. Five routes walked, including a
+  compose exception (`textual/message_pump.py:606-607` → `textual/app.py:3283`
+  `_fatal_error()` → socket close → `daemon.py:144-147` cancels `owned_tasks` →
+  `risk_pool.py:583-584` `finally: self._registry.discard(...)`). Unsent decisions
+  auto-deny at `DEFAULT_APPROVAL_TIMEOUT_SECONDS = 120.0` (`tool_approval.py:17`,
+  `:60`); late responses are a swallowed KeyError (`tool_approval.py:70`,
+  `daemon.py:193-196`). Bounded at 120 s. NOT A-class.
+
+### Not findings, recorded so they are not re-raised
+
+- `approval.py:41` cites `cli.py:64` for the `[n/j]` options. `cli.py:64` is the
+  comment "# Critical: never accept bare y/a — must justify."; the `[n/j]` literal is
+  at `cli.py:56`. Topically correct and still live — an imprecision, not drift.
+- `approval.py:97` and `tests/test_tui_approval.py:294` cite `cli.py:31-46`, which
+  spans `_sanitize_args` (`:35-45`) with two module constants at the head and a blank
+  at the tail. A block cite with margin, not an error.
+- No test clicks `#approve-justified`, so the
+  `approved = bool(justification) if self.is_critical else True` conversion at
+  `approval.py:126` is code-checked only. A test-coverage observation for step 4, not
+  a defect — the code is correct today and no lead points at it.
