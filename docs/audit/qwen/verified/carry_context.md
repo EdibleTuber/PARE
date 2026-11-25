@@ -455,6 +455,62 @@ reachability analysis stay in findings.md and in the named report.
   http://127.0.0.1:11434/v1/chat/completions settled it and simultaneously fixed
   D1's severity. Where an out-of-repo claim drives a severity decision, probe it.
 
+- W6 [W][Low] (pare/cli.py:44 AND pare/tui/app.py:48): per-launch channel ids
+  are minted `strftime("cli-%Y%m%d-%H%M%S")` / `"tui-%Y%m%d-%H%M%S"` — one-second
+  granularity, no entropy — while cli.py:39 asserts "Each pare-cli invocation
+  gets its own channel". MEASURED: 2000 calls in one second return 1 distinct id
+  (cli), 500 calls return 1 (tui). CONSEQUENCE CHAIN verified by the dispatch-47
+  subagent: agent_core/daemon.py:102-103 resolves the id and calls
+  `channels.get_or_create`; ChannelStore replays an existing transcript on first
+  access (channels.py:5-7, :61-62); the minted id passes
+  `_CHANNEL_ID_PATTERN` (channels.py:22) so no `cli-default` fallback masks the
+  collision; and a long-lived daemon serves both sessions one cached
+  Conversation (channels.py:49-50). Two same-second launches therefore share a
+  channel — the second opens with the first's conversation replayed in, both
+  appending to one history.jsonl — which is precisely the cross-session context
+  leak cli.py:41-43 says the function exists to prevent. LOW: a human cannot
+  launch twice inside a second, so the ordinary path is safe by an ASSUMPTION
+  about launch spacing rather than by any check. Fix: sub-second entropy at both
+  sites. NOTE pare/tui/app.py WAS CLOSED WITH ZERO FINDINGS (dispatches 6-9), so
+  this is a defect in a file the audit already signed off. Dispatch 47.
+
+- INVENTORY DEFECT (audit's own machinery, found dispatch 47 — CORRECTS AN
+  EARLIER ALL-CLEAR): **42 reflow-recoverable leads across 7 CLOSED files were
+  never adjudicated.** mkbrief.py recovers leads whose quote is a docstring
+  sentence the source wraps across lines, by reassembling pretty-printed reject
+  objects and locating the multi-line span (reflow.py). That recovery only
+  entered the briefs from DISPATCH 40 onward: `grep` of the verified reports'
+  headers shows `+rec(` on statusbar (d40), config (d45) and cli (d47) ONLY.
+  Files closed earlier never saw theirs:
+    pare/tui/panes/base.py 17, pare/tui/prefs.py 6, pare/tui/session.py 6,
+    pare/handback.py 5, pare/commands/worker.py 3,
+    pare/tui/widgets/transcript.py 3, pare/tui/panes/uart.py (p2) 2.
+  Spot-checked and SUBSTANTIVE: panes/base.py's include "A Pane instance owns
+  exactly one ConsoleSource, its own read cursor, and its own poll timer"
+  (span 3-4) and "A pane whose source errors renders the error in place and
+  keeps retrying with backoff" (span 12-13) — real claims with verdicts and
+  resolvable spans. The uart p2 pair is marginal (one unresolvable span).
+  INDEPENDENT CORROBORATION that closed files can hold live defects: W6's second
+  site is in pare/tui/app.py, closed with zero findings.
+  EARLIER CLAIM NOW RETRACTED: synthesis swept the rejects during dispatch 43
+  and reported "zero genuinely new", concluding there was no audit-validity
+  problem. That sweep gated reconstructed objects with `check_object`, which
+  matches a quote against a SINGLE line, so every wrapped-quote lead failed and
+  was miscounted as unrecoverable. The correct validator is reflow.locate, which
+  mkbrief itself uses. Measured properly: 72 reflow-recoverable leads across 12
+  pass files, of which 30 are in files not yet dispatched (d50 approval 10, d51
+  sources/base 9, and the 11 already consumed by d40/d45/d47) and 42 are in
+  closed files. REQUIRED WORK: a recovery dispatch over those 7 files after
+  dispatch 52. Do not close the audit without it.
+
+- REUSABLE FACT (brief construction, dispatch 47): NEVER hand-write a lead count
+  or a rejects characterisation into a brief — mkbrief owns both. Dispatch 47's
+  brief said "nothing to recover and your total is 2" in a hand-written bullet
+  while mkbrief's own spec in the same brief said 4. The subagent followed
+  mkbrief and was right to. This is the self-contradicting-brief class fixed in
+  bcb7151 (by giving mkbrief a `hand` argument) RECURRING through hand-written
+  prose about a quantity mkbrief computes.
+
 ## Reusable cross-file facts (verbatim from the archive)
 
 These are the facts later dispatches have actually needed. Blocks from
