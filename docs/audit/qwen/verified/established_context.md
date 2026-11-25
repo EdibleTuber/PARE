@@ -541,6 +541,75 @@ reachability analysis stay in findings.md and in the named report.
   citation that was always wrong would be a plain documentation error. Where a
   lead turns on when a claim became false, check git before classifying it.
 
+- W8 [W][Low] (pare/tui/sources/base.py:12 AND pare/tui/panes/uart.py:5, both
+  citing pare-hardware-mcp/src/pare_hardware_mcp/tools.py): EVERY cross-repo
+  line citation in pare/ was EXACT WHEN WRITTEN and has drifted 4 lines. Swept
+  with `grep -rnoE 'pare-(hardware|frida|mitm|static|worker-kit)[a-z-]*(/[A-Za-z0-9_./-]+)?\.py:[0-9]+(-[0-9]+)?' --include=*.py pare/` — exactly
+  two exist, both broken.
+  INSTANCE 1 (base.py:12 -> tools.py:194-198, written PARE 4f000f7
+  2026-09-18): at worker d4aec5d the `_ok` return began at line 194 — exact.
+  Drifted 2009760->195, a6bbe7e->197, f99af82->198, unchanged at worker HEAD
+  34dcda3; today the return is :198-202 and :194-198 lands on an unrelated
+  limit_applied comment. The block REPRODUCED at base.py:14-18 still matches
+  character-for-character, so only the coordinates are wrong.
+  INSTANCE 2 (uart.py:5 -> tools.py:181-186, written PARE b8316b8 2026-09-19)
+  — FOUND BY SYNTHESIS, outside d50's file, and WORSE: the comment began at
+  worker line 181 (exact), drifted 182->184->185, and now occupies :185-191,
+  so :181-186 STRADDLES A BOUNDARY — :181-184 is an unrelated
+  console_close/_err comment and only :185-186 is the intended content,
+  truncated mid-sentence. The comment also grew 6->7 lines, so the span's
+  LENGTH is wrong too. pare/tui/panes/uart.py IS A CLOSED FILE (dispatches
+  10-13, A2 filed) — the SECOND time a cross-file sweep has found a live
+  defect in a signed-off file, after W6's second site in pare/tui/app.py.
+  NOT FOLDED INTO W7, deliberately: W7's primary defect is a mechanism claim
+  wrong when written, and its citation is INTRA-repo (one commit stream, where
+  one change can move both sides and a reviewer can see both). W8 has no wrong
+  claim at all — both quoted contents remain accurate — and NO COMMIT IN
+  EITHER REPO CAN KEEP THEM IN SYNC: the worker's history shows four separate
+  unrelated changes each silently invalidating a PARE docstring. FIX: drop the
+  line numbers, keep the reproduced content (self-identifying), name the
+  function instead. Do NOT renumber — the clock has already run down twice.
+  Dispatch 50.
+
+- Q8 [Q][Low] (pare/tui/sources/base.py:62, + pare-hardware-mcp
+  session.py:228-229 and pare/tui/panes/uart.py:268-273): `capture_gaps: list`
+  is a BARE list, the only unparameterised annotation among ConsoleSlice's
+  seven fields (:58-64). The elements are a fixed 4-key dict built at the
+  worker's session.py:228-229 (`{at_cursor, duration_s: round(...,3), reason,
+  in_progress}`). The sole consumer reads all four at uart.py:268-273 and
+  THREE BY SUBSCRIPT (gap['duration_s'], gap['at_cursor'], gap['reason']) —
+  KeyError if absent; only in_progress uses .get. THE SHAPE IS DOCUMENTED IN
+  PROSE AT EVERY HOP AND TYPED AT NONE: base.py:44-46 in English,
+  fake_console.py:19-21 names the four keys in English, the worker's
+  session.py:166 comment gives three of them, and the worker's own
+  gaps_overlapping returns bare `list[dict]` (session.py:241). REACHABILITY is
+  this file's OWN STATED EXTENSION POINT — the module docstring says the real
+  source "is built to this Protocol rather than the other way around" (:8-9),
+  so a new source implementation is an expected event whose author gets no
+  type-level signal; `@runtime_checkable` checks method presence only, never
+  element shapes. LOW and LATENT: no failure today — worker, fake and tests
+  all agree (tests/test_tui_mcp_console.py:320,
+  tests/test_tui_fake_console.py:101 both assert the 4-key shape). Same shape
+  as Q5 (unenforced annotation at a boundary) but WITHOUT Q5's measured
+  failure — stated, not elided. FIX: a TypedDict, or at minimum `list[dict]`
+  to match the worker. Dispatch 50.
+
+- REUSABLE FACT (dispatch 50) — A BRIEF QUESTION CAN OUTPRODUCE THE LEADS, and
+  "all leads ruled out + findings filed" is NOT a counting error. d50 ruled out
+  all 10 leads and filed two findings, both from brief questions Q-A and Q-C;
+  no lead covered base.py:12 or :62. This is the dispatch-43 pattern (Q5/Q6
+  found the same way). Synthesis nearly miscounted it as the 28th counting
+  issue before checking which lines the leads actually covered. CHECK WHAT THE
+  LEADS COVER BEFORE CALLING AN ACCOUNTING LINE INCONSISTENT.
+
+- REUSABLE FACT (dispatch 50) — SWEEP THE CLASS, NOT THE INSTANCE. The
+  subagent correctly filed one drifted cross-repo citation. A one-line grep for
+  the PATTERN found the only other one in pare/, and it was both broken and in
+  a CLOSED file. This is the third time the class-sweep move has paid: X5 ->
+  X6 (one sink behind ~30 call sites), W6's second site in app.py, and now W8.
+  When a finding is a citation, an annotation, or a sink, grep for its shape
+  across pare/ before writing the report.
+
 ## Ruled-out rulings (append as dispatches complete)
 
 pare/agent.py (dispatch 1, task 1/5 — 84 leads: p1:1-3, p2:1-32, p3:1-49;
@@ -4499,3 +4568,35 @@ W7 filed; 3 ruled out:
   makes this benign was NOT measured. pare/capture_store.py is CLOSED
   (dispatch 23), so this is recorded for the step-7 walk, and it is beyond
   what the lead pointed at.
+
+pare/tui/sources/base.py (dispatch 50, task 1/1 — 10 leads: 1 kept p5:55 + 9
+recovered quote_mismatch; report
+docs/audit/qwen/verified/pare_tui_sources_base.1.verified.md). W8 and Q8
+filed, BOTH from brief questions; ALL 10 LEADS RULED OUT:
+
+- The file is 94 lines and almost entirely docstring — a @dataclass
+  (ConsoleSlice :36-64) and a @runtime_checkable Protocol (ConsoleSource
+  :67-94), with no executable logic. Every lead is a doc-vs-code claim and
+  most point OUT of the file.
+- p5:55 (kept) — `alive` description accurate; worker sends
+  `alive=sess.alive`.
+- p5-rec:20-23 — the `session`-not-carried justification HOLDS: the pane owns
+  it (`self.session: str | None = None` panes/base.py:78, set from
+  `self.session = await self.attach()` :108, supplied to
+  `await self.source.send(self.session, data)` :218).
+- p5-rec:23-25 — `data_b64` -> `data: bytes` decode happens in the source as
+  documented (mcp_console.py:214 `base64.b64decode(payload["data_b64"])`).
+- p5-rec:40-42, 44-46, 48-50, 52-53 — the `dropped` / `capture_gaps` /
+  `remaining` / `limit_applied` descriptions are each accurate against the
+  worker. `remaining` is genuinely relied on at uart.py:280.
+- p5-rec:69-71 — the no-MCP-assumption claim holds: pare/tui/panes/base.py
+  names no MCP and no concrete source, and tests/test_tui_pane_dock.py
+  exercises the boundary against stub sources that construct ConsoleSlice
+  directly (:63, :95, :136).
+- p5-rec:74-76, 80-83 — `attach()` returning None for "no live session" and
+  `read()` raising on source failure (pane owns the error render and backoff)
+  are both accurate. Both were cannot_tell and resolved TRUE cross-file.
+- FIELD-FOR-FIELD IS TRUE AS STATED. Worker `_ok` passes 8 kwargs (session,
+  data_b64, next_cursor, dropped, remaining, limit_applied, alive,
+  capture_gaps); ConsoleSlice declares 7. The two departures are the two the
+  docstring documents and justifies. The remaining six keep exact names.
