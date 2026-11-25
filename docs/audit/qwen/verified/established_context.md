@@ -408,6 +408,41 @@ reachability analysis stay in findings.md and in the named report.
   a retry is the correct response; check for stray `[o]pencode run` processes
   first.
 
+- D1 [D][Low] (pare/config.py:30, comment :24-29): the `model` default pins the
+  literal "Qwen3.6-35B-A3B-UD-IQ4_NL_XL", which must agree with whatever the
+  inference manager has loaded on the re slot, and the comment records that it
+  ALREADY rotted once (gemma-4-26b-a4b -> Qwen3.6-35B-A3B, 2026-10-04). The
+  rotting-literal class: correct today only because external state matches.
+  LOW, not the subagent's Medium, whose argument was that the mismatch is "loud
+  but not self-diagnosing". DISPROVED by a live probe of the manager with a
+  not-loaded id: HTTP 409 with
+  `{"type":"model_not_loaded","message":"model '...' not loaded on any slot
+  (loaded: main='Qwen3.8-27B-UD-Q6_K', egpu='Qwen3.6-35B-A3B-UD-IQ4_NL_XL');
+  POST /swap to load it, or request the model that is already loaded"}` — it
+  names the requested model, every loaded model per slot, and the remedy, on the
+  first request. With PARE_MODEL overriding the default (measured), what remains
+  is a maintenance liability, not a reachable defect. Fix shape: derive the value
+  or drop the default; do not correct the literal to today's value. First D-class
+  finding. Dispatch 45.
+
+- REUSABLE FACT (p4 pass quality, settled across dispatches 41/43/45): **p4 errs
+  in BOTH directions, so neither its silence nor its output can be trusted
+  unexamined.** UNDER-detection when the effect's receiver is not named literally
+  at the call site — dispatch 41 (`getattr(ctx.agent, "capture_store", None)`)
+  and dispatch 43 (module-level helper `_frida.call`); a p4 {"none": true} is not
+  evidence of no external effects. OVER-detection of data that merely LOOKS like
+  an effect — dispatch 45 scored p4 0 for 3 on pare/config.py, where a URL-valued
+  default was reported `kind=http` and a `Path.home()` default_factory
+  `kind=fs_query`, in a file that performs no I/O at all. Hand-check p4 in both
+  directions for every remaining dispatch.
+
+- REUSABLE FACT (out-of-repo closure, dispatch 45): a lead that is genuinely
+  `cannot_tell` from the repo can still be CLOSED by measuring the live system,
+  and that is preferable to leaving it open. p5-rec:24-26 (the manager's 409
+  behaviour) was correctly unresolvable from source; one authenticated request to
+  http://127.0.0.1:11434/v1/chat/completions settled it and simultaneously fixed
+  D1's severity. Where an out-of-repo claim drives a severity decision, probe it.
+
 ## Ruled-out rulings (append as dispatches complete)
 
 pare/agent.py (dispatch 1, task 1/5 — 84 leads: p1:1-3, p2:1-32, p3:1-49;
