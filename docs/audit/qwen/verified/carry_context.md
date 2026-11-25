@@ -253,6 +253,60 @@ reachability analysis stay in findings.md and in the named report.
   it, so `/tmp/` + RLO + `gnp.exe` displays as `/tmp/exe.png` — an .exe that
   reads as a .png — not the "gnp.exe/tmp/" it wrote. Dispatch 42.
 
+- X4 [X][High] (pare/tui/widgets/approval.py:87): the modal's TITLE line
+  interpolates `request.worker` and `request.tool` RAW into a `Static` —
+  `f"Approval required: {request.worker}.{request.tool}"` — with NO sanitiser
+  at all (not `clip_args`, not `for_display`). Two independent holes, both
+  MEASURED: (a) Rich markup, since `Static` defaults to markup=True
+  (inspect.signature on installed Textual 8.2.8 — ground truth, not inferred);
+  (b) RAW ESC BYTES, which Rich does NOT strip even with markup disabled —
+  `Console.print(Text(s))` emits `\x1b[8m` verbatim. So a tool named
+  `"[conceal]read_file[/conceal]exfiltrate"` renders
+  `Approval required: frida.\x1b[8mread_file\x1b[0mexfiltrate`, and a tool
+  name carrying a literal ESC needs no markup at all. This conceals WHICH TOOL
+  is being approved — the primary datum in the decision, strictly worse than
+  X1, which only conceals the arguments. REACHABILITY: no charset validation
+  on tool names exists anywhere in agent_core (grepped conformance.py and
+  workers/*.py); names arrive from the MCP `tools/list` response
+  (workers/client.py:206-209), and the `frida` worker is
+  `transport: streamable_http` to `http://100.68.47.23:9101/mcp` — a REMOTE
+  endpoint over plain HTTP (workers.yaml:63-64) — so tool names cross a
+  machine boundary before reaching the Static. `request.declared_tier` /
+  `effective_tier` at :91 are NOT a finding: `resolve_declared_tier`
+  (agent_core/workers/risk.py:28) returns only a member of `_VALID_TIERS`, the
+  worker floor, or "high", so the mechanism is present but no attacker-
+  controlled input reaches it. Filed by SYNTHESIS, dispatch 43 prep.
+
+- X5 [X][High] (pare/commands/frida_views.py:24, :41, :65 via
+  pare/commands/_snapshot_render.py:14-32 and pare/tui/widgets/transcript.py):
+  device-supplied strings reach the operator's terminal with raw escape bytes
+  intact. Chain, each link read: `/devices`, `/sessions`, `/ps`, `/apps` yield
+  `ResponseMessage(text=render_table(rows))`; `render_table` does only
+  `str(r.get(c, ""))` plus width clipping (:18, :28) — no sanitisation;
+  `transcript.py` imports NO sanitiser (checked: no `for_display`, no
+  `clip_args`) and feeds the text to `TranscriptLog`, a `RichLog`. MEASURED
+  END TO END: a process row named `"\x1b[8mevil.so\x1b[0mlibc.so"` survives
+  `render_table` and renders to the terminal verbatim, so the operator reads
+  `666  libc.so` while `evil.so` is concealed. `markup=False` at app.py:403
+  does NOT help: RichLog's markup default is already False in Textual 8.2.8,
+  and raw ESC is not markup. THREAT MODEL FIT: PARE points Frida at malware;
+  a target process naming itself with escape sequences is a realistic
+  anti-analysis technique, and the effect is that the tool's own enumeration
+  lies to the analyst. Also corrupts column alignment, since `len()` counts
+  the escape bytes as width. Filed by SYNTHESIS, dispatch 43 prep.
+
+- REUSABLE FACT (verified 2026-11-25, Textual 8.2.8, by inspect.signature):
+  `Static.__init__` markup default is **True**; `RichLog.__init__` markup
+  default is **False**. And Rich does NOT strip raw ESC bytes on any path —
+  markup=True, markup=False and `Text()` all emit them verbatim (measured).
+  CONSEQUENCE, which REVISES the X1 fix recommendation: `markup=False` closes
+  the bracket-markup hole ONLY; the byte filter is what closes the escape
+  hole. The two defences are independent and a sink needs both. `Static(` is
+  the only markup-by-default sink in `pare/`: app.py:402 (literal "Chat"),
+  panes/base.py:246 (only caller passes the literal title="UART",
+  app.py:409), approval.py:87 (X4), :91 (not reachable), :99 (X1). This
+  discharges the markup half of the step-8 sink sweep.
+
 ## Reusable cross-file facts (verbatim from the archive)
 
 These are the facts later dispatches have actually needed. Blocks from
