@@ -13,7 +13,7 @@ because they are where a brief either directs the reviewer at the real
 mechanism or wastes the dispatch.
 
 Usage:
-  python docs/audit/qwen/mkbrief.py <stem> <source-path> [out-dir]
+  python docs/audit/qwen/mkbrief.py <stem> <source-path> [out-dir] [hand-lead-count]
 """
 from __future__ import annotations
 import json, pathlib, subprocess, sys
@@ -29,7 +29,13 @@ SCHEMAS = {
 }
 REPO = "/mnt/secondary/projects/PARE"
 
-def main(stem: str, srcpath: str, out_dir: str = "docs/audit/qwen/out") -> None:
+def main(stem: str, srcpath: str, out_dir: str = "docs/audit/qwen/out",
+         hand: int = 0) -> None:
+    """`hand` = leads the dispatching session will HAND-TRANSCRIBE into the
+    brief (e.g. to cover a measured pass gap). They do not exist in any pass
+    file, so only the caller knows the number; passing it keeps the generated
+    RETURN spec from contradicting the brief it is generating."""
+    hand = int(hand)
     out = pathlib.Path(out_dir)
     src = pathlib.Path(srcpath).read_text().splitlines()
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
@@ -99,7 +105,7 @@ INPUT LEADS (jsonl, one JSON object per line):""")
             tag = f"{pas[:2]}-rec:{span[0]}-{span[1]}" if span else f"{pas[:2]}-rec:UNRESOLVED(cited {o.get('line')})"
             print(f"  {tag}  verdict={o.get('verdict')}")
             print(f"    claim: {json.dumps(reflow.norm(str(o.get('claim') or o.get('quote'))))}")
-        print(f"\nAdjudicate all of them. This dispatch therefore covers {total + len(recs)} leads, not {total}.")
+        print(f"\nAdjudicate all of them. This dispatch therefore covers {total + len(recs) + hand} leads, not {total}.")
 
     print(f"\nLead schemas (only the passes present in this task; all leads carry \"file\" = {srcpath}):")
     for pas, leads, _ in present:
@@ -163,10 +169,10 @@ alone; if the report could not be written, include the FULL report here):
 - `Report written: yes|no`
 - `carry_context.md lines measured: <n>`
 - `Confirmed:` one line per finding: `[cat][sev] <title> — <file:line>`
-- `Ruled out: <N> leads (report has reasons)` — N must account for all {total + len(recs)}
+- `Ruled out: <N> leads (report has reasons)` — N must account for all {total + len(recs) + hand}{f' ({total} kept + {len(recs)} recovered + {hand} hand-transcribed)' if (recs or hand) else ''}
 - `p5 verdicts seen: consistent=<n> contradicted=<n> cannot_tell=<n>`{' (the kept leads only; report the recovered one(s) separately)' if recs else ''}
 - `Quote/schema mismatches: <list or none>`
 - `Unverifiable: <list or none>`""")
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])
