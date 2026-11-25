@@ -307,6 +307,46 @@ reachability analysis stay in findings.md and in the named report.
   app.py:409), approval.py:87 (X4), :91 (not reachable), :99 (X1). This
   discharges the markup half of the step-8 sink sweep.
 
+- X6 [X][High] (pare/tui/app.py:730 `_write_transcript`, :737 `_write_entry`,
+  :749/:751 `_commit`): the CLASS behind X5, found by the step-8 cross-file
+  sweep. The TUI has exactly ONE chokepoint for everything operator-visible in
+  the chat transcript, and NEITHER of its two branches sanitises:
+    * plain branch (:751) `log.write(str)` -> RichLog._make_renderable ->
+      `Text(content)`, because markup=False (app.py:403) and highlight=False
+      (RichLog default). VERIFIED by reading _make_renderable in installed
+      Textual 8.2.8: with both flags off a str becomes plain Text, so raw ESC
+      passes verbatim. This branch carries ALL `/`-command output.
+    * markdown branch (:749) `RichMarkdown(entry.text)`. MEASURED: Rich
+      Markdown also emits raw ESC verbatim. This branch carries ALL LLM
+      responses, so a prompt-injected model can address the terminal directly.
+  Upstream sources that reach these sinks unsanitised, all read: worker
+  `summary` strings and rendered tables — frida_views.py:22/:24/:35/:41/:58/
+  :62/:65, frida_actions.py:26/:28/:47/:49/:65/:67, mitm.py:68/:79/:88,
+  worker.py:112-148, snapshot.py:37/:45/:59, health.py:43; LLM completions —
+  agent.py:619/:639/:852; and SUBPROCESS output — app.py:672 `f"[{tail}]"`,
+  plus exception text at :604/:659. ~30 call sites across 8 modules, all
+  exposed through 2 lines.
+  THE DIAGNOSTIC CONTRAST: the codebase already owns the right defence and
+  applies it to exactly ONE of its untrusted surfaces — `for_display` at
+  panes/uart.py:257 (which is why UART is clean on both axes). The sanitiser
+  exists; the transcript sink simply never calls it.
+  FIX (one place, closes all ~30): sanitise inside `_write_entry`, since it is
+  the single funnel. Per-call-site fixes are the wrong shape here — the next
+  new command would reintroduce it. X4 is NOT covered by this fix: the
+  approval modal is a different sink (Static, markup=True) and needs its own.
+  Filed by SYNTHESIS, step-8 sweep run during dispatch 43.
+
+- REUSABLE FACT (step-8 markup/escape sink sweep, COMPLETE as of 2026-11-25):
+  the two independent holes are (1) bracket markup, closed by markup=False or
+  by escaping, and (2) raw ESC bytes, closed ONLY by a byte filter. Rich emits
+  raw ESC verbatim through `Text()`, `Text.from_markup()` AND `Markdown()` —
+  all three measured. Sink inventory for `pare/`: `Static(` x5 (app.py:402
+  literal; panes/base.py:246 literal via app.py:409; approval.py:87 = X4;
+  :91 unreachable; :99 = X1) and `RichLog` x2 (app.py:403 transcript = X6;
+  panes/uart.py:164, GUARDED by for_display at :257 — clean). No other
+  Rich/Textual display sink exists in pare/. This sweep is now DISCHARGED;
+  step 8 need not repeat it.
+
 ## Reusable cross-file facts (verbatim from the archive)
 
 These are the facts later dispatches have actually needed. Blocks from
