@@ -802,6 +802,21 @@ for those the index below points at the report.
   d47 while that script could not see the class. Before recording any audit-
   completeness number, measure it a second way.
 
+- COUNTING THE FINDINGS — derive it, never carry it. Synthesis spent several
+  dispatches narrating "24 findings (4 High, 3 Medium, 17 Low)", which is both
+  wrong and internally inconsistent (4+3+17=24 only if there are three
+  Mediums; there are two). The true severities: Medium is Q4 and Q6 ONLY —
+  Q7 and D1 were both REDUCED from the subagent's Medium to Low by synthesis,
+  and the stale tally had kept one of those Mediums. No file in the audit
+  carries a total, by design. Derive it:
+      grep -c '^- [A-Z][0-9] \[' <this file's confirmed-findings section>
+      grep -o '^- [A-Z][0-9] \[[A-Z]\]\[[A-Za-z]*\]' <same> | sort -u
+  and for the register:
+      grep -c '^| [AOQDSWXI][0-9] |' docs/audit/findings.md
+  The two registers were verified to hold the SAME id set on 2026-11-25
+  (dispatch 48 reconciliation). A findings total written into prose is the
+  rotting-literal class this audit files as D1 — do not reintroduce it.
+
 ## Closed files (index — rulings live in the named reports)
 
 - `pare/agent.py` — dispatches 1-5, CLOSED; rulings in docs/audit/qwen/verified/pare_agent.*.verified.md
