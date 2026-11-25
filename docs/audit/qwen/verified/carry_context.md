@@ -511,6 +511,48 @@ reachability analysis stay in findings.md and in the named report.
   bcb7151 (by giving mkbrief a `hand` argument) RECURRING through hand-written
   prose about a quantity mkbrief computes.
 
+- W7 [W][Low] (pare/protocol.py:16-18, + pare/capture_store.py:64, :67-69,
+  :84, :87): the docstring's flock sentence fails in TWO independent ways with
+  different fixes. (a) MECHANISM, wrong when written and still wrong: the flock
+  is on the SIDECAR `.pare/daemon.lock` (:84, `fcntl.LOCK_EX | fcntl.LOCK_NB`
+  at :87), not on the store (`CaptureStore.open(db_path)` :64); it is taken
+  only under `if is_project:` (:67-69), so XDG-fallback stores
+  (agent_core/capture/project.py:19-20 `return fallback, False`) get NO lock;
+  and an advisory flock on a sidecar stops only another process calling
+  `_take_lock` — the error text says so, "another PARE daemon holds
+  {lock_path}" (:90-93) — so it cannot stop a TUI from opening the db.
+  CORROBORATED BY THE AUDIT'S OWN SEEDS: established_context.md:36 and :2258
+  both already recorded the lock as being on .pare/daemon.lock. (b) CITATION
+  DRIFT: the docstring's "(pare/capture_store.py:59-69)" was EXACTLY ACCURATE
+  when written — at f5a44bf that span was `_take_lock` in full (def :59,
+  lock_path :60, flock :63, RuntimeError through :69) — and ordinary editing
+  has moved the function to :83-94, so :59-69 now lands inside `resolve()`,
+  showing the lock CALL but neither the flock nor its target. The sentence's
+  first half IS accurate: no TUI code path opens a store (the only
+  capture_store string in pare/tui/ is a docstring mention at app.py:106; the
+  TUI logs via `await self._daemon_session.send(msg)`, panes/uart.py:467).
+  LOW: documentation-only. FIX: name the mechanism and DROP the line numbers —
+  correcting :59-69 to :83-94 only resets the clock. Half (a) is the W1/W2/W4
+  class; half (b) is the rotting-literal class filed as D1. Dispatch 49.
+
+- REUSABLE FACT (dispatch 49) — THE RECOVERED-LEAD CLASS IS SUBSTANTIVE, proven
+  on first contact. Dispatch 49 was the FIRST brief generated with the fixed
+  mkbrief, and W7 came from a RECOVERED `quote_mismatch` lead (p5-rec:17-18) —
+  the class that had never entered any brief in any dispatch. One of the first
+  three such leads ever dispatched produced a confirmed finding. Treat the
+  222-lead backlog as real audit work, not cleanup.
+
+- REUSABLE FACT (dispatch 49) — READ THE AUDIT TRAIL SYNTHESIS CAN REACH AND
+  THE SUBAGENT CANNOT. The reviewer's shell was denied, so it marked "was the
+  cross-file citation ever accurate when written" UNVERIFIED instead of
+  guessing — the right call. Synthesis answered it in one command
+  (`git log -S "holds an exclusive flock" -- pare/protocol.py`, then
+  `git show <commit>:pare/capture_store.py`), and the answer CHANGED THE
+  FINDING'S SHAPE: a citation that was once exact and has drifted is the
+  rotting-literal class and must not be repaired by renumbering, whereas a
+  citation that was always wrong would be a plain documentation error. Where a
+  lead turns on when a claim became false, check git before classifying it.
+
 ## Reusable cross-file facts (verbatim from the archive)
 
 These are the facts later dispatches have actually needed. Blocks from
@@ -852,6 +894,7 @@ for those the index below points at the report.
 - `pare/commands/snapshot.py` — dispatch 41, CLOSED; rulings in docs/audit/qwen/verified/pare_commands_snapshot.*.verified.md
 - `pare/tui/sanitize.py` — dispatch 42, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_sanitize.*.verified.md
 - `pare/__main__.py` — dispatch 48, CLOSED; rulings in docs/audit/qwen/verified/pare___main__.*.verified.md
+- `pare/protocol.py` — dispatch 49, CLOSED; rulings in docs/audit/qwen/verified/pare_protocol.*.verified.md
 
 For the current tally and the per-file prose, read docs/audit/findings.md;
 for the run log, docs/audit/notes.md. Do not cite a lead count from this

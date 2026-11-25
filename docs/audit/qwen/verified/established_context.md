@@ -499,6 +499,48 @@ reachability analysis stay in findings.md and in the named report.
   bcb7151 (by giving mkbrief a `hand` argument) RECURRING through hand-written
   prose about a quantity mkbrief computes.
 
+- W7 [W][Low] (pare/protocol.py:16-18, + pare/capture_store.py:64, :67-69,
+  :84, :87): the docstring's flock sentence fails in TWO independent ways with
+  different fixes. (a) MECHANISM, wrong when written and still wrong: the flock
+  is on the SIDECAR `.pare/daemon.lock` (:84, `fcntl.LOCK_EX | fcntl.LOCK_NB`
+  at :87), not on the store (`CaptureStore.open(db_path)` :64); it is taken
+  only under `if is_project:` (:67-69), so XDG-fallback stores
+  (agent_core/capture/project.py:19-20 `return fallback, False`) get NO lock;
+  and an advisory flock on a sidecar stops only another process calling
+  `_take_lock` — the error text says so, "another PARE daemon holds
+  {lock_path}" (:90-93) — so it cannot stop a TUI from opening the db.
+  CORROBORATED BY THE AUDIT'S OWN SEEDS: established_context.md:36 and :2258
+  both already recorded the lock as being on .pare/daemon.lock. (b) CITATION
+  DRIFT: the docstring's "(pare/capture_store.py:59-69)" was EXACTLY ACCURATE
+  when written — at f5a44bf that span was `_take_lock` in full (def :59,
+  lock_path :60, flock :63, RuntimeError through :69) — and ordinary editing
+  has moved the function to :83-94, so :59-69 now lands inside `resolve()`,
+  showing the lock CALL but neither the flock nor its target. The sentence's
+  first half IS accurate: no TUI code path opens a store (the only
+  capture_store string in pare/tui/ is a docstring mention at app.py:106; the
+  TUI logs via `await self._daemon_session.send(msg)`, panes/uart.py:467).
+  LOW: documentation-only. FIX: name the mechanism and DROP the line numbers —
+  correcting :59-69 to :83-94 only resets the clock. Half (a) is the W1/W2/W4
+  class; half (b) is the rotting-literal class filed as D1. Dispatch 49.
+
+- REUSABLE FACT (dispatch 49) — THE RECOVERED-LEAD CLASS IS SUBSTANTIVE, proven
+  on first contact. Dispatch 49 was the FIRST brief generated with the fixed
+  mkbrief, and W7 came from a RECOVERED `quote_mismatch` lead (p5-rec:17-18) —
+  the class that had never entered any brief in any dispatch. One of the first
+  three such leads ever dispatched produced a confirmed finding. Treat the
+  222-lead backlog as real audit work, not cleanup.
+
+- REUSABLE FACT (dispatch 49) — READ THE AUDIT TRAIL SYNTHESIS CAN REACH AND
+  THE SUBAGENT CANNOT. The reviewer's shell was denied, so it marked "was the
+  cross-file citation ever accurate when written" UNVERIFIED instead of
+  guessing — the right call. Synthesis answered it in one command
+  (`git log -S "holds an exclusive flock" -- pare/protocol.py`, then
+  `git show <commit>:pare/capture_store.py`), and the answer CHANGED THE
+  FINDING'S SHAPE: a citation that was once exact and has drifted is the
+  rotting-literal class and must not be repaired by renumbering, whereas a
+  citation that was always wrong would be a plain documentation error. Where a
+  lead turns on when a claim became false, check git before classifying it.
+
 ## Ruled-out rulings (append as dispatches complete)
 
 pare/agent.py (dispatch 1, task 1/5 — 84 leads: p1:1-3, p2:1-32, p3:1-49;
@@ -4419,3 +4461,41 @@ FINDINGS. 13 lines of wiring; `main()` (:8) calls
   The two registers were verified to hold the SAME id set on 2026-11-25
   (dispatch 48 reconciliation). A findings total written into prose is the
   rotting-literal class this audit files as D1 — do not reintroduce it.
+
+pare/protocol.py (dispatch 49, task 1/1 — 4 leads: 1 kept p5:17 + 3 recovered
+quote_mismatch; report docs/audit/qwen/verified/pare_protocol.1.verified.md).
+W7 filed; 3 ruled out:
+
+- p5:17 RULED OUT — the docstring's first half ("the TUI cannot open the
+  capture store itself") is ACCURATE. No TUI code path opens a store; the only
+  `capture_store` string in pare/tui/ is a docstring mention at app.py:106,
+  and the TUI logs via `await self._daemon_session.send(msg)`
+  (panes/uart.py:467). The flock half of the same sentence is W7.
+- p5-rec:22-23 (2 leads) RULED OUT — the "cursor_start == cursor_end for
+  'sent'" convention holds by construction and nothing needs to enforce it.
+  The sole producer passes the same value twice —
+  `await self._log_activity("sent", data, self.cursor, self.cursor)`
+  (panes/uart.py:393); "observed" passes possibly-differing values (:439).
+  The ONLY consumer formats them into a summary string,
+  `f"[{msg.cursor_start}:{msg.cursor_end}]"` (pare/agent.py:505), and a
+  repo-wide grep confirms that is the only read — no code computes a range,
+  slice or count from them, so a violating producer would cause no functional
+  break, only a misleading non-zero range on a "sent" record. Benign
+  documented convention.
+- TEST-SUITE COUNTER-EXAMPLE worth remembering: tests/test_tui_protocol.py:9-12
+  constructs a `kind="sent"` message with `cursor_start=10, cursor_end=12` —
+  VIOLATING the documented invariant — and asserts only round-trip equality.
+  The producer side IS pinned, at tests/test_tui_uart_write.py:66
+  (`sent[0].cursor_start == sent[0].cursor_end`). A documented invariant that
+  the repo's own tests violate in one place and pin in another is evidence the
+  invariant lives in the producer, not in the message.
+
+- OPEN QUESTION for step 7, NOT a finding, reachability UNVERIFIED: the
+  XDG-fallback store path takes no lock (capture_store.py:67-69 gates
+  `_take_lock` on `is_project`), so two daemons resolving the same
+  `captures/{channel_id}.db` (agent_core/capture/project.py:19) would share an
+  unlocked store. Both would need the same channel id, a non-project cwd, and
+  separate socket paths via PARE_SOCKET_PATH. Whether sqlite's own locking
+  makes this benign was NOT measured. pare/capture_store.py is CLOSED
+  (dispatch 23), so this is recorded for the step-7 walk, and it is beyond
+  what the lead pointed at.
