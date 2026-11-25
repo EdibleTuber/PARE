@@ -335,6 +335,45 @@ reachability analysis stay in findings.md and in the named report.
   Rich/Textual display sink exists in pare/. This sweep is now DISCHARGED;
   step 8 need not repeat it.
 
+- W5 [W][Low] (pare/commands/_frida.py:52 vs its docstring :36-39): the
+  docstring promises "the parsed dict, or an error-shaped dict"; the return is
+  `json.loads(result_text(result))` guarded only by
+  `(json.JSONDecodeError, ValueError)`, so valid non-object JSON parses and
+  returns list/str/int/None. Callers then do `data.get("error")`
+  (frida_views.py:21/:34/:57) -> AttributeError. LOW, not the subagent's
+  Medium, on two measured grounds: the failure is loud and contained
+  (agent_core/daemon.py:167-173 catches Exception from any handler, logs, and
+  writes an ErrorMessage — the daemon keeps serving), and the SHIPPED worker
+  cannot produce it (pare-frida-mcp tools.py:26-36 `_ok`/`_err` both json.dumps
+  a dict). Needs a non-conforming worker, reachable only because the frida
+  worker is streamable_http to a remote endpoint. Dispatch 43.
+
+- Q5 [Q][Low] (pare/commands/_snapshot_render.py:17-18): `rows[0].keys()` and
+  `r.get(c, "")` assume dict; `rows: list[dict]` is unenforced at runtime.
+  MEASURED: `render_table(["alpha","beta"])` -> AttributeError. Callers
+  frida_views.py:24/:41/:65 pass worker-supplied values straight in. Low for
+  the same two reasons as W5. Found via dispatch 43's brief Q-B(a); the defect
+  LIVES IN dispatch 44's target file.
+
+- Q6 [Q][Low] (pare/commands/_snapshot_render.py:17): the column set comes from
+  `rows[0].keys()` only and is never revisited, so a key present in a later row
+  is dropped with no error and no marker. MEASURED:
+  `render_table([{"pid":1,"name":"a"},{"pid":2,"name":"b","identifier":"com.evil.app"}])`
+  renders no `identifier` column and `com.evil.app` appears nowhere in the
+  output. Unlike W5/Q5 this failure is SILENT, which is why it is worth more
+  than its severity suggests: the operator cannot tell a column is missing.
+  Dispatch 43 brief Q-B(b); defect lives in dispatch 44's target file.
+
+- REFUTED, do not re-file (dispatch 43): "Sessions description 'with liveness'
+  is inaccurate" (frida_views.py:30). The subagent filed this lead BOTH ways —
+  as a finding and as a ruled-out line — and the ruled-out line is correct. The
+  worker does report liveness: pare-frida-mcp core/sessions.py:99-105 ("a real
+  per-session liveness probe... reads frida.Session.is_detached") and its test
+  tests/unit/test_tools_sessions.py:41 asserts `by_id[sid_live]["live"] is
+  True`. `render_table` renders EVERY key of rows[0], so the `live` column
+  reaches the operator without frida_views.py naming it. The description is
+  accurate.
+
 ## Ruled-out rulings (append as dispatches complete)
 
 pare/agent.py (dispatch 1, task 1/5 — 84 leads: p1:1-3, p2:1-32, p3:1-49;
