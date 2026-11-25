@@ -4353,3 +4353,54 @@ FINDINGS. 13 lines of wiring; `main()` (:8) calls
     set `Restart=always`. The conclusion is unaffected and conservative;
     the named policy is simply not the one in use. Belongs to the agent_core
     follow-up list.
+
+- CORRECTION, SUPERSEDES THE DISPATCH-47 "INVENTORY DEFECT" ENTRY ABOVE
+  (measured 2026-11-25, dispatch 48). That entry said 42 reflow-recoverable
+  leads across 7 closed files, and diagnosed the cause as mkbrief's recovery
+  "only entering the briefs from DISPATCH 40 onward". BOTH ARE WRONG, and the
+  real figure is far larger:
+
+  - THE CAUSE. Rejects split into two classes. `not_json` rows are
+    field-per-line fragments of pretty-printed JSON; `reflow.reassemble()`
+    rebuilds them into objects, and those DID enter briefs from d38/d40 on.
+    `quote_mismatch` rows ARE the wrapped-quote class — already-complete lead
+    objects carrying line/quote/claim/verdict/about, which failed ONLY the
+    citation gate's single-line substring match and need no reassembly at all,
+    just `reflow.locate`. `reassemble()` returns them in its `other` tuple
+    element, and mkbrief's recovery loop iterated `objs` alone. So NOT ONE
+    `quote_mismatch` lead ever entered ANY brief in ANY dispatch — not from
+    d38, not from d40, never. FIXED 2026-11-25 in mkbrief.py; verified
+    additive (app.py 254->350 leads, agent.py 340->445, cli.py unchanged at
+    2+2 because its recovery was already-working not_json).
+
+  - WHY IT SURVIVED FIVE DISPATCHES. sweep_rejects.py, which findings.md named
+    as the authority ("run it rather than citing a count from here"), gated
+    every printed row on `if extras or unparse:`. A pass file whose rejects are
+    PURELY quote_mismatch was therefore never printed, and the script's own
+    `quote_mismatch` column was unreachable dead code that could only ever
+    report 0. Thirteen pass files were invisible, including the two largest
+    holders of the class. The conclusion was measured with a ruler that could
+    not see what it was measuring. FIXED 2026-11-25.
+
+  - THE NUMBERS. Run `.venv/bin/python docs/audit/qwen/sweep_rejects.py` —
+    do not cite from here. At the time of writing: 247 quote_mismatch rows,
+    222 deduped-against-kept AND locatable, across 11 source files. The
+    concentration is NOT in files closed before d38: it is pare/agent.py (105)
+    and pare/tui/app.py (96) = 201 of the 222, BOTH CLOSED. pare/tui/app.py
+    was closed with ZERO FINDINGS (dispatches 6-9), and X6 and W6 were later
+    both proven live in it.
+
+  - REQUIRED WORK, revised. The recovery sub-audit is NOT one dispatch; at this
+    synthesis's observed per-dispatch rates it is on the order of ten to
+    fifteen, and agent.py and app.py each need re-opening as multi-task files.
+    Do not close the audit without it.
+
+- REUSABLE FACT (instrument integrity, dispatch 48): A COUNT MUST NEVER BE
+  TRUSTED FROM THE TOOL THAT HAS AN INTEREST IN IT, and a fact-gathering step
+  must be more robust than its subject. Two independent measurements agreeing
+  is the evidence; either tool's output alone is not. This is the user's own
+  standing rule, and this synthesis violated it twice on the same fact — first
+  by gating reconstructed objects with `check_object` (a single-line matcher)
+  during d43 and declaring an all-clear, then by citing sweep_rejects.py during
+  d47 while that script could not see the class. Before recording any audit-
+  completeness number, measure it a second way.

@@ -3,8 +3,8 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 42 of 52
-dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 48 of 52
+dispatches complete and adjudicated, with 49 in flight (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
 out by synthesis: first synthesis-side flip of this audit; tasks 2/4–4/4
@@ -696,20 +696,110 @@ all 20 leads (14 kept + 6 hand-transcribed); Q4
 `pare/tui/sanitize.py` is FULLY adjudicated — all 10
 leads; X1 [X][High], X2 [X][Low], X3 [X][Low] filed
 (32nd file).
-WHAT "FULLY ADJUDICATED" ASSERTS (qualified 2026-11-24): a file carrying
-that label has had every KEPT lead of its pass files adjudicated — plus, from
-dispatch 38 on, the reject leads that `docs/audit/qwen/reflow.py` can resolve
-to a citable source span. It does NOT assert that the file's rejected-but-real
-claims are all adjudicated. Those are the reflowed-quote class: a claim about
-real code whose CITATION the single-line quote gate could not validate.
-Measured inventory-wide on 2026-11-24 with
-`.venv/bin/python docs/audit/qwen/sweep_rejects.py` — run it rather than
-citing a count from here — they are concentrated in files CLOSED BEFORE
-dispatch 38, and they remain the step-8 manual p5-rejects review's work. The
-dispatches closed before 38 did reconstruct their fragments and classified
-them as gate failures; what is new is that they are now resolvable, and
-countable. Two files still ahead in the queue are mostly made of them, so
-their own dispatches will carry them.
+`pare/commands/frida_views.py` (single task, 8 leads) → W5 [W][Low], Q5
+[Q][Low] and Q6 [Q][Medium] filed — Q5/Q6 were found via this dispatch's brief
+questions and LIVE IN the next dispatch's target file, `_snapshot_render.py`;
+4 of the 7 subagent findings were corrected by synthesis, including one lead
+(p5:30) the subagent filed as a finding AND in its ruled-out list with
+OPPOSITE conclusions (REFUTED — the worker does report liveness,
+`pare-frida-mcp core/sessions.py:99-105`, and `render_table` renders every key
+of `rows[0]`, so the description is accurate); X4 and X5 were both filed by
+synthesis during this dispatch's prep, and the step-8 sink sweep run alongside
+it produced X6 (33rd file).
+`pare/commands/_snapshot_render.py` (single task, 6 leads) → Q7 [Q][Low]
+filed and Q6 ESCALATED Low → Medium on the row-order reachability argument;
+the subagent re-filed Q6 against a verbatim "do NOT re-file" instruction, and
+numbered its ruled-out lines by ORDINAL (p5:1–p5:6) rather than by cited line
+(3,4,5,19,19,19) — the 26th recorded counting issue. Attempt 1 of this
+dispatch FAILED SILENTLY WITH EXIT 0 (299 bytes, three reads, no report, no
+final message; cause from the opencode log: `InterruptError: All fibers
+interrupted without error`, role=server, ~14.5 min in — the run's transient
+server, not the model); the unchanged brief succeeded on attempt 2 (34th file).
+`pare/config.py` (single task, 5 leads) → D1 [D][Low] filed, the first D-class
+finding; severity reduced from the subagent's Medium by a live probe of the
+inference manager (HTTP 409 naming the requested model, every loaded model per
+slot, and the remedy). p4 scored 0 FOR 3 on this file — a URL-valued default
+reported `kind=http` and a `Path.home()` default_factory `kind=fs_query`, in a
+file that performs no I/O at all — which with dispatches 41 and 43 settles that
+p4 ERRS IN BOTH DIRECTIONS. The subagent's recovered tally (5/1) disagreed with
+the observed (2/4): 27th counting issue (35th file).
+`pare/cli.py` (single task, 4 leads: 2 kept + 2 reflow-recovered) → W6 [W][Low]
+filed. FIRST DISPATCH ON THE MAIN SLOT (`Qwen3.8-27B-UD-Q6_K`, dense) and the
+best RETURN of the synthesis to that point: it verified the consequence chain
+synthesis had not, found a second instance of the defect in another file,
+declined to file that second site separately under the correct rule, and marked
+its one inferred claim UNVERIFIED unprompted — ZERO counting issues, the first
+such dispatch. Synthesis's own brief for it self-contradicted on lead count
+(a hand-written bullet said 2 where mkbrief's spec in the same brief said 4);
+the subagent followed mkbrief and was right (36th file).
+`pare/__main__.py` (single task, 1 lead) → NO FINDINGS. 13 lines of wiring;
+the p4 lead on `:9` is ruled out on substance (the effect is real, but
+`kind: "subprocess"` describes nothing `run_daemon` does — `agent_core/
+runtime.py:74-123` spawns no process — and `failure_handled_here: "no"` is
+accurate rather than a gap, since boot is deliberately fail-fast and the
+installed unit respawns). The real principal effect is the UNIX socket bind at
+`agent_core/daemon.py:62-67`, which p4's schema CANNOT EXPRESS: both the pass
+include-list (`prompts/p4_external_effects.md:4-7`) and its kind enum (`:11`)
+omit socket operations entirely, so no p4 silence about IPC is evidence of
+absence — p4's FOURTH error class, scope omission. Recorded as inventory
+context, not filed: the subagent filed it `[D][Low]` and synthesis refuted the
+classification while accepting the substance in full. Second consecutive
+dispatch with zero reviewer errors; it also corrected synthesis on
+`PareAgent.__init__`'s extent (`:113-148`, not `:113-122`) (37th file).
+WHAT "FULLY ADJUDICATED" ASSERTS (qualified 2026-11-24; the qualification
+itself CORRECTED 2026-11-25 — read the correction, the original text below it
+was measured with a broken instrument): a file carrying that label has had
+every KEPT lead of its pass files adjudicated. It does NOT assert that the
+file's rejected-but-real claims are all adjudicated. Those are the
+reflowed-quote class: a claim about real code whose CITATION the single-line
+quote gate could not validate.
+
+CORRECTION (2026-11-25) — THE EARLIER QUALIFICATION WAS WRONG IN BOTH ITS
+MECHANISM AND ITS CONCLUSION, and it is a blocker on closing the audit:
+
+- Mechanism. The rejects split into TWO classes, and only one was ever
+  recovered. `not_json` rows are field-per-line fragments of pretty-printed
+  JSON, which `reflow.reassemble()` rebuilds into objects; those DID enter
+  briefs from dispatch 38 on, as the original text said. `quote_mismatch` rows
+  are the wrapped-quote class itself — already-complete lead objects
+  (`line`, `quote`, `claim`, `verdict`, `about`) that failed ONLY the
+  single-line substring match and need no reassembly, just locating.
+  `reassemble()` returns them in its `other` tuple element, and
+  `mkbrief.py`'s recovery loop iterated `objs` alone, so NOT ONE
+  `quote_mismatch` lead ever entered ANY brief in ANY dispatch. Fixed
+  2026-11-25 in `mkbrief.py`; the fix is verified additive (`pare/tui/app.py`
+  254→350 leads, `pare/agent.py` 340→445, `pare/cli.py` unchanged at 2+2
+  because its recovery was already-working `not_json`).
+
+- The ruler was broken too, which is why the conclusion survived. The original
+  text named `sweep_rejects.py` as the authority and said to run it rather
+  than cite a count. That script gated every printed row on
+  `if extras or unparse:`, so a pass file whose rejects are PURELY
+  `quote_mismatch` was NEVER PRINTED AT ALL, and its `quote_mismatch` column
+  was unreachable dead code that could only ever report 0. Thirteen pass files
+  were invisible, including the two largest holders of the class. Fixed
+  2026-11-25; two independent measurements now agree.
+
+- Corrected conclusion. The class is NOT "concentrated in files CLOSED BEFORE
+  dispatch 38". Run `.venv/bin/python docs/audit/qwen/sweep_rejects.py` for
+  the live numbers — at the time of writing: 247 `quote_mismatch` rows, of
+  which 222 are deduped against kept leads AND locatable to a source span,
+  across 11 source files. The concentration is in `pare/agent.py` (105) and
+  `pare/tui/app.py` (96) — 201 of the 222 — and BOTH ARE CLOSED FILES.
+  `pare/tui/app.py` was closed with ZERO FINDINGS (dispatches 6–9), and X6
+  and W6 were both later proven live in it, which is independent
+  corroboration that a closed file can hold real defects.
+
+- This supersedes the figure of 42 recorded during dispatch 47, which
+  undercounted because it was derived with `run_inventory.check_object` (a
+  single-line matcher) instead of `reflow.locate`. It also supersedes the
+  "zero genuinely new" all-clear given during dispatch 43, which had the same
+  cause.
+
+REQUIRED WORK before the audit can close: a recovery sub-audit over the 222
+leads. This is NOT one dispatch — at the per-dispatch rates of this synthesis
+it is on the order of ten to fifteen. `pare/agent.py` and `pare/tui/app.py`
+alone need re-opening as multi-task files. Do not close the audit without it.
 
 Steps 3–8 pending (see
 "Not yet covered").
@@ -751,12 +841,26 @@ the 4 "nowhere" evidence rows, hand-checked genuine (notes.md step 1).
 
 | Q2 | `probe_heartbeat`'s second fetch and both payload parses sit outside every try: the first fetch (:171, `fetch(f"{wb}/objects", timeout=PROBE_TIMEOUT)`) is in the try at :170 whose `except Exception` (:172–174) converts failures to `ProbeError`, but the second fetch (:186, `fetch(f"{wb}/objects/{oid}/content", timeout=PROBE_TIMEOUT)`) and the parse sites (`json.loads(body)` :180, the `o["id"]` lookup :181, `json.loads(body)` :189, `float(payload.get("stale_after_seconds") or 180)` :191) are unguarded — `probe_heartbeat` is the only probe with a bare second fetch (sibling contrast: `probe_arcticbase` guards both fetches :129–134/:150–154; `probe_workbench_exists` guards its fetch :250–254 → None). `http_fetch` (:346–351) converts only `HTTPError` to a tuple and propagates transport errors, so a transient failure or a malformed payload at :180–:191 raises `URLError`/`TimeoutError`/`JSONDecodeError`/`KeyError`/`TypeError`/`ValueError` — none a `ProbeError` — escaping `collect`'s per-probe `except ProbeError` (:363/:371/:379/:386) and the unguarded `collect(...)` in `do_GET` (:585–586). The escape ends in the stdlib with NO HTTP response (subagent RETURN's "generic 500" corrected by synthesis): a non-TimeoutError reaches `socketserver.process_request_thread` (socketserver.py:685–696) → `handle_error` (:372–383) — traceback to stderr, connection closed; a body-read `TimeoutError` is caught by `http.server.handle_one_request`'s `except TimeoutError` (http/server.py:403–430) — log only (`log_message` overridden to a no-op at :620–621) and connection closed. Consequence: the kiosk's `fetch('/status.json')` (:453) rejects and its catch (:487–494) paints "LOCAL STATUS SERVICE NOT ANSWERING (pare-bench-status)" (:491–492) — a remote transient or a malformed heartbeat payload is misattributed to LOCAL service death, inverting the distinction the page exists to preserve (docstring :5–10). Only the per-request thread dies (ThreadingHTTPServer, main :644; the kiosk's 10 s poll :527 recovers); no data loss; trigger is a transient failure between/after the fetches or a malformed payload — rare. Same defensive-gap class as A1/A2/Q1. No test pins :186 (tests/test_bench_status.py `_hb_fetch` :147–155 never raises on the content URL; the sibling pin `test_a_refused_connection_is_an_arcticbase_failure` :118–122 covers probe_arcticbase's first fetch only). Filed by subagent dispatch 17 (p1:186 + p4:186 deduped; the p4:186 row's `failure_handled_here: "yes"` is a mislabel absorbed here); the RETURN's F2/F3 label observations demoted to the report's Notes; 5th denied write, report persisted by synthesis after spot-checks (68/68 mechanical quote hits). | `bench/status_server.py:180–191` | Low |
 | Q3 | The 20-sample poll loop's `except Exception:` (:134) discards the exception: the handler (:135) does only `errors += 1` — no type, message, or traceback is kept. The counter is reported, so the smoke verdict is correct either way: the samples-nonempty branch prints `... errors {errors}` (:140–141) and gates the median/p95 checks (:142–149), and the samples-empty branch fails the check with the count (:150–151). What is lost is the reason in the partial-failure branch — some samples succeed and some raise — where the operator sees `errors N` with no reason, which is the only signal the harness has when the link is degrading (the loop's :125–126 comment says compare against the ~5 ms loopback baseline, not against zero). The broad except is defensible in a smoke harness (one flaky sample must not kill the measurement), so this is observability (Q), not a bug: nothing is silently passed — the failure surfaces, just without its details. Filed by subagent dispatch 22 (leads p2-A:134, p4:132); synthesis re-adjudicated CONFIRMED by ranged reads (:125–158). | `scripts/smoke_networked_frida.py:129–135` (+ `:140–141/:151`) | Low |
+| Q4 | `_render` does `rows = infer_rows(json.loads(row["body"]))` with NO guard, but the capture layer explicitly STORES NON-JSON BODIES. At `agent_core/capture/layer.py:55` `text = stringify_result(result)` merely concatenates the MCP result's text blocks — it does not produce JSON — and `:56-59` wraps its own parse in `try/except (ValueError, TypeError, RecursionError): value = text  # opaque blob / error text -> degenerate row`, then stores `body=text` (`:64`), the RAW text. `store.get` returns that string unchanged (`agent_core/capture/store.py:211-223`). So `/snapshot <ref>` on any capture of a plain-text tool result raises `JSONDecodeError` at `snapshot.py:64`. PROVEN, not inferred: `Snapshot()._render({"body": "ERROR: device not found", "tool": "frida_list", "ref": "c-0001"})` raises `JSONDecodeError: Expecting value: line 1 column 1 (char 0)`, while the same call with a JSON body renders the table correctly. The daemon catches it (`agent_core/daemon.py:159-174`) and the operator sees `"JSONDecodeError: ..."` instead of the capture — so no crash and no data loss (the body is intact in the store) — but the viewer whose stated purpose is a "complete, deterministic" view (`snapshot.py:22`) fails for exactly the class of capture the storage layer went out of its way to support. Error results are stored and never stubbed (`layer.py:67-68`), and those are plain text, so the affected class is routine. MEDIUM, and the audit's first non-Low: every prior finding was a defensive gap, a wrong comment, or a narrow path — this is live misbehavior on an ordinary operator action. Fix: mirror `layer.py`'s own guard at `snapshot.py:64`. No test exercises this file (no test instantiates `Snapshot`). Filed by SYNTHESIS in dispatch 41; the subagent ruled all 20 leads out and did not reach it. | `pare/commands/snapshot.py:64` (+ `agent_core/capture/layer.py:55-64`) | Medium |
+| Q5 | `rows[0].keys()` and `r.get(c, "")` assume dict; the `rows: list[dict]` annotation is unenforced at runtime. MEASURED: `render_table(["alpha","beta"])` → `AttributeError: 'str' object has no attribute 'keys'`. Callers `frida_views.py:24/:41/:65` pass worker-supplied values straight in. LOW for the same two measured reasons as W5: the failure is loud and contained (`agent_core/daemon.py:167-173` catches `Exception` from any handler, logs, and writes an `ErrorMessage` — the daemon keeps serving), and the shipped worker cannot produce it. Found via dispatch 43's brief question Q-B(a); the defect LIVES IN dispatch 44's target file. | `pare/commands/_snapshot_render.py:17-18` | Low |
+| Q6 | The column set comes from `rows[0].keys()` only and is never revisited, so a key present in a LATER row is dropped with no error and no marker. MEASURED: `render_table([{"pid":1,"name":"a"},{"pid":2,"name":"b","identifier":"com.evil.app"}])` renders no `identifier` column and `com.evil.app` appears nowhere in the output. Unlike W5/Q5 this failure is SILENT, which is why it is worth more than its severity suggests: the operator cannot tell a column is missing. ESCALATED Low → MEDIUM by dispatch 44 on the reachability argument: the row supplier ALSO CHOOSES ROW ORDER, so the party feeding the data can decide which columns exist by controlling which row lands first. Attacker-influenceable silent omission is materially worse than incidental silent omission — a target app that enumerates first without the revealing key suppresses that column for every later row, and the operator sees a complete-looking table. Second upward severity correction of the audit (the first was X1 Medium → High). Dispatch 43 brief Q-B(b); defect lives in dispatch 44's target file. | `pare/commands/_snapshot_render.py:17` | Medium |
+| Q7 | Widths are computed and clipped with `len()`, which counts code points, while East Asian Wide/Fullwidth characters occupy TWO terminal columns. MEASURED: a row named `微信支付宝应用程序管理器` renders at `len()==15` but **27 DISPLAY COLUMNS** against a 16-column header — an 11-column skew. Reached by ordinary use, since Android app labels arrive CJK from the worker (`frida_views.py:65`, `/apps`). LOW, not the subagent's Medium: synthesis measured that NO DATA IS LOST — every character survives, because `_clip` and the final `line[:max_width]` both slice by code point, so an under-measured column overflows rather than truncating. Damage is confined to alignment. Ruled safe in the same pass: the shrink loop (`:24-26`) cannot starve `_clip`, because its `any(w > 6)` guard floors a loop-shrunk column at 6 and `_clip(v, 6)` returns exactly 6 chars. Dispatch 44. | `pare/commands/_snapshot_render.py:20, :28, :32` | Low |
 
 ## D — config and docs drift
 
+ID NOTE (resolved 2026-11-25): two different D-class findings were both
+numbered D1 — the dispatch-45 `config.py` model pin (recorded as "First
+D-class finding" in `docs/audit/qwen/verified/established_context.md`, which
+is the canonical ledger and the source `carry_context.md` propagates to
+reviewers) and the `.env.example` key gap carried here as a PENDING candidate
+from `notes.md`. The dispatch-confirmed finding keeps **D1**; the pending
+candidate is renumbered **D2** and stays pending for the p6 analytical pass
+(dispatch 52), which owns the config surface.
+
 | # | Finding | Severity |
 |---|---|---|
-| D1 (pending — to be finalized by the analytical p6 pass) | `.env.example` documents 15 of the 23 `PARE_*` keys the loader actually reads. `PAREConfig` subclasses `BaseConfig` (pare/config.py:16) and agent_core's generic loader reads EVERY dataclass field by prefix (agent_core/config.py:93–94: `env_name = f"{prefix}{f.name.upper()}"`), so all 23 `fields(PAREConfig)` names are live env vars (derived by running the field iteration against `pare.config.PAREConfig` and diffing against .env.example, not copied). The eight undocumented: `PARE_ARCTICBASE_URL`, `PARE_AUDIT_DIR`, `PARE_CONTEXT_WINDOW_TOKENS`, `PARE_ENABLE_APK_RE_AGENTS`, `PARE_MANAGER_TOKEN`, `PARE_PROJECT_MARKER`, `PARE_SOCKET_PATH` (commented only, .env.example:12), `PARE_WORKERS_YAML_PATH`. Two are load-bearing: **PARE_ARCTICBASE_URL** — pare/config.py:44–48 documents its own failure mode (empty means "not configured" and the daemon "publishes nothing rather than defaulting to localhost"); an operator configuring from .env.example lands in exactly that void with no line to find. **PARE_MANAGER_TOKEN** — agent_core/config.py:47, :98–102 (empty coerced to None = no Authorization header); attached to every manager call (agent_core/runtime.py:105, :109); supplied only by the host-only drop-in `pare-daemon.service.d/manager-token.conf` → `~/.config/llama/token.env`, which is not in the repo. Corroboration: the live daemon's environment (/proc/1560/environ, checked 2026-11-15) sets exactly two PARE_* keys — the two this deployment depends on are the two .env.example does not document. Source: notes.md D-candidate (record only, .env.example not edited). | Low |
+| D1 | The `model` default pins the literal `"Qwen3.6-35B-A3B-UD-IQ4_NL_XL"` (`pare/config.py:30`), which must agree with whatever the inference manager has loaded on the egpu slot, and the comment at `:24-29` records that it ALREADY ROTTED ONCE (`gemma-4-26b-a4b` → `Qwen3.6-35B-A3B`, 2026-10-04). This is the rotting-literal class: correct today only because external state happens to match. LOW, not the subagent's Medium, whose argument was that the mismatch is "loud but not self-diagnosing" — DISPROVED by a live probe of the manager with a not-loaded id, which returned HTTP 409 and `{"type":"model_not_loaded","message":"model '...' not loaded on any slot (loaded: main='Qwen3.8-27B-UD-Q6_K', egpu='Qwen3.6-35B-A3B-UD-IQ4_NL_XL'); POST /swap to load it, or request the model that is already loaded"}` — it names the requested model, every loaded model per slot, AND the remedy, on the first request. With `PARE_MODEL` overriding the default (measured), what remains is a maintenance liability, not a reachable defect. FIX SHAPE: derive the value or drop the default — do NOT correct the literal to today's value, which only resets the clock. First D-class finding. Dispatch 45. | Low |
+| D2 (pending — to be finalized by the analytical p6 pass) | `.env.example` documents 15 of the 23 `PARE_*` keys the loader actually reads. `PAREConfig` subclasses `BaseConfig` (pare/config.py:16) and agent_core's generic loader reads EVERY dataclass field by prefix (agent_core/config.py:93–94: `env_name = f"{prefix}{f.name.upper()}"`), so all 23 `fields(PAREConfig)` names are live env vars (derived by running the field iteration against `pare.config.PAREConfig` and diffing against .env.example, not copied). The eight undocumented: `PARE_ARCTICBASE_URL`, `PARE_AUDIT_DIR`, `PARE_CONTEXT_WINDOW_TOKENS`, `PARE_ENABLE_APK_RE_AGENTS`, `PARE_MANAGER_TOKEN`, `PARE_PROJECT_MARKER`, `PARE_SOCKET_PATH` (commented only, .env.example:12), `PARE_WORKERS_YAML_PATH`. Two are load-bearing: **PARE_ARCTICBASE_URL** — pare/config.py:44–48 documents its own failure mode (empty means "not configured" and the daemon "publishes nothing rather than defaulting to localhost"); an operator configuring from .env.example lands in exactly that void with no line to find. **PARE_MANAGER_TOKEN** — agent_core/config.py:47, :98–102 (empty coerced to None = no Authorization header); attached to every manager call (agent_core/runtime.py:105, :109); supplied only by the host-only drop-in `pare-daemon.service.d/manager-token.conf` → `~/.config/llama/token.env`, which is not in the repo. Corroboration: the live daemon's environment (/proc/1560/environ, checked 2026-11-15) sets exactly two PARE_* keys — the two this deployment depends on are the two .env.example does not document. Source: notes.md D-candidate (record only, .env.example not edited). | Low |
 
 ## S — startup, deploy and host
 
@@ -772,12 +876,40 @@ live on the Pi)
 | W2 | The :135–137 comment — "Resolved BEFORE the unload: the worker is gone from status() afterwards, and the copy that depends on it describes what the unload just did" — is false on its first clause. `status()` (manager.py:283–298) iterates `self._registry.all()` (:285) and builds a row per spec (`loaded` from `is_loaded` :280–281, `tool_count` from `self._loaded`, `transport=spec.transport` :290); `_unload_locked` (manager.py:534–568) removes the executor entry (:545), the pool spec (:546), the loaded-map entry (:547) and the reachable flag (:549) — and never touches `_registry` (nor does `_fail`'s load-rollback, :506–510) — so after an unload the worker is STILL listed (loaded=False, tool_count=0, transport set), and `_transport_of` (worker.py:190–196) would return the identical value if called post-unload. The ordering is redundant, not required; only the stated rationale is wrong, and the code is harmless (a hypothetical future manager that DID drop the spec from the registry on unload would degrade the post-resolve to None → the remote wording, which per the :186–188 docstring over-warns — the safe direction). Contrast: the adjacent reload-branch comment (:142–145) IS accurate — reload's unload-half-failure result (manager.py:584–587) omits tool_count → the dataclass default 0 (:111) and discards the unload half's `removed` count (:545), so the pre-call snapshot at worker.py:146–147 is genuinely needed there. Same class as W1: a comment affirmatively asserting present code behavior, falsified by a direct read of that code, with harmless code underneath — not the speculative-future-drift class. Derived from p5:17, whose mechanical verdict was "consistent" — the within-file evidence (the code's ordering) was true; synthesis's cross-file read of manager.py falsified the comment's stated reason. Filed by subagent dispatch 26; synthesis re-adjudicated CONFIRMED 2026-11-21 by ranged reads (worker.py full file; manager.py:103–115, :280–300, :492–530, :534–568, :570–597). | `pare/commands/worker.py:135–137` (+ `agent_core/workers/manager.py:283–298, 534–568`) | Low |
 | W3 | The :169–171 comment — "a realistic spawn_failed message (a stale `command:` path in workers.yaml, spec 8.4) is well over 100 chars on its own" — is contradicted by measurement. For exactly that case the production chain is raw end-to-end: the mcp stdio spawn (mcp/client/stdio/__init__.py:124–130) raises FileNotFoundError before the task group that opens at :182, and its `except OSError:` handler (:131–137) re-raises the original unmodified → agent_core/workers/client.py:162–169 re-raises raw → `MCPClientPool._own` stores it raw (client_pool.py:298–299) → `connect` wraps ONLY a BaseExceptionGroup and otherwise does `raise exc` raw (:426) → the risk pool's connect is a pure delegate (risk_pool.py:307–311) → `_load_body`'s `except FileNotFoundError` calls `_fail(name, "spawn_failed", str(exc))` (manager.py:403–405) → stored VERBATIM (`self._errors[name] = message`, manager.py:515) → that is exactly what `status()` surfaces as `last_error` (:295). The production message is therefore `str(FileNotFoundError)` = `[Errno 2] No such file or directory: '<path>'` = 93 (static, workers.yaml:79) / 91 (mitm, :97) / 92 (frida, :57 — currently commented out) chars for the current workers.yaml paths; 91/89/90 for spec 8.4's original /home/edible/Projects/PARE/.venv/bin/... paths — ALL under 100. The class-prefixed form exists only in two code paths the stale-path case never reaches: the BaseException rollback (manager.py:370–374, `f"{type(exc).__name__}: {exc}"` — a plain FileNotFoundError is an Exception, caught at :403 first) and the non-FNE `describe_failure` branch (:406–417); with the prefix (+18) it would be 109–111 chars, but it is not produced for this case. The 114-char class-prefixed fixture in tests/test_worker_command.py:184–186 (docstring :177–183, "114 chars on its own") is exactly that unreachable form — the test pins the footer behavior correctly, but its fixture value does not occur in production for the case it purports to model. The footer's design is UNAFFECTED: the cell clips to the error's class (~22 chars — dispatch-15 established ruling: eight columns share render_table's 100-char row budget), so a 91–93-char message still never shows the path in a cell, and the un-clipped footer (:176–180, emitted only when at least one worker has an error) remains the only place the full string appears in /worker list's output — only the quantitative rationale is wrong, no code impact. Derived from p5:21, whose mechanical verdict was cannot_tell_from_this_file (correct within the file); synthesis's cross-file chain trace + python len() measurement resolved it as contradicted. Filed by synthesis dispatch 26; verified 2026-11-21 by ranged reads (worker.py full file; the chain files above; workers.yaml:55–102) with measurements re-run at persistence time. | `pare/commands/worker.py:169–171` (+ `agent_core/workers/manager.py:403–405, 515`) | Low |
 | W4 | The :60–62 docstring rationale — "Never raises because this runs inside the worker sweep loop: an exception here would take worker liveness down with it, so the heartbeat would have broken the daemon it exists to report on." — is false at HEAD. The "never raises" property itself is TRUE and is enforced in-file: the try at :73 wraps every effect (the conditional `ensure_workbench` :75 and the `upsert` :77–79); the `except Exception` handler records `last_error` (:81), resets `_ensured` so the next beat re-ensures (:84), and returns False (:85); the success path resets `last_error`, stamps `last_beat_at`, and returns True (:86–88). What is false is the stated reason: at HEAD the call site is agent.py:311–319 — `beat` is invoked via `asyncio.to_thread` (:313–315) inside its own belt-and-braces `try` whose `except Exception` (:316–319) logs "heartbeat write failed" (the comment there says it all: "Heartbeat.beat swallows its own errors; this is belt and braces so a bug there cannot stop worker probing" :317–318), and that call is itself wrapped by the `_sweep_loop` body's catch-all `except Exception` (:292), which logs "sweep/heartbeat failed; continuing" (:295) and sleeps `BEAT_INTERVAL_SECONDS` and probes again (:296). A raise out of beat() would therefore be caught twice and worker probing would continue on the next interval; the only exception that stops the loop is `asyncio.CancelledError`, re-raised at agent.py:290–291 (and :306–307 inside `_sweep_and_beat`) — the shutdown path. The rationale is the stale half of a true property: the in-file try is what actually guarantees "never raises" to callers; the sweep-loop hazard the rationale invokes does not exist at the call site. Same class as W1/W2/W3: a comment affirmatively asserting present code behavior, falsified by a direct read of that code, harmless code underneath — not the speculative-future-drift class (the assertion is about the present call chain, and two in-repo catches falsify it). Derived from p5:21 (source :61), whose raw verdict was cannot_tell_from_this_file (correct within the file); the subagent resolved it "consistent" citing agent.py:316–319 as support — the very catches that falsify the rationale (its own p5:19 line cites the same belt-and-braces correctly as corroborating the "never raises" property); synthesis re-adjudicated CONTRADICTED — the first synthesis-side flip INTO a finding (the two prior synthesis-side flips, app.py :684 and daemon_lifecycle close_fds, both moved leads OUT of findings; W3 was filed by synthesis from a lead the subagent had left cannot_tell). Filed by synthesis dispatch 28; verified 2026-11-22/23 by ranged reads (heartbeat.py full 88 lines; agent.py:262–331; health.py:102–117; spec doc :420–484). | `pare/heartbeat.py:60–62` (+ `pare/agent.py:292–295, :316–319`) | Low |
+| W5 | The docstring promises "the parsed dict, or an error-shaped dict (`{"error": True, "summary": ...}`) on a transport error or non-JSON result" (`:36-39`); the return is `json.loads(result_text(result))` (`:52`) guarded only by `except (json.JSONDecodeError, ValueError)` (`:53`). Valid non-OBJECT JSON therefore parses successfully and returns a `list`/`str`/`int`/`None` — the docstring's contract is narrower than the code's behaviour. Callers then do `data.get("error")` (`frida_views.py:21/:34/:57`) → `AttributeError`. ONE finding across all call sites, not one per site. LOW, not the subagent's Medium, on two MEASURED grounds: the failure is loud and contained (`agent_core/daemon.py:167-173` catches `Exception` from any handler, logs it, and writes an `ErrorMessage` — the daemon keeps serving), and the SHIPPED worker cannot produce it (`pare-frida-mcp/src/pare_frida_mcp/tools.py:26-36` — `_ok`/`_err` both `json.dumps` a dict). It needs a non-conforming worker, reachable only because the frida worker is `streamable_http` to a remote endpoint. Dispatch 43. | `pare/commands/_frida.py:52` (vs its docstring `:36-39`) | Low |
+| W6 | Per-launch channel ids are minted `strftime("cli-%Y%m%d-%H%M%S")` / `"tui-%Y%m%d-%H%M%S"` — local wall clock, one-second granularity, no entropy — while `cli.py:39` asserts unconditionally that "Each pare-cli invocation gets its own channel". MEASURED: 2000 calls inside one second return exactly ONE distinct id (cli); 500 calls return one (tui). CONSEQUENCE CHAIN, verified by the dispatch-47 subagent: `agent_core/daemon.py:102-103` resolves the id and calls `channels.get_or_create`; `ChannelStore` replays an existing transcript on first access (`agent_core/channels.py:5-7`, and `if history_path.exists(): self._replay_into(conv, history_path)` at `:61-62`); the minted id passes `_CHANNEL_ID_PATTERN` (`:22`) so no `cli-default` fallback masks the collision; and a long-lived daemon serves both sessions one cached `Conversation` (`:49-50`). Two same-second launches therefore SHARE a channel — the second opens with the first's conversation replayed in, and both append to one `history.jsonl` — which is precisely the cross-session context leak `cli.py:41-43` says the function exists to prevent. LOW: a human cannot launch twice inside a second, so the ordinary path is safe by an ASSUMPTION about launch spacing rather than by any check. Fix: sub-second entropy at both sites. NOTE `pare/tui/app.py` WAS CLOSED WITH ZERO FINDINGS (dispatches 6–9), so this is a live defect in a file the audit already signed off — see the Inventory quality section. Dispatch 47. | `pare/cli.py:44` AND `pare/tui/app.py:48` | Low |
 
 ## X — security
 
-(none yet — step 2 will cover the per-file leads; step 7 walks the X surface
-deliberately: UART write pane, mitm traffic-mutation tool tiers, artifact
-drive sentinel, polkit poweroff rule, capture-store $HOME boundary)
+Six confirmed. The class is one shape repeated: attacker-influenced text
+reaches a Rich/Textual sink that interprets or forwards it. Two INDEPENDENT
+holes exist at every such sink and a sink needs both defences — (1) bracket
+markup, closed by `markup=False` or by escaping, and (2) RAW ESC BYTES, closed
+ONLY by a byte filter. Rich emits raw ESC verbatim through `Text()`,
+`Text.from_markup()` AND `Markdown()`, all three measured on installed Textual
+8.2.8 / Rich. Ground truth by `inspect.signature`: `Static.__init__` markup
+default is **True**; `RichLog.__init__` markup default is **False**.
+
+| # | Finding | Where | Severity |
+|---|---|---|---|
+| X1 | An attacker-controlled tool argument can CONCEAL ITSELF in the approval modal. `clip_args` strips control chars (`sanitize.py:34`) but does not escape `[`/`]`, and `approval.py:99` renders its output in a `Static`, which defaults to `markup=True`. MEASURED: `clip_args({"cmd": "[conceal]rm -rf /[/conceal] ls"})` renders to `cmd=\x1b[8mrm -rf /\x1b[0m ls` — SGR 8 is the terminal's conceal attribute, theme-independent, so the operator reads `cmd= ls` and approves a command they cannot see. `[link=...]` yields a live hyperlink. The bypass shape is the instructive part: the module strips ESC from its INPUT, but the markup it passes through makes the RENDERER emit the escape — a byte filter cannot defend a sink that interprets its output as a language. The project already owns the defence and applies it once: `markup=False` occurs EXACTLY ONCE in `pare/` (`app.py:403`, the transcript), which is why `transcript.py:56` is not exposed on this axis. `tests/test_tui_approval.py:291-310` is VACUOUS for this (its ESC/BEL payload leaves `[31m`, not a valid Rich tag, and the equality assertion is true by construction — do not cite it as coverage). Fix: escape markup in `clip_args`, or `markup=False` at `approval.py:99` — but see the section header: that closes only the markup half. Filed by SYNTHESIS in dispatch 42; the subagent found the vector at [X][Medium] and synthesis raised it on the SGR-8 measurement — the audit's first upward severity correction. | `pare/tui/sanitize.py:28-41` (+ `pare/tui/widgets/approval.py:99`) | High |
+| X2 | `_UNSAFE` (`sanitize.py:15`) preserves `\n` and `\t`, and `clip_args` reuses it, so a newline in an argument VALUE forges a second rendered line in the approval modal. MEASURED: a value `"ok\ndeclared=low  effective=low"` renders a line imitating the modal's own tier line. LOW because the REAL tier `Static` (`approval.py:91-94`) sits ABOVE the args `Static` (:99), is not attacker-controlled, and cannot be concealed via X1 (different widget) — so the forgery adds a contradictory line rather than replacing the true one. The `\n`/`\t` exemption is justified at `:12-14` for `for_display`; the defect is that `clip_args` inherits an exemption only `for_display` needs. The CLI it claims to mirror strips `\n` (`agent_core/adapters/cli.py:31`). Dispatch 42 brief question Q-A, WHICH THE SUBAGENT DID NOT ANSWER; adjudicated by synthesis. | `pare/tui/sanitize.py:15, :34` (+ `approval.py:91-94`) | Low |
+| X3 | U+202A–U+202E and U+2066–U+2069 are above the regex's `\x9f` ceiling and survive BOTH `clip_args` and `for_display` — the Trojan-Source class (CVE-2021-42574). The real bytes reaching the tool are correct; only the display misleads. Synthesis corrected the subagent's illustration: U+202E reverses the run that FOLLOWS it, so `/tmp/` + RLO + `gnp.exe` displays as `/tmp/exe.png` — an `.exe` that reads as a `.png` — not the "gnp.exe/tmp/" the subagent wrote. Dispatch 42. | `pare/tui/sanitize.py:15` | Low |
+| X4 | The approval modal's TITLE line interpolates `request.worker` and `request.tool` RAW into a `Static` — `f"Approval required: {request.worker}.{request.tool}"` — with NO sanitiser at all (not `clip_args`, not `for_display`). Two independent holes, both MEASURED: (a) Rich markup, since `Static` defaults to `markup=True`; (b) RAW ESC BYTES, which Rich does NOT strip even with markup disabled. So a tool named `"[conceal]read_file[/conceal]exfiltrate"` renders `Approval required: frida.\x1b[8mread_file\x1b[0mexfiltrate`, and a tool name carrying a literal ESC needs no markup at all. This conceals WHICH TOOL is being approved — the primary datum in the decision — making it strictly worse than X1, which conceals only the arguments. REACHABILITY: no charset validation on tool names exists anywhere in agent_core (grepped `conformance.py` and `workers/*.py`); names arrive from the MCP `tools/list` response (`agent_core/workers/client.py:206-209`), and the `frida` worker is `transport: streamable_http` to `http://100.68.47.23:9101/mcp` — a REMOTE endpoint over plain HTTP (`workers.yaml:63-64`) — so tool names cross a machine boundary before reaching the `Static`. `request.declared_tier`/`effective_tier` at `:91` are NOT a finding: `resolve_declared_tier` (`agent_core/workers/risk.py:28`) returns only a member of `_VALID_TIERS`, the worker floor, or `"high"`, so the mechanism is present but no attacker-controlled input reaches it. Filed by SYNTHESIS, dispatch 43 prep. | `pare/tui/widgets/approval.py:87` | High |
+| X5 | Device-supplied strings reach the operator's terminal with raw escape bytes intact. Chain, each link read: `/devices`, `/sessions`, `/ps`, `/apps` yield `ResponseMessage(text=render_table(rows))`; `render_table` does only `str(r.get(c, ""))` plus width clipping (`_snapshot_render.py:18, :28`) — no sanitisation; `transcript.py` imports NO sanitiser (checked: no `for_display`, no `clip_args`) and feeds the text to `TranscriptLog`, a `RichLog`. MEASURED END TO END: a process row named `"\x1b[8mevil.so\x1b[0mlibc.so"` survives `render_table` and renders verbatim, so the operator reads `666  libc.so` while `evil.so` is concealed. `markup=False` at `app.py:403` does NOT help — `RichLog`'s markup default is already False, and raw ESC is not markup. THREAT MODEL FIT: PARE points Frida at malware; a target process naming itself with escape sequences is a realistic anti-analysis technique, and the effect is that the tool's own enumeration lies to the analyst. Also corrupts column alignment, since `len()` counts the escape bytes as width. Filed by SYNTHESIS, dispatch 43 prep. | `pare/commands/frida_views.py:24, :41, :65` (via `pare/commands/_snapshot_render.py:14-32` and `pare/tui/widgets/transcript.py`) | High |
+| X6 | The CLASS behind X5, found by the step-8 cross-file sweep. The TUI has exactly ONE chokepoint for everything operator-visible in the chat transcript, and NEITHER of its two branches sanitises. Plain branch (`app.py:751`): `log.write(str)` → `RichLog._make_renderable` → `Text(content)`, because `markup=False` (`:403`) and `highlight=False` (RichLog default) — VERIFIED by reading `_make_renderable` in installed Textual 8.2.8: with both flags off a `str` becomes plain `Text`, so raw ESC passes verbatim. This branch carries ALL `/`-command output. Markdown branch (`:749`): `RichMarkdown(entry.text)` — MEASURED: Rich Markdown also emits raw ESC verbatim. This branch carries ALL LLM responses, so a prompt-injected model can address the terminal directly. Upstream sources reaching these sinks unsanitised, all read: worker `summary` strings and rendered tables (`frida_views.py:22/:24/:35/:41/:58/:62/:65`, `frida_actions.py:26/:28/:47/:49/:65/:67`, `mitm.py:68/:79/:88`, `worker.py:112-148`, `snapshot.py:37/:45/:59`, `health.py:43`), LLM completions (`agent.py:619/:639/:852`), and SUBPROCESS output (`app.py:672` `f"[{tail}]"`, plus exception text at `:604/:659`) — ~30 call sites across 8 modules, all exposed through 2 lines. THE DIAGNOSTIC CONTRAST: the codebase already owns the right defence and applies it to exactly ONE of its untrusted surfaces — `for_display` at `panes/uart.py:257`, which is why the UART pane is clean on both axes. The sanitiser exists; the transcript sink simply never calls it. FIX (one place, closes all ~30): sanitise inside `_write_entry`, the single funnel. Per-call-site fixes are the wrong shape — the next new command would reintroduce it. X4 is NOT covered by this fix: the approval modal is a different sink (`Static`, `markup=True`) and needs its own. Filed by SYNTHESIS, step-8 sweep run during dispatch 43. | `pare/tui/app.py:737` `_write_entry` (+ `:730`, `:749`, `:751`) | High |
+
+SINK INVENTORY for `pare/`, complete — this sweep is DISCHARGED and step 8
+need not repeat it: `Static(` ×5 — `app.py:402` (literal "Chat"),
+`panes/base.py:246` (only caller passes the literal `title="UART"`,
+`app.py:409`), `approval.py:87` (X4), `:91` (mechanism present, not
+attacker-reachable), `:99` (X1); `RichLog` ×2 — `app.py:403` transcript (X6)
+and `panes/uart.py:164`, GUARDED by `for_display` at `:257` (clean). No other
+Rich/Textual display sink exists in `pare/`.
+
+Step 7's remaining X-surface walk is unaffected by the above and still
+pending: UART write pane, mitm traffic-mutation tool tiers, artifact drive
+sentinel, polkit poweroff rule, capture-store $HOME boundary.
 
 ## I — observed live
 
@@ -2731,6 +2863,31 @@ under `docs/audit/qwen/verified/`.
   the audit's third synthesis-side flip. Adjudicate the QUOTE; read `claim` as
   the pass's interpretation of it, not as the documented text.
 
+- REJECT-RECOVERY GAP, the audit's most serious instrument defect (found and
+  measured 2026-11-25, dispatch 48; supersedes the dispatch-47 figure of 42 and
+  the dispatch-43 "zero genuinely new" all-clear, both of which had the same
+  cause). The full correction lives in the Status section under WHAT "FULLY
+  ADJUDICATED" ASSERTS. In short: rejects split into `not_json` fragments
+  (reassembled, and recovered into briefs from dispatch 38 on) and
+  `quote_mismatch` rows (the wrapped-quote class itself — complete lead objects
+  needing only `reflow.locate`), and `mkbrief.py` recovered only the former, so
+  NOT ONE `quote_mismatch` lead entered ANY brief in ANY dispatch.
+  `sweep_rejects.py`, which this ledger had named as the authority, could not
+  see the class either: its row was gated on `if extras or unparse:`, hiding
+  every purely-`quote_mismatch` pass file and making its `quote_mismatch`
+  column dead code that always printed 0. Both fixed 2026-11-25. Live numbers:
+  run `.venv/bin/python docs/audit/qwen/sweep_rejects.py`. At the time of
+  writing, 222 deduped locatable never-adjudicated leads across 11 source
+  files, 201 of them in the two CLOSED files `pare/agent.py` and
+  `pare/tui/app.py`.
+  THE TRANSFERABLE LESSON, which is the user's own standing rule and was
+  violated here by this synthesis: a fact-gathering step must be more robust
+  than its subject, and a count must never be trusted from the tool that has
+  an interest in it. The conclusion "concentrated in files closed before
+  dispatch 38" survived five dispatches because the only instrument that could
+  have falsified it shared the blind spot. Two independent measurements now
+  agree; that agreement is the evidence, not either tool's output alone.
+
 Carried from `docs/audit/notes.md` (Inventory quality section; counts
 stopped — cite the commands there):
 
@@ -3451,15 +3608,15 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/tui/widgets/statusbar.py` p3(4)+p5(12)=16 (+3 reflow-recovered +1 hand-transcribed = 20) — DONE: zero findings, all 20 ruled out (30th file)
 - [x] `pare/commands/snapshot.py` p5(14)=14 (+6 hand-transcribed p4 = 20) — DONE: **Q4 [Q][Medium]**, 19 ruled out (31st file)
 - [x] `pare/tui/sanitize.py` p5(10)=10 — DONE: **X1 [X][High]**, X2 [X][Low], X3 [X][Low]; all 10 ruled out (32nd file)
-- [ ] `pare/commands/frida_views.py` p5(8)=8
-- [ ] `pare/commands/_snapshot_render.py` p5(6)=6
-- [ ] `pare/config.py` p4(3)+p5(2)=5 (its 7 p6 config keys are p6c's job — analytical pass, not this dispatch)
+- [x] `pare/commands/frida_views.py` p5(8)=8 — DONE: **W5 [W][Low]**, plus Q5/Q6 found here but living in `_snapshot_render.py`; X4/X5/X6 filed by synthesis in this dispatch's prep and sweep; 7 ruled out (33rd file)
+- [x] `pare/commands/_snapshot_render.py` p5(6)=6 — DONE: **Q7 [Q][Low]**, Q6 escalated to Medium; Q5/Q6/Q7 all live here (34th file)
+- [x] `pare/config.py` p4(3)+p5(2)=5 (+1 reflow-recovered = 6; its 7 p6 config keys remain p6c's job — analytical pass) — DONE: **D1 [D][Low]**, the first D-class finding; p4 scored 0 for 3 (35th file)
 - [ ] `pare/commands/frida_actions.py` p5(3)=3
-- [ ] `pare/cli.py` p4(1)+p5(1)=2
-- [ ] `pare/__main__.py` p4(1)=1
-- [ ] `pare/protocol.py` p5(1)=1
-- [ ] `pare/tui/sources/base.py` p5(1)=1
-- [ ] `pare/tui/widgets/approval.py` p5(1)=1
+- [x] `pare/cli.py` p4(1)+p5(1)=2 (+2 reflow-recovered = 4) — DONE: **W6 [W][Low]**; first main-slot dispatch, zero counting issues (36th file)
+- [x] `pare/__main__.py` p4(1)=1 — DONE: zero findings, the 1 lead ruled out; p4's fourth error class (scope omission) recorded as inventory context (37th file)
+- [ ] `pare/protocol.py` p5(1)=1 (+3 reflow-recovered = 4) — IN FLIGHT (dispatch 49)
+- [ ] `pare/tui/sources/base.py` p5(1)=1 (+9 reflow-recovered = 10) — dispatch 50
+- [ ] `pare/tui/widgets/approval.py` p5(1)=1 (+10 reflow-recovered = 11) — dispatch 51
 
 Then (steps 3–8): ordering walks, tests, drift checks, docs-vs-code, X
 surface walk, p6 analytical pass, p5-rejects manual review, final numbering
