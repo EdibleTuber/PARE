@@ -3,7 +3,7 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 41 of 52
+closed 2026-11-15; step 2 (per-file lead verification) is underway: 42 of 52
 dispatches complete and adjudicated (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
@@ -585,6 +585,53 @@ deterministic, but a bare `/snapshot` renders
 for, p5 raw tally 10/0/4 exact, and the RETURN
 reported the raw tally with its own resolutions listed
 separately — the dispatch-39 class did not recur.
+`pare/tui/sanitize.py` (single task, 10 kept p5
+leads) → **X1 [X][High], X2 [X][Low], X3 [X][Low]
+FILED**, all 10 leads ruled out. THE AUDIT'S FIRST
+HIGH. X1: `clip_args` (:28-41) strips control
+characters (:34) but does not escape `[`/`]`, and
+pare/tui/widgets/approval.py:99 renders its output in
+a `Static`, which defaults to `markup=True` (Textual
+8.2.8). MEASURED: `clip_args({"cmd": "[conceal]rm -rf
+/[/conceal] ls"})` renders to
+`cmd=\x1b[8mrm -rf /\x1b[0m ls` — SGR 8 is the
+terminal's conceal attribute, theme-independent — so
+an attacker-controlled argument HIDES ITSELF in the
+surface the operator reads to approve a high/critical
+tool call. `[link=...]` yields a live hyperlink. The
+bypass shape is the lesson: the module strips ESC from
+its INPUT (:15, and that defence genuinely holds —
+ESC, C1 CSI \x9b and DEL are all stripped), but the
+markup it passes through makes the RENDERER emit an
+escape. A byte filter cannot defend a sink that
+interprets its output as a language. The project
+already applies the fix elsewhere: `markup=False`
+occurs EXACTLY ONCE in `pare/` (app.py:403, the
+transcript), which is why the other `clip_args`
+consumer, transcript.py:56, is NOT exposed — the
+approval modal's three `Static(` calls all take the
+default. No test covers it, and the nearest one is
+vacuous: tests/test_tui_approval.py:291-310 asserts
+`rendered == clip_args(dangerous_arguments)`, true by
+construction, and its ESC/BEL payload leaves `[31m`,
+which is not a valid Rich tag. X2: `_UNSAFE` preserves
+\n, so an argument value forges a second rendered line
+imitating the modal's tier line (approval.py:91-94) —
+Low, because the real tier Static sits above, is not
+attacker-controlled, and cannot be concealed by X1.
+X3: U+202A-U+202E survive both functions
+(Trojan-Source), Low. 28th write denial. Counts: 10
+accounted for; **the RETURN's p5 tally 10/0/0 is its
+post-adjudication count, not the raw 9/0/1 the brief
+specified — 24th counting issue**, mitigated by its
+Notes disclosing the change. It also LEFT THE BRIEF'S
+Q-A UNANSWERED (X2 is synthesis's own). It did find X1
+and X3 independently, and scoped X1 correctly by
+reaching app.py:403 itself; synthesis raised X1 from
+Medium to High on the SGR-8 measurement (first upward
+severity correction) and corrected X3's garbled
+illustration (U+202E reverses what FOLLOWS it, so
+`/tmp/`+RLO+`gnp.exe` shows as `/tmp/exe.png`).
 `pare/agent.py` is
 FULLY
 adjudicated — all 340
@@ -646,6 +693,9 @@ reflow-recovered + 1 hand-transcribed); zero findings
 `pare/commands/snapshot.py` is FULLY adjudicated —
 all 20 leads (14 kept + 6 hand-transcribed); Q4
 [Q][Medium] filed (31st file).
+`pare/tui/sanitize.py` is FULLY adjudicated — all 10
+leads; X1 [X][High], X2 [X][Low], X3 [X][Low] filed
+(32nd file).
 WHAT "FULLY ADJUDICATED" ASSERTS (qualified 2026-11-24): a file carrying
 that label has had every KEPT lead of its pass files adjudicated — plus, from
 dispatch 38 on, the reject leads that `docs/audit/qwen/reflow.py` can resolve
@@ -2650,6 +2700,25 @@ under `docs/audit/qwen/verified/`.
    complete: 20/20 leads adjudicated; 1 finding
    (31st file fully adjudicated).**
 
+- `pare/tui/sanitize.py` (dispatch 42, task 1/1 — 10
+   kept p5 leads; report docs/audit/qwen/verified/
+   pare_tui_sanitize.1.verified.md, persisted by
+   synthesis — 28th denied write): **X1 [X][High], X2
+   [X][Low], X3 [X][Low] filed**, all 10 ruled out.
+   p1/p2/p3/p4 `{"none": true}` and HAND-VERIFIED
+   correct (zero awaits, try, `self.` writes or I/O;
+   the grep hits for "except"/"overwrites" are comment
+   false positives) — the dispatch-41 rule applied and
+   cleared. p5 10/10 TRUE; p5:3 deliberately NOT
+   flipped (the string carries no escape; X1 is that
+   the renderer manufactures one); p5:10 resolved
+   consistent — the clip STRUCTURE mirrors
+   agent_core/adapters/cli.py:35-45 exactly while the
+   character class differs in both directions.
+   **pare/tui/sanitize.py complete: 10/10 leads
+   adjudicated; 3 findings (32nd file fully
+   adjudicated).**
+
 ## Inventory quality
 
 - p5 PARAPHRASE DRIFT (recorded 2026-11-24, dispatch 39): the p5 `claim` field
@@ -2812,7 +2881,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 11 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: 10 of 52 dispatches remaining (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -3381,7 +3450,7 @@ notes.md: the earlier transcript of this list had dropped
 - [x] `pare/commands/_frida.py` p2(1)+p5(15)=16 (+1 reflow-recovered from the p5 rejects = 17) — DONE: zero findings, all 17 ruled out after the third synthesis-side flip (29th file)
 - [x] `pare/tui/widgets/statusbar.py` p3(4)+p5(12)=16 (+3 reflow-recovered +1 hand-transcribed = 20) — DONE: zero findings, all 20 ruled out (30th file)
 - [x] `pare/commands/snapshot.py` p5(14)=14 (+6 hand-transcribed p4 = 20) — DONE: **Q4 [Q][Medium]**, 19 ruled out (31st file)
-- [ ] `pare/tui/sanitize.py` p5(10)=10
+- [x] `pare/tui/sanitize.py` p5(10)=10 — DONE: **X1 [X][High]**, X2 [X][Low], X3 [X][Low]; all 10 ruled out (32nd file)
 - [ ] `pare/commands/frida_views.py` p5(8)=8
 - [ ] `pare/commands/_snapshot_render.py` p5(6)=6
 - [ ] `pare/config.py` p4(3)+p5(2)=5 (its 7 p6 config keys are p6c's job — analytical pass, not this dispatch)

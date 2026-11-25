@@ -2892,6 +2892,130 @@ inference-server audit. This file is the handoff state for a fresh session.
     pare/tui/sanitize.py (10 kept leads) — and CHECK
     ITS p4 BY HAND before trusting `{"none": true}`.
 
+  - 2026-11-25: dispatch 42/52 closed —
+    pare/tui/sanitize.py (10 kept p5 leads).
+    **X1 [X][High], X2 [X][Low], X3 [X][Low] filed —
+    THE AUDIT'S FIRST HIGH AND ITS FIRST X-CLASS
+    FINDINGS.** 28th denied write; sixth self-launched
+    dispatch. Weighted heavier than a widget dispatch
+    on purpose: this file is the TUI's security
+    sanitiser and `clip_args` output is what an
+    operator reads when approving a high/critical tool
+    call.
+    THE ESCAPE DEFENCE ITSELF HOLDS — measured before
+    dispatch: ESC (\x1b), C1 CSI (\x9b) and DEL are
+    all stripped by :15. No escape-sequence bypass
+    exists and none was filed. All three findings are
+    about what the regex does NOT cover.
+    X1: `clip_args` (:34) does not escape `[`/`]`, and
+    pare/tui/widgets/approval.py:99 renders its output
+    in a `Static`, which defaults to `markup=True`
+    (verified from the installed Textual 8.2.8
+    signature). MEASURED: `clip_args({"cmd":
+    "[conceal]rm -rf /[/conceal] ls"})` renders to
+    `cmd=\x1b[8mrm -rf /\x1b[0m ls` — SGR 8 is the
+    terminal's own conceal attribute, so the dangerous
+    part of an attacker-controlled argument is
+    INVISIBLE, theme-independently, and the operator
+    reads `cmd= ls`. `[black on black]` also works but
+    is theme-dependent; `[link=http://evil]` yields a
+    live hyperlink. THE BYPASS SHAPE IS THE LESSON AND
+    IS NOW IN THE CARRY CONTEXT: the module strips ESC
+    from its INPUT, but the markup it passes through
+    makes the RENDERER emit the escape. A byte filter
+    cannot defend a sink that parses its output as a
+    language. The project already knows the defence
+    and applied it to the LESS sensitive surface —
+    `markup=False` occurs EXACTLY ONCE in all of
+    pare/ (app.py:403, the transcript), which is why
+    the other clip_args consumer, transcript.py:56, is
+    NOT exposed, while the approval modal's three
+    `Static(` calls all take the default. No test
+    covers it; tests/test_tui_approval.py:291-310 is
+    VACUOUS for it (asserts `rendered ==
+    clip_args(args)`, true by construction, and its
+    ESC/BEL payload leaves `[31m`, not a valid Rich
+    tag). Fix is the operator's call: escape markup
+    inside clip_args (one place, all consumers,
+    matches the function's stated job) or markup=False
+    at approval.py:99 (matches app.py:403).
+    X2: `_UNSAFE` preserves \n and clip_args reuses
+    it, so a value `"ok\ndeclared=low effective=low"`
+    forges a second rendered line imitating the
+    modal's tier line (approval.py:91-94) — the very
+    chrome that communicates risk. LOW, and the
+    reasoning is recorded: the real tier Static is
+    ABOVE the args Static, is not attacker-controlled,
+    and cannot be concealed via X1 because it is a
+    different widget — so the forgery adds a
+    contradictory line, not a replacement. The \n/\t
+    exemption is justified at :12-14 for for_display;
+    the defect is clip_args INHERITING an exemption
+    only for_display needs. The CLI it claims to
+    mirror strips \n (cli.py:31).
+    X3: U+202A-U+202E and U+2066-U+2069 are above the
+    \x9f ceiling and survive both functions
+    (Trojan-Source, CVE-2021-42574). Low — the bytes
+    reaching the tool are correct, only the display
+    misleads.
+    SUBAGENT PERFORMANCE, both halves recorded. It
+    found X1 and X3 INDEPENDENTLY and scoped X1
+    correctly by reaching app.py:403's markup=False on
+    its own — that scoping was its own work and it is
+    right. It also stated the vacuous-test point more
+    precisely than the brief did. Against that: (a) it
+    LEFT Q-A UNANSWERED — the brief posed three
+    numbered questions and its report, Notes and
+    RETURN address only two, so X2 is synthesis's own;
+    recurrence of the dispatch-37 unanswered-question
+    class, and the lesson is that numbered brief
+    questions need a numbered answer block in the
+    RETURN. (b) 24TH COUNTING ISSUE, the dispatch-39
+    sub-class recurring THROUGH AN EXPLICIT
+    INSTRUCTION: the RETURN reports `p5 verdicts seen:
+    consistent=10 contradicted=0 cannot_tell=0` where
+    the raw tally, measured pre-dispatch AND QUOTED IN
+    THE BRIEF, is 9/0/1. Mitigated — its Notes
+    disclose the change ("lead 10 was originally
+    cannot_tell") so nothing was concealed and no
+    ruling is wrong — but the field is still wrong,
+    and an explicit instruction did not prevent it.
+    SYNTHESIS SEVERITY CORRECTION, FIRST UPWARD ONE OF
+    THE AUDIT: the subagent filed X1 at [X][Medium] on
+    the hyperlink and colour vectors, which is a fair
+    read of what it tested. Synthesis measured SGR-8
+    concealment, which it had not, and raised it to
+    HIGH: concealment of the argument text defeats
+    informed operator consent, which is the gate's
+    entire purpose. Also corrected X3's garbled
+    illustration (it wrote `gnp.exe/tmp/`; RLO
+    reverses what FOLLOWS, so `/tmp/`+RLO+`gnp.exe`
+    displays as `/tmp/exe.png` — an .exe reading as a
+    .png).
+    CROSS-FILE CONSEQUENCE FOR STEP 8: transcript.py
+    closed at dispatch 27 and is NOT implicated — but
+    only because of a keyword argument in app.py. A
+    sink that parses its input as a language is a
+    CROSS-FILE property that no per-file dispatch of
+    either file surfaces. Step 8 must sweep for
+    `Static(`/`RichLog(` without markup=False
+    directly, rather than inferring safety from
+    per-file closure.
+    Gate: pytest --collect-only -q = 670.
+    State updates: findings.md (tally 42 of 52; the
+    three findings; prose; FULLY-adjudicated sentence
+    — 32nd file; Ruled-out entry; Not-yet-covered 10
+    of 52; checklist); established_context.md
+    (Confirmed section now 14, dispatch-42 block with
+    4 reusable facts); carry_context.md regenerated
+    (494 lines vs a 4035-line archive — still
+    bounded); this entry. Tally: 42 of 52 closed; 32
+    files fully adjudicated; 14 confirmed findings
+    (1 High, 1 Medium, 12 Low). Next dispatch 43/52:
+    pare/commands/frida_views.py (8 kept leads) —
+    hand-check its p4 before trusting {"none": true},
+    and check any Rich/Textual sink it feeds.
+
 ## Inventory quality
 
 - 3 cap failures at 16k (2 p5 + p6 full); p5 re-runs clean at 32k; p6 split

@@ -212,6 +212,47 @@ reachability analysis stay in findings.md and in the named report.
   exercises this file (no test instantiates `Snapshot`). Filed by SYNTHESIS
   in dispatch 41; the subagent ruled all 20 leads out and did not reach it.
 
+- X1 [X][High] (pare/tui/sanitize.py:28-41, + pare/tui/widgets/approval.py:99):
+  an attacker-controlled tool argument can CONCEAL ITSELF in the approval
+  modal. `clip_args` strips control chars (:34) but does not escape `[`/`]`,
+  and approval.py:99 renders its output in a `Static`, which defaults to
+  `markup=True` (Textual 8.2.8). MEASURED: `clip_args({"cmd":
+  "[conceal]rm -rf /[/conceal] ls"})` renders to `cmd=\x1b[8mrm -rf /\x1b[0m
+  ls` — SGR 8 is the terminal's conceal attribute, theme-independent, so the
+  operator reads `cmd= ls`. `[link=...]` yields a live hyperlink. The bypass
+  shape is the instructive part: the module strips ESC from its INPUT, but the
+  markup it passes through makes the RENDERER emit the escape — a byte filter
+  cannot defend a sink that interprets its output as a language. The project
+  already applies the defence elsewhere: `markup=False` occurs EXACTLY ONCE in
+  pare/ (app.py:403, the transcript), which is why transcript.py:56 is not
+  exposed. tests/test_tui_approval.py:291-310 is vacuous for this (its ESC/BEL
+  payload leaves `[31m`, not a valid Rich tag; the equality assertion is true
+  by construction). Fix: escape markup in `clip_args`, or `markup=False` at
+  approval.py:99. Filed by SYNTHESIS in dispatch 42; the subagent found the
+  vector at [X][Medium] and synthesis raised it on the SGR-8 measurement —
+  the audit's first upward severity correction.
+
+- X2 [X][Low] (pare/tui/sanitize.py:15, :34, + approval.py:91-94): `_UNSAFE`
+  preserves \n and \t, and `clip_args` reuses it, so a newline in an argument
+  VALUE forges a second rendered line. MEASURED: a value
+  `"ok\ndeclared=low  effective=low"` renders a line imitating the modal's
+  own tier line. LOW because the REAL tier Static (:91) is above the args
+  Static (:99), is not attacker-controlled, and cannot be concealed via X1
+  (different widget) — so the forgery adds a contradictory line rather than
+  replacing the true one. The \n/\t exemption is justified at :12-14 for
+  `for_display`; the defect is that `clip_args` inherits an exemption only
+  `for_display` needs. The CLI it claims to mirror strips \n
+  (agent_core/adapters/cli.py:31). Brief question Q-A, WHICH THE SUBAGENT DID
+  NOT ANSWER; adjudicated by synthesis.
+
+- X3 [X][Low] (pare/tui/sanitize.py:15): U+202A-U+202E and U+2066-U+2069 are
+  above the regex's \x9f ceiling and survive both `clip_args` and
+  `for_display` — the Trojan-Source class (CVE-2021-42574). The real bytes
+  reaching the tool are correct; only the display misleads. Synthesis
+  corrected the subagent's illustration: U+202E reverses the run that FOLLOWS
+  it, so `/tmp/` + RLO + `gnp.exe` displays as `/tmp/exe.png` — an .exe that
+  reads as a .png — not the "gnp.exe/tmp/" it wrote. Dispatch 42.
+
 ## Reusable cross-file facts (verbatim from the archive)
 
 These are the facts later dispatches have actually needed. Blocks from
@@ -385,6 +426,33 @@ for those the index below points at the report.
     because of `getattr(ctx.agent, "capture_store",
     None)` at :25). Before accepting `{"none": true}`
     for p4, grep the file for calls on a local object.
+### From `pare/tui/sanitize.py` (dispatch 42)
+
+- REUSABLE FACTS for later dispatches:
+  - A SANITISER CANNOT DEFEND A SINK THAT PARSES ITS
+    OUTPUT. `clip_args`/`for_display` filter BYTES;
+    Rich markup is a LANGUAGE the renderer parses, so
+    `[conceal]` makes the renderer emit SGR 8 even
+    though no ESC survived sanitisation. Whenever a
+    later dispatch sees sanitised text reaching a Rich
+    or Textual sink, CHECK THE SINK'S markup FLAG.
+  - `markup=False` occurs EXACTLY ONCE in pare/ —
+    pare/tui/app.py:403. Every other `Static(`/
+    `RichLog(` takes the default markup=True. This is
+    a CROSS-FILE property that no per-file dispatch
+    surfaces: a file is safe or unsafe because of a
+    keyword in a different file. Step 8 should sweep
+    for it directly.
+  - The approval modal's widgets: tiers Static at
+    approval.py:91-94, arguments Static at :99
+    (clip_args output), justification Input at :100.
+    The tiers line is NOT attacker-controlled; the
+    args line is.
+  - tests/test_tui_approval.py:291-310 asserts
+    `rendered == clip_args(args)`. That is true by
+    construction and proves only delegation, never
+    that clip_args' output is safe to render. Do not
+    cite it as coverage.
 
 ## Closed files (index — rulings live in the named reports)
 
@@ -419,6 +487,7 @@ for those the index below points at the report.
 - `pare/commands/_frida.py` — dispatch 39, CLOSED; rulings in docs/audit/qwen/verified/pare_commands__frida.*.verified.md
 - `pare/tui/widgets/statusbar.py` — dispatch 40, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_widgets_statusbar.*.verified.md
 - `pare/commands/snapshot.py` — dispatch 41, CLOSED; rulings in docs/audit/qwen/verified/pare_commands_snapshot.*.verified.md
+- `pare/tui/sanitize.py` — dispatch 42, CLOSED; rulings in docs/audit/qwen/verified/pare_tui_sanitize.*.verified.md
 
 For the current tally and the per-file prose, read docs/audit/findings.md;
 for the run log, docs/audit/notes.md. Do not cite a lead count from this
