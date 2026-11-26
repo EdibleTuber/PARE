@@ -130,6 +130,7 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/33-hand-it-to-synthesis-must-name-what-is-still-the-reviewer-s-.md` — "hand it to synthesis" must name what is still the reviewer's job
 - `context/rules/34-a-document-written-because-it-could-not-be-tested-is-a-lead-.md` — a document written because it could not be tested is a lead, not a caveat
 - `context/rules/35-read-a-spec-s-exclusion-list-before-filing-a-mechanism-as-mi.md` — read a spec's exclusion list before filing a mechanism as missing
+- `context/rules/36-run-the-register-s-own-rules-against-the-register.md` — run the register's own rules against the register
 
 ## Verified reports (per-file rulings; open on demand)
 

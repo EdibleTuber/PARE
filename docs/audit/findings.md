@@ -919,7 +919,7 @@ the 4 "nowhere" evidence rows, hand-checked genuine (notes.md step 1).
 | Q8 | `capture_gaps: list` is a BARE `list` — the only unparameterised annotation among `ConsoleSlice`'s seven fields (`:58-64`). The elements are in fact a fixed 4-key dict, built at `pare-hardware-mcp/src/pare_hardware_mcp/session.py:228-229`: `{"at_cursor": ..., "duration_s": round(duration_s, 3), "reason": ..., "in_progress": ...}`. The sole consumer reads all four at `pare/tui/panes/uart.py:268-273`, and THREE OF THEM BY SUBSCRIPT — `gap['duration_s']`, `gap['at_cursor']`, `gap['reason']` — so a gap missing any of those raises `KeyError`; only `in_progress` is read defensively with `.get`. THE SHAPE IS DOCUMENTED IN PROSE AT EVERY HOP AND TYPED AT NONE: `base.py:44-46` describes the elements in English, `fake_console.py:19-21` spells the four key names in English, the worker's `session.py:166` comment gives three of them, and the worker's own `gaps_overlapping` returns bare `list[dict]` (`session.py:241`). REACHABILITY is via this file's OWN STATED EXTENSION POINT, which is why it is filed rather than ruled out: `ConsoleSource` is a `@runtime_checkable Protocol` whose module docstring says the real source "is built to this Protocol rather than the other way around" (`:8-9`), so a future source implementation is an expected event and its author gets no type-level signal about what belongs in `capture_gaps`; `@runtime_checkable` checks method presence only, never element shapes, so the Protocol cannot catch it either. LOW and LATENT — no failure exists today: worker, fake and tests all agree (`tests/test_tui_mcp_console.py:320` and `tests/test_tui_fake_console.py:101` both assert the 4-key shape). Same shape as Q5 (an unenforced annotation at a boundary) but WITHOUT Q5's measured failure, and that difference is stated rather than elided. FIX: a `TypedDict` for the gap entry, or at minimum `list[dict]` to match the worker's own annotation. Dispatch 50. | `pare/tui/sources/base.py:62` (+ `pare-hardware-mcp .../session.py:228-229`, `pare/tui/panes/uart.py:268-273`) | Low |
 | Q9 | **THE TEST SUITE'S RESULT DEPENDS ON WHETHER A REMOTE HOST IS POWERED ON, and that cost this audit a false baseline for eleven days.** `pare/tui/app.py:413` `_build_uart_pane()` resolves the UART pane's console source through `hardware_endpoint()` (`:120-138`), which falls back to `workers.yaml` when `PARE_TUI_HARDWARE_ENDPOINT` is unset. `workers.yaml:116` is `endpoint: http://100.97.133.126:9102/mcp`, `connect_timeout: 20` — the bench Pi, MEASURED UNREACHABLE (100% packet loss, curl timeout). Nothing in `tests/` or any conftest isolates it, so every test that mounts the app builds a REAL `McpConsoleSource` against a dead host; the pane's message loop blocks and `pilot._wait_for_screen`'s `call_later` counter never reaches zero (`textual/pilot.py:524`), costing 30s there plus ~30s unwinding `_shutdown()`→`_prune()`→`gather()`. MEASURED: `-q` full run **65 failed / 583 passed** vs `env PARE_WORKERS_YAML_PATH=/dev/null ... -q` **3 failed / 660 passed / 7 skipped in 71.84s** — one variable, 62 failures, and an hour-plus run down to 72 seconds. A single case goes 61.7s FAIL → 3.66s PASS. NOT a product defect: resolving from `workers.yaml` is correct, documented production behaviour (`pare/tui/app.py:123-138`). The defect is that the TEST SUITE binds to production infrastructure with no isolation seam, so the suite cannot be used as a verification gate — which is what blocks every fix round. **This also SUPERSEDES the recorded baseline's cause**, which blamed the agent_core 1.10→1.13 bump; agent_core is irrelevant, proven by a bare Textual 8.2.8 app entering `run_test()` in 0.01s in the same venv. FIX: a conftest fixture that sets `PARE_TUI_HARDWARE_ENDPOINT` (or `PARE_WORKERS_YAML_PATH`) for the whole suite, so no test can reach the bench Pi by accident. Step 4. | `tests/` (no isolation seam) + `pare/tui/app.py:120-138,413`, `workers.yaml:116` | **Medium** |
 | Q10 | `tests/test_tui_approval.py:150` asserts `ticks >= expected * 0.7` where `expected = elapsed / _POLLER_INTERVAL`, measured against wall clock (`loop.time()`). MEASURED: it **passed 3/3 run alone** and failed in a full run on a box concurrently running two llama-servers and a reviewer dispatch. So it is a load-sensitive flake, not a defect in the poller. The test's INTENT is right and the comment at `:136-141` argues it well — progress, not mere responsiveness, is the discriminating observation — and it is already a relationship rather than a magic number. The problem is only that 70% of nominal rate is too tight a margin for a shared machine. Do NOT fix by deleting the assertion; it is the one test that would catch a synchronous block in the modal path. Widen the margin or drive the clock instead. Step 4. | `tests/test_tui_approval.py:150` | Low |
-| Q11 | Four of the five live-ArcticBase tests read `PARE_ARCTICBASE_URL` with default `http://127.0.0.1:2929` (`test_health_arcticbase_live.py:12`, `test_heartbeat_live.py:14`, `test_arcticbase_client_live.py:19`, `test_publish_finding_live.py:15`). The fifth, `tests/test_project_slug_arcticbase.py:26`, reads **`PARE_ARCTIC_BASE_URL`** (extra underscore) with default **`http://127.0.0.1:2929/api`** (extra path). So an operator who points `PARE_ARCTICBASE_URL` at a live ArcticBase gets four of the five live tests aimed at it while the fifth silently keeps testing `127.0.0.1:2929/api` — it either skips against a host that is not there, or worse, passes against a different one. The production variable is `PARE_ARCTICBASE_URL` (`pare/arcticbase.py:42` `_URL_ENV`); the underscore form exists nowhere in product code. Found by synthesis while REFUTING the step-6b reviewer's D6: `QUICKSTART.md:161` names both names and the `2929` default, and is ACCURATE as a description of the suite — the doc is right and the suite is inconsistent. Step 6b/synthesis. | `tests/test_project_slug_arcticbase.py:26` (vs the other four `*_live` files) | Low |
+| Q11 | Four of the five live-ArcticBase tests read `PARE_ARCTICBASE_URL` with default `http://127.0.0.1:2929` (`test_health_arcticbase_live.py:12`, `test_heartbeat_live.py:14`, `test_arcticbase_client_live.py:19`, `test_publish_finding_live.py:15`). The fifth, `tests/test_project_slug_arcticbase.py:26`, reads **`PARE_ARCTIC_BASE_URL`** (extra underscore) with default **`http://127.0.0.1:2929/api`** (extra path). So an operator who points `PARE_ARCTICBASE_URL` at a live ArcticBase gets four of the five live tests aimed at it while the fifth silently keeps testing `127.0.0.1:2929/api` — it either skips against a host that is not there, or worse, passes against a different one. The production variable is `PARE_ARCTICBASE_URL` (`pare/arcticbase.py:42` `_URL_ENV`); the underscore form exists nowhere in product code. Found by synthesis while REFUTING the step-6b reviewer's proposed D6 (that candidate was refuted and the number is RETIRED, not a row — see the D-class ID NOTE): `QUICKSTART.md:161` names both names and the `2929` default, and is ACCURATE as a description of the suite — the doc is right and the suite is inconsistent. Step 6b/synthesis. | `tests/test_project_slug_arcticbase.py:26` (vs the other four `*_live` files) | Low |
 | Q12 | **EVERY `pare-cli` LAUNCH OUTSIDE A PROJECT PERMANENTLY ADDS A WRITER THREAD, AN SQLITE CONNECTION AND A DB FILE TO THE LONG-LIVED DAEMON, AND NOTHING EVER EVICTS THEM.** Outside a project the capture db is keyed per CHANNEL, not per root: `agent_core/capture/project.py:19` is `fallback = Path(xdg_state).resolve() / "captures" / f"{channel_id}.db"` returning `(fallback, False)` (`:20`). `pare/cli.py:36-45` mints a fresh channel per launch — `return datetime.now().strftime("cli-%Y%m%d-%H%M%S")`, passed at `:50` — so each launch resolves to a NEW `db_path`. `CaptureStoreManager.resolve` opens it (`pare/capture_store.py:64` `store = CaptureStore.open(db_path)`) and caches it at `:73` `self._cache[db_path] = store`; **the cache has no eviction, no ceiling and no TTL** — `_cache` is written only at `:73` and cleared only in `close_all` (`:130`), which runs once, at daemon shutdown (`pare/agent.py:386`). Each disk-backed store is not a bare handle: `agent_core/capture/store.py:78-79` is `if db_path is not None: self._start_writer_thread()`, and `:81-85` starts a `threading.Thread(target=self._writer_loop, name="capture-store-writer", daemon=True)` with its own sqlite connection opened on that thread. **MEASURED, with a control (synthesis, 2026-11-26):** a manager given 20 launches from a marker-less cwd under the `$HOME` ceiling → **20 cache entries, 20 `capture-store-writer` threads, 20 db files, 20 distinct db paths**. Control, which is what makes the growth attributable rather than assumed: the SAME channel resolved twice returns the identical object (`s1 is s2` → True) and grows the cache by exactly 1 — so the cache is correct and the growth is driven entirely by `channel_id` uniqueness, not by a caching defect. Inside a project there is NO growth: every channel sharing a root collapses to one `db_path` (`project.py:18` returns `d / marker / "capture.db"`), hence one store. **REACHABILITY, stated precisely:** repeated `pare-cli` launches from a directory with no `.pare` marker anywhere up to `$HOME`, against a daemon with `Restart=always` (`deploy/systemd/pare-daemon.service:35`) whose lifetime is therefore long. Threads are idle (blocked in `queue.SimpleQueue.get`), so the cost is fds, memory and db files rather than CPU. **RULE 19 CHECKED AND DOES NOT COVER IT:** `project.py:9-10` documents the per-launch PATH — "Fall back to a per-launch path under xdg_state keyed by channel_id" — a deliberate, stated choice. Nothing anywhere states that the daemon then RETAINS a live thread and connection for every launch it has ever served. The documented decision is about where the file goes; the undocumented consequence is unbounded retention. Same shape as X8: the stated rationale covers a narrower thing than the gap. **WHY THE EARLIER PASS DID NOT SEE IT, stated rather than implied:** `pare/capture_store.py` was already fully adjudicated (43 leads, 0 confirmed — `findings.md:1846-1858`), and that pass cleared `:73` as a "single synchronous-path write with no interleaving." That is CORRECT and it answers a different question: it asked whether concurrent tasks interleave, not whether entries are ever released. Resource lifecycle is a different axis from async interleaving, which is why a clean file re-opened on a new one. FIX SHAPE (stop the clock): do not hand-tune a cache size — assert the relationship, e.g. a test that resolves N distinct channels outside a project and asserts the live `capture-store-writer` thread count does not grow with N, so the next regression fails a test rather than accumulating silently. Step 3c; found by synthesis while measuring the reviewer's F1. | `pare/capture_store.py:73` (+ `:64`, `:127-130`) with `agent_core/capture/project.py:19-20`, `agent_core/capture/store.py:78-85`, `pare/cli.py:36-50` | Low |
 
 ## D — config and docs drift
@@ -932,6 +932,19 @@ reviewers) and the `.env.example` key gap carried here as a PENDING candidate
 from `notes.md`. The dispatch-confirmed finding keeps **D1**; the pending
 candidate is renumbered **D2** and stays pending for the p6 analytical pass
 (dispatch 52), which owns the config surface.
+
+ID NOTE (step 8 numbering pass, 2026-11-26): **D6 is deliberately vacant — it
+was filed and then REFUTED, and the number is retired rather than reused.** The
+reviewer filed `QUICKSTART.md:161` [Medium] for naming `PARE_ARCTIC_BASE_URL`
+and a `127.0.0.1:2929` default absent from product code. Both halves are true
+about product code and the finding is still wrong: `:155` heads the section
+"Two things look like a broken install but are not", and the sentence is about
+the TEST SUITE. MEASURED: `tests/test_project_slug_arcticbase.py:26` does read
+`PARE_ARCTIC_BASE_URL` with default `http://127.0.0.1:2929/api`, so the document
+correctly names the variables the tests consult. Reasoning in
+`step6b_operator_docs.1.verified.md:40-50`. **A refuted number is never reused**
+— reuse would make every earlier reference to it ambiguous — so the D sequence
+reads 1-5, 7, 8 and the next D-class finding is D9.
 
 | # | Finding | Severity |
 |---|---|---|
@@ -982,8 +995,21 @@ candidate is renumbered **D2** and stays pending for the p6 analytical pass
 
 ## X — security
 
-Six confirmed. The class is one shape repeated: attacker-influenced text
-reaches a Rich/Textual sink that interprets or forwards it. Two INDEPENDENT
+STEP-8 NOTE (2026-11-26): this paragraph read "Six confirmed" and described
+the class as "one shape repeated". **Both halves had rotted, and the register
+was carrying the exact defect it files against the product** (the W-class stale
+literal — W13's "ELEVEN tools", D1's pinned model string). The count is dropped
+rather than corrected to today's value, per this audit's own stop-the-clock
+rule: run `grep -cE '^\| X[0-9]+ \|' docs/audit/findings.md` for the number.
+The shape claim is scoped to the rows it actually describes.
+
+**X1-X6 are one shape repeated:** attacker-influenced text reaches a
+Rich/Textual sink that interprets or forwards it. **X7 and X8 are NOT that
+shape** and must not be read as instances of it — X7 is shell metacharacter
+injection into a command the operator is documented to paste
+(`pare/agent.py:907`), and X8 is a specified injection boundary that was built,
+is used by the sibling agent, and is never called by PARE. They share the class
+letter because both are security findings, not because they share a mechanism. Two INDEPENDENT
 holes exist at every such sink and a sink needs both defences — (1) bracket
 markup, closed by `markup=False` or by escaping, and (2) RAW ESC BYTES, closed
 ONLY by a byte filter. Rich emits raw ESC verbatim through `Text()`,
@@ -3534,7 +3560,48 @@ stopped — cite the commands there):
     this disk, and the spec's own tracking pointer (`:398`,
     `~/Projects/apk_re_agents/docs/pare-integration-direction.md`) is under the
     `~/Projects` tree W15 measured absent. Stated rather than guessed.
-- Step 8: final numbering + dedup pass + commit.
+- **Step 8 numbering + dedup pass: DONE 2026-11-26.** The pass is complete; the
+  AUDIT is not — see the 222-lead sub-audit below, which remains the stated
+  blocker on closing.
+  - **Numbering: 58 rows, all IDs unique, no collisions.** Verified
+    mechanically (extract every `^| <ID> |`, sort, check for repeats) rather
+    than by eye. Sequences: A1-3, O1, Q1-12, D1-5+7-8, S1-6, W1-21, X1-8; `I`
+    is empty and says so.
+  - **One gap, and it is deliberate: D6 is RETIRED, not lost.** Filed then
+    refuted in step 6b; an ID NOTE now sits in the D section so the gap is
+    self-explaining to a reader of the register, not only to a reader of the
+    report. A refuted number is never reused — reuse would make every earlier
+    reference to it ambiguous.
+  - **One dangling cross-reference found and fixed.** Q11's body cited "the
+    step-6b reviewer's D6"; legitimate narrative, but it sent a reader hunting
+    for a row that does not exist. Now says explicitly that the number is
+    retired and points at the ID NOTE. Every other intra-register reference
+    resolves: checked by extracting all `[AOQDSWXI]\d+` tokens from every row
+    body and diffing against the set of real IDs.
+  - **THE REGISTER WAS CARRYING THE DEFECT IT FILES AGAINST THE PRODUCT.** The
+    X section header read "Six confirmed. The class is one shape repeated" —
+    written when X held six rows, all Rich/Textual sink findings. X7 (shell
+    metacharacters) and X8 (the unwired boundary) are neither counted nor that
+    shape. **Both halves had rotted**, which is W13's "ELEVEN tools" and D1's
+    pinned model literal, in this audit's own bookkeeping. Fixed the way those
+    rows prescribe: the count is DROPPED rather than corrected, replaced by the
+    command that reports it (`grep -cE '^\| X[0-9]+ \|' docs/audit/findings.md`
+    — run and verified to return 8), and the shape claim is scoped to X1-X6
+    with X7/X8 explicitly excluded from it.
+  - **Dedup: no duplicates.** Co-citation is dense — `pare/agent.py` is cited by
+    nine rows, `workers.yaml` by seven — so the check was per-claim, not
+    per-file. Every multi-cited file was reviewed pair by pair and each pair
+    asserts a different thing: S5/W16 (audit dir MODES vs the docstring's
+    LAYOUT claim); S3/S6 (`daemon.py` access control at `:52,:62-67` vs the
+    unconditional unlink at `:53-54`, adjacent lines, different defects, and S6
+    records that S3 does not cite its line); W17/W21 (`types.py` redaction
+    PROMISE vs field-list COMPLETENESS, with `args_redacted` explicitly left to
+    W17); Q12/W19 (`capture_store.py` unbounded retention vs a global field);
+    Q12/S5 (`capture/store.py` writer thread vs the 0700/0600 contrast);
+    W18/X8 (`system.md` wrong tool NAMES vs absent boundary RULES). Nothing
+    merged, nothing split.
+  - Severity tally after the pass: **5 High / 8 Medium / 45 Low = 58**, derived
+    from the rows, not carried forward.
 
 ---
 
