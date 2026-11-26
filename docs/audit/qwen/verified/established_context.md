@@ -6119,3 +6119,74 @@ release and runs once from `ashutdown` (`pare/agent.py:386`, called
 synchronously inside the async method's `finally`). Measured costs:
 `CaptureStore.open` 12.25ms cold / 0.37ms warm; `close_all` 40ms for 21 healthy
 stores; daemon `TimeoutStopUSec=1min 30s`, `Restart=always`, `RestartSec=5`.
+
+### REUSABLE — a race is a finding only if an implementation exists that lacks it
+
+Every check-then-use has a window. "X could change between the check and the
+use" is true of all of them, so on its own it describes computing, not a
+defect. The discriminating question is: **name the implementation that does not
+have this property.** If you can name it, the gap is real and the name is the
+fix shape. If you cannot, you are filing physics.
+
+**Measured instance (step 3d, 2026-11-26).** Three of five reviewer findings
+were this shape. F1: the daemon "could crash between the probe (`:364`) and the
+return (`:365`)" — true, and equally true of any probe, any handshake, and any
+authenticated connection, because the peer can always die one instruction
+later. F5: `_wait_for_starting_daemon` "can return failure for a daemon that
+starts just after the deadline check" — that is what a deadline IS; moving the
+check does not remove the property, it moves the boundary. Both bodies conceded
+the failures were narrow and recoverable, which is the tell.
+
+**The contrast that makes the rule usable.** S6's race, from the same dispatch,
+IS closable and that is exactly why it was filed: the daemon could take the
+same `pare-spawn.lock` the TUI already takes, and then the two agree by
+construction instead of by timing. A nameable fix is the difference between a
+finding and a fact about the universe.
+
+**Corollary for severity.** When a race IS real, its weight is the width of the
+window times the cost of losing it — and the width is a measurement. Two
+adjacent syscalls and a half-second process startup are both "a race"; they are
+not the same finding.
+
+### REUSABLE — follow the adversary a comment names
+
+When a comment explains a guard by naming the party it is defending against,
+that party is a lead, and usually a better one than the guard. The guard's
+author already thought about their own side; the named party is the side nobody
+audited.
+
+**Measured instance (step 3d, 2026-11-26).** `pare/tui/daemon_lifecycle.py:359-362`
+justifies re-checking before its unlink "because **a lock-less starter (the
+systemd unit) may have bound since our first probe**." The reviewer quoted that
+comment verbatim, correctly, and then filed a Medium about the two-syscall
+window on the TUI's own side. Going instead to the named starter —
+`agent_core/daemon.py:53-54` — found `if socket_path.exists():` /
+`socket_path.unlink()`: no lock, no staleness test, no single-instance guard
+anywhere in the file. The careful side's comment was an accurate map to the
+careless side, and the half-second window there is four orders of magnitude
+wider than the one that got filed.
+
+**The habit.** Grep the comment for the actor: "the systemd unit", "a
+concurrent spawner", "the operator", "another daemon", "the worker". Then open
+that actor's code and ask whether it upholds the assumption the comment is
+working around. A guard tells you where its author believed the boundary was;
+the other side of that boundary is where the register's findings have come from
+three times now (S5, W19, S6).
+
+**Facts for later steps (step 3d).** `detect_or_spawn`
+(`pare/tui/daemon_lifecycle.py:251`) has defaults `connect_timeout=0.25`,
+`startup_timeout=5.0`; the lock is `(lock_dir or socket_path.parent) /
+"pare-spawn.lock"`, opened `0o600` (`:310`), `flock(LOCK_EX|LOCK_NB)` (`:316`),
+released in nested `finally`s (`:330` `LOCK_UN`, `:332` `os.close`); a
+`BlockingIOError` loser goes to `_wait_for_concurrent_spawn` (`:317-319`), which
+only polls and never reaps or unlinks. The unlink happens at exactly one site
+(`:381`) behind four conditions. `agent_core/daemon.py:49-67`: `serve()` does
+`parent.mkdir` (`:52`, no mode — see S3), unconditional `unlink` (`:53-54`),
+then `start_unix_server(..., start_serving=False)` (`:62-67`) so the socket file
+exists after `bind()` while `listen()` waits for `astartup()` to return — a
+connect in that window gets ECONNREFUSED, which the TUI handles via
+`_bound_in_kernel` -> True -> `_wait_for_starting_daemon`. Default socket path is
+`$XDG_RUNTIME_DIR/<agent_name>.sock` (`agent_core/config.py:16-19`); measured
+live, `/run/user/1000` is `700 edible:edible` and `/run/user/1000/pare.sock` is
+`srwxrwxr-x` — the leaf is group-writable and the parent closes it, rule 27.
+Measured: interpreter start + `import agent_core.daemon, pare.agent` = 0.44-0.45s.

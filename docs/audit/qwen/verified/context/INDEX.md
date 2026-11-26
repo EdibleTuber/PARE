@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **55** — 5 High, 8 Medium, 42 Low
+Findings: **56** — 5 High, 8 Medium, 43 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -54,6 +54,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **S1** [Low] `context/S1.md` — The manager token reaches the daemon ONLY through a host-only drop-in that is not in the repo …
 - **S4** [Low] `context/S4.md` — THE POLKIT RULE'S SAFETY PREMISE IS A HUMAN-VIGILANCE REQUIREMENT WITH FOUR UNSYNCHRONISED COP…
 - **S5** [Low] `context/S5.md` — THE AUDIT LOG — THE TAMPER-EVIDENCE TRAIL — IS GROUP-WRITABLE AND WORLD-READABLE, WHILE THE SA…
+- **S6** [Low] `context/S6.md` — THE SOCKET PATH HAS NO CROSS-PROCESS OWNERSHIP PROTOCOL: THE TUI GUARDS ITS UNLINK FOUR WAYS A…
 
 ## W — docs vs code
 
@@ -122,8 +123,10 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/28-a-timeout-is-not-a-cost-measure-one-before-multiplying-it.md` — a timeout is not a cost; measure one before multiplying it
 - `context/rules/29-fully-adjudicated-is-scoped-to-the-questions-that-were-asked.md` — "fully adjudicated" is scoped to the questions that were asked
 - `context/rules/30-check-that-the-documented-rationale-addresses-your-gap.md` — check that the documented rationale addresses YOUR gap
+- `context/rules/31-a-race-is-a-finding-only-if-an-implementation-exists-that-la.md` — a race is a finding only if an implementation exists that lacks it
+- `context/rules/32-follow-the-adversary-a-comment-names.md` — follow the adversary a comment names
 
 ## Verified reports (per-file rulings; open on demand)
 
-66 reports in `docs/audit/qwen/verified/`. Open one only to
+67 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
