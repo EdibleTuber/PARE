@@ -809,6 +809,49 @@ leads. This is NOT one dispatch — at the per-dispatch rates of this synthesis
 it is on the order of ten to fifteen. `pare/agent.py` and `pare/tui/app.py`
 alone need re-opening as multi-task files. Do not close the audit without it.
 
+**SUB-AUDIT OPENED 2026-11-26** on the owner's sequencing call: `pare/agent.py`
+first, and product code stays frozen while it runs (X7 and O1 both HELD, so no
+edit moves a lead's line numbers out from under it).
+
+- **Scope measured, not inherited.** `p5_claims__pare_agent` holds **103**
+  deduped quote_mismatch rows, of which **96 are locatable** and 7 are not;
+  reproduced with a script mirroring `sweep_rejects.py`'s dedup and
+  `mkbrief.py`'s `reflow.locate`, so the set matches what both already count.
+  **The 7 unlocatable rows are in scope too** and are NOT silently dropped —
+  they are the hardest subset, since the citation cannot be resolved to a span,
+  and they get a task of their own at the end.
+- **The verdict distribution is the reason this sub-audit exists.** Of the 96:
+  **79 `consistent`, 17 `cannot_tell_from_this_file`, ZERO `contradicted`.** On
+  its face a clean surface. But every one of these leads FAILED THE CITATION
+  GATE — the quote did not match any single source line — so the verdict was
+  formed against a citation the tooling could not confirm. A "consistent"
+  verdict resting on an unverified quote is precisely the class this audit's
+  core discipline refuses to inherit, and two of its best findings came out of
+  re-adjudicating a report that said "no finding".
+- **Split by SUBSYSTEM, not by line range**, using each lead's `about` field —
+  a claim about a method cannot be judged without the whole method, and line
+  ranges cut methods in half. Six tasks, each 12-20 leads, which is the range
+  this synthesis has sustained per dispatch:
+  - **T1 lifecycle** (16) `__init__`, `setup`, `register_tools`, `astartup`,
+    `ashutdown` — span 124-347. **W19 is filed inside this span** (`:315`,
+    `:322-336`).
+  - **T2 pane-queue** (14) `_drain_pane_activity_queue`,
+    `_ensure_pane_activity_worker` — span 404-445. **A1 is filed across it**
+    (`:349-386` + `:402-437`), so this task overlaps the file's one async
+    finding and the brief must say so.
+  - **T3 pane-worker** (20) `_pane_activity_worker`, `_persist_pane_activity` —
+    span 453-493.
+  - **T4 handlers** (20) `handle_other`, `handle_command`, `handle_chat` — span
+    514-631. **W9 cites `:515`.**
+  - **T5 settle** (12) `_settle`, `_settle_and_handback` — span 666-684.
+  - **T6 publish** (14) `_publish_artifact_descriptor` — span 867-882.
+    Adjacent to X7 (`:907`) but not overlapping it.
+  - **T7 unlocatable** (7) the rows `reflow.locate` could not resolve.
+- Spans total 96 and the groups partition it exactly (verified by summing the
+  groups and diffing against the extracted set). Gaps between task spans —
+  notably `:736-814`, which holds W10's and X8's cited lines — carry NO
+  recovered leads; they are not skipped, there is nothing there to adjudicate.
+
 
 DISPATCH 51 (`pare/tui/widgets/approval.py`, 11 leads, 10 recovered) — W9,
 and the first time the audit has named the COMMIT that broke a rotting
