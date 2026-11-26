@@ -864,6 +864,78 @@ starting point for a source read, nothing more. This extends the established p4 
 ("an empty p4 is NOT evidence that a file performs no I/O") to p6: a single-element or
 empty `defaults_differ` is NOT evidence about the number of definition sites.
 
+### Q9 [Q][Medium], Q10 [Q][Low], Q11 [Q][Low], D5 [D][Medium], D7 [D][Low], D8 [D][Low]
+
+Step 4 (test baseline) and step 6b (operator docs), 2026-11-26. See `findings.md` for
+the full rows. Headlines:
+
+- **Q9** — the suite's result depends on whether the bench Pi is powered on.
+  `workers.yaml:116` (`http://100.97.133.126:9102/mcp`, `connect_timeout: 20`) is
+  resolved by `pare/tui/app.py:413` via `hardware_endpoint()` (`:120-138`) with no test
+  isolation seam. `env PARE_WORKERS_YAML_PATH=/dev/null ... pytest -q` gives
+  **3 failed / 660 passed / 7 skipped in 71.84s** against the recorded
+  **65 failed / 583 passed**.
+- **Q10** — `tests/test_tui_approval.py:150`'s `ticks >= expected * 0.7` is a
+  load-sensitive flake; passed 3/3 alone.
+- **Q11** — `tests/test_project_slug_arcticbase.py:26` reads `PARE_ARCTIC_BASE_URL`
+  with a `/api` default while the other four `*_live` files read `PARE_ARCTICBASE_URL`.
+- **D5** — `DEPLOY.md:28-29`'s `FragmentPath` diff cannot see drop-ins; verified live
+  (`FragmentPath` = main unit, `DropInPaths` = the token drop-in).
+- **D7** — no operator doc states that ArcticBase is silently disabled when unset.
+- **D8** — QUICKSTART's "Minimum to set" omits `PARE_ARCTICBASE_URL`.
+
+### REUSABLE — establish isolation-sensitivity FIRST; it cost this audit eleven days
+
+The recorded baseline (`findings.md`, "Tests", written 2026-11-15) said 65 failures were
+"all pre-existing" and pointed at the agent_core 1.10→1.13 bump of 2026-11-07. That
+attribution was never tested and it was wrong. agent_core is irrelevant.
+
+Three measurements settled it, in this order, with no theorising in between:
+
+1. **Run ONE failing test alone.** It still failed (61.7s). That single measurement
+   eliminates the entire test-interaction and leaked-global-state hypothesis space.
+2. **Run a BARE library app in the same venv.** A minimal Textual 8.2.8 app entered
+   `run_test()` in **0.01s**, which clears Textual, the venv and the environment, and
+   localises the fault to PARE's own app.
+3. **Change ONE variable.** `PARE_WORKERS_YAML_PATH=/dev/null` flipped the test from
+   61.7s FAIL to 3.66s PASS, and the full suite from 65 failures to 3.
+
+RULE: a recorded baseline is a hypothesis with a timestamp, exactly like a claim about
+deployed state. "All pre-existing" plus a plausible nearby dependency bump is the shape
+of an untested attribution. Before accepting any multi-failure baseline, run one case
+alone, and run a bare instance of the framework it blames.
+
+### REUSABLE — a test suite that reaches real infrastructure cannot be a gate
+
+Q9's real cost was not the 62 failures; it was that the suite could not be used to
+verify anything, which is what blocked every fix round in this audit. The product
+behaviour is CORRECT and documented (`pare/tui/app.py:123-138` resolves the pane
+endpoint operator-first, deliberately). The defect is purely that nothing in `tests/`
+or any conftest pins that resolution, so a dead host three network hops away decides
+the suite's outcome.
+
+RULE: when a test suite's result depends on external reachability, that is a finding in
+its own right even though every individual test is well written, and it outranks the
+failures it causes. Look for the isolation seam before diagnosing the failures.
+
+### REUSABLE — read the surrounding section before filing a doc defect
+
+The step-6b reviewer filed D6 [Medium] against `QUICKSTART.md:161` — "wrong env var
+name and wrong default URL" — because it names `PARE_ARCTIC_BASE_URL` and a
+`127.0.0.1:2929` default that do not exist in product code. Both halves are true about
+product code and the finding is still REFUTED, because `:155-163` sits under the
+heading "Two things look like a broken install but are not" and the sentence is about
+**the test suite**, not configuration: "Some tests run against a live ArcticBase when
+one is reachable at ...". Measured: `tests/test_project_slug_arcticbase.py:26` really
+does read `PARE_ARCTIC_BASE_URL` with default `http://127.0.0.1:2929/api`. The doc is
+accurate.
+
+RULE: a documentation claim is only wrong relative to what it is ABOUT. Read the
+section heading and the sentence's subject before checking it against code — a true
+statement about tests looks identical to a false statement about production until you
+do. The residue was worth more than the finding: checking it produced Q11, a real
+inconsistency in the suite that the reviewer walked straight past.
+
 ## Reusable cross-file facts (verbatim from the archive)
 
 These are the facts later dispatches have actually needed. Blocks from
