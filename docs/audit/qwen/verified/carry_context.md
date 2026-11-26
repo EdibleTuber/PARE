@@ -936,6 +936,64 @@ statement about tests looks identical to a false statement about production unti
 do. The residue was worth more than the finding: checking it produced Q11, a real
 inconsistency in the suite that the reviewer walked straight past.
 
+### W10 [W][Low] — README's handback bullet names 2 of 4 triggers (step 6a)
+
+`README.md:41`'s "Two guards" HEADING is accurate (two modules: `pare/repeat_guard.py`,
+`pare/handback.py`). The defect is in the second bullet (`:46-49`), which enumerates
+two triggers where the code has four, all through `_settle_and_handback`
+(`pare/agent.py:674`): `:736` unavailable-worker, `:753` disambiguation, `:789-790`
+poll-failure, `:814` repeat-guard spin. The README names the spin and the
+disambiguation. Fix by stating the property, not the list.
+
+### REUSABLE — DO NOT NAME THE FINDING SHAPE YOU EXPECT. Three instances now.
+
+My step-6a brief said: "A quoted phrase that is a paraphrase is a finding in this audit
+— W9 recorded exactly that pattern." The reviewer duly produced one. It filed
+`ARCHITECTURE.md:24` for quoting *"a coarse final backstop"* while `pare/agent.py:600`
+reads "MAX_TOOL_ROUNDS stays only as a coarse final backstop", claiming the doc was
+"missing the word 'as'". Measured: the doc's quoted fragment is a **verbatim substring**
+of the code comment. There is nothing missing — a quotation need not begin at a
+sentence boundary. The finding was manufactured to fit the shape I described.
+
+This is the THIRD instance of one brief defect:
+
+1. **Dispatch 48** — the brief called p4's label problem "a finding about the
+   inventory"; the reviewer filed it `[D][Low]`.
+2. **Dispatch 46** — the brief headlined "p4 `{"none": true}` is WRONG here, for the
+   third time" and listed three established effects; the reviewer filed three
+   `[Q][Low]` findings whose own bodies each said "Nothing beyond W5 is wrong".
+3. **Step 6a** — the brief named the paraphrase-quote shape; the reviewer invented a
+   paraphrase that is a verbatim substring.
+
+RULE: a brief may say what to EXAMINE and may hand over verified facts, but it must
+never say what KIND of finding to expect, name a precedent as a template, or frame
+settled context as a discovery. Those three all read to a reviewer as "produce one of
+these". Put precedents in the SETTLED block as things not to re-file, phrase every
+question as a question with a genuinely available negative answer, and say explicitly
+that a clean result stated precisely is worth more than a speculative finding.
+
+### REUSABLE — a correct cross-repo literal is not a finding, it is fix scope
+
+Step 6a's Q-A asked for a judgment: is a currently-CORRECT value literal that mirrors a
+dependency's constant worth filing, given the rule to prefer fixes that stop the clock?
+The reviewer filed it (F-A1, three instances of `512` plus one `64 KiB`).
+
+Synthesis ruled: **no.** All four are correct — `agent_core/capture/stub.py:14`
+`max_bytes: int = 512`, never overridden by its only caller
+(`agent_core/capture/layer.py:71`), and `agent_core/capture/store.py:56`
+`blob_threshold: int = 65536` = 64 KiB, which is what PARE gets because
+`pare/capture_store.py:64` uses `CaptureStore.open(db_path)`. (Synthesis specifically
+checked whether PARE might instead take the `blob_threshold=1 << 30` path at
+`store.py:106`; that is `open_memory()`, which PARE does not use for real stores, so
+the doc's 64 KiB is right.)
+
+Filing a correct value as a finding would make the register assert a defect where none
+exists, and by that logic every accurate cross-repo literal in the repo is a finding.
+The legitimate content is a RECOMMENDATION, and it belongs to the W-class fix batch:
+when W1–W10 and D3 are fixed by removing rotting-prone literals, these four should go
+in the same edit, since they are in the same files and the same shape. Recorded as fix
+scope, not as a finding.
+
 ## Reusable cross-file facts (verbatim from the archive)
 
 These are the facts later dispatches have actually needed. Blocks from
