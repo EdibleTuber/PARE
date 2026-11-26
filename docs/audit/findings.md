@@ -3,8 +3,8 @@
 ## Status
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
-closed 2026-11-15; step 2 (per-file lead verification) is underway: 51 of 52 (d46 now closed; only d52 remains)
-dispatches complete and adjudicated, with 52 in flight (`pare/agent.py` task 1/5 → A1; tasks
+closed 2026-11-15; step 2 (per-file lead verification) is **COMPLETE: 52 of 52**
+dispatches adjudicated and persisted (`pare/agent.py` task 1/5 → A1; tasks
 2/5–5/5 → no findings; `pare/tui/app.py` task 1/4 → no findings — the
 subagent's single CONFIRMED, the :684 broad except, was flipped to ruled
 out by synthesis: first synthesis-side flip of this audit; tasks 2/4–4/4
@@ -825,6 +825,51 @@ issue, and the first where synthesis corrected a finding of its OWN: W8's
 "every cross-repo citation in `pare/`" was over-broad and is now narrowed to
 the worker kit.
 
+
+DISPATCH 52 (the p6 analytical pass, the last of step 2) — five findings, the
+S class opened, and the biggest single defect found by the audit. **S2: the
+documented `.env` path is dead.** QUICKSTART's section 3 is titled
+"Configure" and instructs `cp .env.example .env`; nothing in the repo reads
+`.env`, nothing between sections 3 and 4 exports it, and nothing logs the
+effective config — so an operator follows the documented steps, sees the
+documented success line, and runs on defaults with no signal. Raised from the
+reviewer's Low to Medium: `PARE_COLLECTION_ID` fails silently, and the
+finding subsumes D2, because the problem is not that 8 of 23 keys are
+undocumented but that the 15 documented ones are inert too.
+
+The dispatch's most useful output is an ORDERING, which the reviewer did not
+state: S2 currently MASKS D3 and D4. Both are dormant only because the file
+they live in is never read, so adding a dotenv loader to "fix" S2 turns two
+dormant documentation defects into live behaviour change in one commit.
+
+D3 is the rotting-literal class with a third mechanism — a VALUE that was
+exact when written and rotted when a subclass shadowed the field it mirrored
+(`41f8fa8` shows `PAREConfig` had no `model` field at the time, so
+`.env.example:5` then equalled the effective default). W7 was a wrong
+mechanism, W8/W9 were line numbers broken by another repo; this one is
+neither, and nothing in either file can detect it.
+
+Q-A — the inverse check asked for in the brief — paid off and was then found
+understated. The reviewer applied the p4 lesson to p6 and found
+`PARE_PROJECT_MARKER` has two live sites where p6a reported one. Synthesis
+re-measured all 23 summary rows and p6a is wrong for SEVEN of 23: six keys
+reported with no default at all that each have one in source, plus the missed
+shadow. Two of the five summary fields (`defined_in`, `referenced_in`) are
+empty in every row of the pass.
+
+Synthesis's own measurement was wrong first and the error is the instructive
+part: it reported 17 summary rows when there are 23. The recovery method —
+`reflow`'s `other` bucket plus a trailing-comma repair — structurally cannot
+see rows whose `defaults_differ` is `[]`, because an empty list has no
+trailing comma. It silently dropped exactly the six rows the repair was not
+needed for, and those six were the interesting subset. Fourth broken-ruler
+instance, after `mkbrief.py`, `sweep_rejects.py` and X6's citations.
+
+Also the first NULL result from the `quote_mismatch` class: p6c's 7 rows all
+cite `pare/config.py:52` with the text of `:53` — off by one, correctly
+rejected. Worth carrying into the recovery sub-audit, because it shows the
+class is not uniformly substantive.
+
 Steps 3–8 pending (see
 "Not yet covered").
 
@@ -885,13 +930,16 @@ candidate is renumbered **D2** and stays pending for the p6 analytical pass
 | # | Finding | Severity |
 |---|---|---|
 | D1 | The `model` default pins the literal `"Qwen3.6-35B-A3B-UD-IQ4_NL_XL"` (`pare/config.py:30`), which must agree with whatever the inference manager has loaded on the egpu slot, and the comment at `:24-29` records that it ALREADY ROTTED ONCE (`gemma-4-26b-a4b` → `Qwen3.6-35B-A3B`, 2026-10-04). This is the rotting-literal class: correct today only because external state happens to match. LOW, not the subagent's Medium, whose argument was that the mismatch is "loud but not self-diagnosing" — DISPROVED by a live probe of the manager with a not-loaded id, which returned HTTP 409 and `{"type":"model_not_loaded","message":"model '...' not loaded on any slot (loaded: main='Qwen3.8-27B-UD-Q6_K', egpu='Qwen3.6-35B-A3B-UD-IQ4_NL_XL'); POST /swap to load it, or request the model that is already loaded"}` — it names the requested model, every loaded model per slot, AND the remedy, on the first request. With `PARE_MODEL` overriding the default (measured), what remains is a maintenance liability, not a reachable defect. FIX SHAPE: derive the value or drop the default — do NOT correct the literal to today's value, which only resets the clock. First D-class finding. Dispatch 45. | Low |
-| D2 (pending — to be finalized by the analytical p6 pass) | `.env.example` documents 15 of the 23 `PARE_*` keys the loader actually reads. `PAREConfig` subclasses `BaseConfig` (pare/config.py:16) and agent_core's generic loader reads EVERY dataclass field by prefix (agent_core/config.py:93–94: `env_name = f"{prefix}{f.name.upper()}"`), so all 23 `fields(PAREConfig)` names are live env vars (derived by running the field iteration against `pare.config.PAREConfig` and diffing against .env.example, not copied). The eight undocumented: `PARE_ARCTICBASE_URL`, `PARE_AUDIT_DIR`, `PARE_CONTEXT_WINDOW_TOKENS`, `PARE_ENABLE_APK_RE_AGENTS`, `PARE_MANAGER_TOKEN`, `PARE_PROJECT_MARKER`, `PARE_SOCKET_PATH` (commented only, .env.example:12), `PARE_WORKERS_YAML_PATH`. Two are load-bearing: **PARE_ARCTICBASE_URL** — pare/config.py:44–48 documents its own failure mode (empty means "not configured" and the daemon "publishes nothing rather than defaulting to localhost"); an operator configuring from .env.example lands in exactly that void with no line to find. **PARE_MANAGER_TOKEN** — agent_core/config.py:47, :98–102 (empty coerced to None = no Authorization header); attached to every manager call (agent_core/runtime.py:105, :109); supplied only by the host-only drop-in `pare-daemon.service.d/manager-token.conf` → `~/.config/llama/token.env`, which is not in the repo. Corroboration: the live daemon's environment (/proc/1560/environ, checked 2026-11-15) sets exactly two PARE_* keys — the two this deployment depends on are the two .env.example does not document. Source: notes.md D-candidate (record only, .env.example not edited). | Low |
+| D2 (FINALIZED by dispatch 52) | `.env.example` documents 15 of the 23 `PARE_*` keys the loader actually reads. `PAREConfig` subclasses `BaseConfig` (pare/config.py:16) and agent_core's generic loader reads EVERY dataclass field by prefix (agent_core/config.py:93–94: `env_name = f"{prefix}{f.name.upper()}"`), so all 23 `fields(PAREConfig)` names are live env vars (derived by running the field iteration against `pare.config.PAREConfig` and diffing against .env.example, not copied). The eight undocumented: `PARE_ARCTICBASE_URL`, `PARE_AUDIT_DIR`, `PARE_CONTEXT_WINDOW_TOKENS`, `PARE_ENABLE_APK_RE_AGENTS`, `PARE_MANAGER_TOKEN`, `PARE_PROJECT_MARKER`, `PARE_SOCKET_PATH` (commented only, .env.example:12), `PARE_WORKERS_YAML_PATH`. Two are load-bearing: **PARE_ARCTICBASE_URL** — pare/config.py:44–48 documents its own failure mode (empty means "not configured" and the daemon "publishes nothing rather than defaulting to localhost"); an operator configuring from .env.example lands in exactly that void with no line to find. **PARE_MANAGER_TOKEN** — agent_core/config.py:47, :98–102 (empty coerced to None = no Authorization header); attached to every manager call (agent_core/runtime.py:105, :109); supplied only by the host-only drop-in `pare-daemon.service.d/manager-token.conf` → `~/.config/llama/token.env`, which is not in the repo. Corroboration: the live daemon's environment (/proc/1560/environ, checked 2026-11-15) sets exactly two PARE_* keys — the two this deployment depends on are the two .env.example does not document. Source: notes.md D-candidate (record only, .env.example not edited). | Low |
+| D3 | `.env.example:5` ships `PARE_MODEL=Qwen3.5-35B-A3B-Q4_K_M`, which is the SUPERSEDED `BaseConfig` default (`agent_core/config.py:31`), while the effective PARE default is `pare/config.py:30` `model: str = "Qwen3.6-35B-A3B-UD-IQ4_NL_XL"` (the subclass shadows the parent; the `:24-29` comment records the 2026-10-04 slot move and says the value must match the slot or the manager answers 409). **Stale, not deliberate, and PROVEN so:** `git show 41f8fa8:pare/config.py` at `41f8fa8` (2026-05-16, "finalize .env.example") shows `PAREConfig` carrying ONLY `apk_re_agents_url` — there was no `model` field, so the effective default came from `BaseConfig` and `.env.example:5` matched it EXACTLY when written. **This is the rotting-literal class (W7/W8/W9) with a THIRD mechanism:** not a wrong mechanism (W7), not a line number broken by another repo (W8/W9), but a VALUE that was correct until a subclass shadowed the field it mirrored. Nothing in either file can detect it. Dormant today because `.env.example` is never read (S2) — see the fix-order note there. Dispatch 52. | `.env.example:5` (vs `pare/config.py:30`, `agent_core/config.py:31`) | Low |
+| D4 | `.env.example:7` reads `# PAL vault (read-only) and collection ID.` over `PARE_VAULT_PATH=/home/edible/pal-vault-prod` (`:8`). The "read-only" claim is false: `agent_core/runtime.py:90-102` roots `ProfileManager`, `WisdomManager`, `LearningManager`, `AllowlistManager` AND `ChannelStore` at `config.vault_path`, and all of them write — the per-channel `history.jsonl` append cited in W6 lands there. The repo's own `QUICKSTART.md:69-70` contradicts the comment directly: "`PARE_VAULT_PATH` is PARE's own state directory (profile/wisdom/channels), **not** where it reads PAL's research." Two defects in one line: the comment is wrong AND the value is dead — **measured: `/home/edible/pal-vault-prod` does not exist**, and PARE's live vault is the `BaseConfig` default `/home/edible/vault` because the installed unit sets no `PARE_VAULT_PATH`. Dormant today because `.env.example` is never read (S2). Whether the managers would create the missing path or raise is NOT VERIFIED — agent_core's manager constructors were not read. Dispatch 52. | `.env.example:7-8` (vs `agent_core/runtime.py:90-102`, `QUICKSTART.md:69-70`) | Low |
 
 ## S — startup, deploy and host
 
-(none yet — step 5 drift checks pending; candidates already flagged: the
-host-only manager-token drop-in, token-file permissions, bench units that
-live on the Pi)
+| # | Finding | Where | Severity |
+|---|---|---|---|
+| S1 | The manager token reaches the daemon ONLY through a host-only drop-in that is not in the repo and is documented nowhere in it. `deploy/systemd/pare-daemon.service` supplies exactly two env lines — `:32` `Environment=PARE_ARCTICBASE_URL=http://100.82.222.92:2929` and `:34` `Environment=PYTHONUNBUFFERED=1` — and a repo-wide grep for `EnvironmentFile|token\.env|MANAGER_TOKEN` finds no `.service` supplying a token (hits only under `docs/`). The live host adds `~/.config/systemd/user/pare-daemon.service.d/manager-token.conf`, whose entire content is `[Service]` / `EnvironmentFile=/home/edible/.config/llama/token.env`. The token is consumed at `agent_core/config.py:47` (`manager_token`, `repr=False`), coerced from empty to None at `:98-102`, and attached to every manager call at `agent_core/runtime.py:105` and `:109`. An operator deploying from the repo alone gets `manager_token=None` and no `Authorization` header. **Null results recorded alongside:** the installed unit is BYTE-IDENTICAL to the repo unit (`diff -u` exit 0), and `token.env` is mode **0600** with three keys — both correct, neither a finding. First S-class finding of the audit. Dispatch 52. | `deploy/systemd/pare-daemon.service:32,34`; host `pare-daemon.service.d/manager-token.conf` | Low |
+| S2 | **THE DOCUMENTED `.env` PATH IS DEAD — nothing reads `.env`.** A repo-wide grep over `*.py`/`*.toml`/`*.cfg`/`*.service`/`*.sh` for `dotenv|load_env|read_env|\.env\b` returns ZERO hits outside `docs/audit/`. `python-dotenv 1.2.4` IS installed but only as a transitive dep of `pydantic_settings`/`mcp`/`uvicorn`/`magika` — nothing in PARE or installed `agent_core` imports it, so its presence in the venv would mislead anyone checking only that. The loader reads the PROCESS environment and nothing else (`agent_core/config.py:93-95`). Meanwhile `QUICKSTART.md:56-58`, under a section titled "## 3. Configure", instructs `cp .env.example .env` / `$EDITOR .env`, and `:61-67` gives a "Minimum to set" table naming `PARE_INFERENCE_URL`, `PARE_MODEL` and `PARE_COLLECTION_ID`. **Nothing between §3 and §4 exports it** — §4 (`:77-82`) is `source .venv/bin/activate` then `python -m pare`; no `set -a`, no `source .env`, no `--env-file`. **And nothing logs the effective config:** the only startup log on this path is `agent_core/daemon.py:76` `"agent %s listening on %s"`, which is exactly the success line `QUICKSTART.md:84` tells the operator to expect. So an operator who follows the documented steps sees the documented success and is silently on defaults. **RAISED from the reviewer's Low to Medium by synthesis:** two of the three minimum keys fail loudly per request (connection refused; 409 per `pare/config.py:25-26`) but `PARE_COLLECTION_ID` fails SILENTLY — RAG returns nothing, which reads as "the vault has no answer" — and this finding subsumes D2's framing, because the problem is not that 8 of 23 keys are undocumented but that the 15 documented ones are inert too. Not High: no security impact, no data loss, live deployment unaffected. **FIX ORDER IS FORCED — S2 currently MASKS D3 AND D4.** `.env.example` is never read, so D3's wrong model value and D4's wrong vault path have no effect today; adding a dotenv loader makes both live in the same commit. Correct `.env.example`'s CONTENTS first, or resolve S2 by deleting the documented path rather than implementing it. Dispatch 52. | `QUICKSTART.md:56-58,61-67,77-84`; `.env.example:1`; `agent_core/config.py:93-95` | **Medium** |
 
 ## W — docs vs code
 
@@ -3094,7 +3142,12 @@ stopped — cite the commands there):
   `pare/tui/sources/fake_console.py` complete — zero
   findings; `pare/tools/static_analyze.py`
   complete — zero findings).
-- Analytical p6 pass: key-by-key drift tables across the 8 p6-surface files
+- **Analytical p6 pass — DONE, dispatch 52.** D2 finalized; D3, D4, S1 and S2
+  filed; the drift table is in
+  `docs/audit/qwen/verified/p6_config_surface.1.verified.md`. p6a's summary
+  rows are wrong for 7 of 23 keys and its `defined_in`/`referenced_in` fields
+  are EMPTY IN EVERY ROW — do not rely on them in step 5 or 6. Original scope,
+  all covered: key-by-key drift tables across the 8 p6-surface files
   (pare/config.py, .env.example, deploy units, bench units, installed user
   unit + drop-in, docker-compose.override.yml); finalizes D1; workers.yaml
   trust-anchor claims verified in-session (its comments: trust anchor,

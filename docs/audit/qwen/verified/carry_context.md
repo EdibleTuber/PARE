@@ -763,6 +763,107 @@ pass the keys (`tools.py:63`; `:117-118` AND `:124-125`; `:133`). The point is t
 reviewer's reasoning would not have distinguished them. A reachability argument has to
 be made at the call sites, never from the signature of the thing being called.
 
+### S2 [S][Medium] — the documented `.env` path is dead (dispatch 52)
+
+Nothing in PARE reads `.env`. Repo-wide grep over `*.py`/`*.toml`/`*.cfg`/`*.service`/
+`*.sh` for `dotenv|load_env|read_env|\.env\b` → ZERO hits outside `docs/audit/`.
+`python-dotenv 1.2.4` IS installed but only as a transitive dep of
+`pydantic_settings`/`mcp`/`uvicorn`/`magika`; nothing in PARE or installed `agent_core`
+imports it. The loader reads the process environment only
+(`agent_core/config.py:93-95`). `QUICKSTART.md:56-58` ("## 3. Configure") instructs
+`cp .env.example .env` / `$EDITOR .env`; `:61-67` names three "Minimum to set" keys;
+`:77-82` is `source .venv/bin/activate` / `python -m pare` with nothing exporting the
+file. The only startup log is `agent_core/daemon.py:76` `"agent %s listening on %s"` —
+exactly the success line `QUICKSTART.md:84` promises.
+
+Medium, not Low: `PARE_COLLECTION_ID` fails silently (RAG returns nothing, reads as
+"the vault has no answer") while the other two fail loudly per request, and the finding
+SUBSUMES D2 — the problem is not 8 undocumented keys but that the 15 documented ones
+are inert too.
+
+### S1 [S][Low], D3 [D][Low], D4 [D][Low] — also dispatch 52
+
+- **S1** — the manager token reaches the daemon only via the host-only drop-in
+  `~/.config/systemd/user/pare-daemon.service.d/manager-token.conf`
+  (`EnvironmentFile=/home/edible/.config/llama/token.env`), which is not in the repo and
+  documented nowhere in it. `deploy/systemd/pare-daemon.service` supplies only `:32`
+  `PARE_ARCTICBASE_URL` and `:34` `PYTHONUNBUFFERED`. First S-class finding.
+- **D3** — `.env.example:5` ships the superseded `BaseConfig` model default.
+- **D4** — `.env.example:7`'s "read-only" vault comment is false; five managers write
+  there (`agent_core/runtime.py:90-102`).
+
+Null results recorded so they are not re-investigated: the installed unit is
+BYTE-IDENTICAL to the repo unit (`diff -u` exit 0), and `token.env` is mode 0600 with
+three keys. Both correct.
+
+### REUSABLE — a dormant defect can be MASKED by another, and that fixes the order
+
+Dispatch 52's five findings are not independent and the reviewer filed them as if they
+were. D3 (wrong model value) and D4 (wrong vault path, pointing at
+`/home/edible/pal-vault-prod` which does not exist) have NO EFFECT today for exactly
+one reason: the file they live in is never read (S2). Adding a dotenv loader to "fix"
+S2 makes both live in the same commit.
+
+RULE: before recommending a fix, ask what the broken thing is currently preventing. A
+defect that makes other defects unreachable is load-bearing, and repairing it first
+converts dormant documentation errors into behaviour change. State the ordering in the
+finding, not just the findings.
+
+### REUSABLE — the rotting-literal class has a third mechanism: a shadowed default
+
+W7 was a mechanism claim wrong when written. W8 and W9 were line numbers broken by a
+change in another repo. D3 is neither: `.env.example:5` was EXACT when written —
+`git show 41f8fa8:pare/config.py` shows `PAREConfig` carried only `apk_re_agents_url`
+at the time, so the effective `model` default came from `BaseConfig`
+(`agent_core/config.py:31`, still `"Qwen3.5-35B-A3B-Q4_K_M"` today) and the file matched
+it. PARE later added its own `model` at `pare/config.py:30`, SHADOWING the parent, and
+the mirror was never revisited.
+
+So the class now has three mechanisms: wrong-when-written, coordinate drift, and
+**value drift by shadowing**. The third is the hardest to see, because nothing in
+either file changed — a field appeared in a subclass. When checking a documented value
+against code, check whether the field is inherited and whether the subclass overrides
+it; comparing against the first definition found is not enough.
+
+### REUSABLE — a recovery method can be blind to exactly the rows worth having
+
+Synthesis reported 17 p6a summary rows to the session. There are **23**. The method was
+`reflow.reassemble`'s `other` bucket plus a trailing-comma repair, and it structurally
+cannot see a row whose `defaults_differ` is `[]` — an empty list has no trailing comma,
+so such rows never enter `other`. It silently dropped the six rows that did not need
+the repair, and those six were the interesting subset (six of the eight undocumented
+keys, and all six turned out to be p6a errors).
+
+Correct method: group the `not_json` fragments by `summary_key`, strip trailing commas,
+and use `json.JSONDecoder().raw_decode` so each group stops at its own closing brace.
+23 of 23 parse.
+
+FOURTH broken-ruler instance of this audit, after `mkbrief.py`, `sweep_rejects.py` and
+X6's own citations. The pattern is always the same shape: a filter defined by the
+defect it repairs cannot see the instances that lack the defect. When a recovery or
+sweep is keyed on a symptom, measure the population independently of that symptom.
+
+### p6a is wrong for 7 of 23 keys, and two of its summary fields are dead
+
+Measured by synthesis from the correctly reconstructed 23 rows:
+
+- 16 single-default, of which **`PARE_PROJECT_MARKER` is wrong** — it reports only
+  `BaseConfig`'s `None` (`agent_core/config.py:46`) and misses `pare/config.py:42`
+  `".pare"`, the effective value, pinned at `tests/test_agent_capture_wiring.py:17`.
+  Found by the dispatch-52 reviewer answering the brief's inverse check.
+- 1 two-default: `PARE_MODEL` → D3.
+- 6 with `defaults_differ: []`, and **all six are wrong** — every one of those keys has
+  a default in source: `context_window_tokens` (`agent_core/config.py:34`),
+  `manager_token` (`:47`), `enable_apk_re_agents` (`pare/config.py:37`),
+  `workers_yaml_path` (`:38`), `audit_dir` (`:39-41`), `arcticbase_url` (`:48`).
+- `defined_in` and `referenced_in` are `[]` in **all 23** rows. Two of the five summary
+  fields carry no information anywhere in the pass.
+
+CONSEQUENCE for steps 5 and 6: do not treat a p6a summary row as evidence. It is a
+starting point for a source read, nothing more. This extends the established p4 rule
+("an empty p4 is NOT evidence that a file performs no I/O") to p6: a single-element or
+empty `defaults_differ` is NOT evidence about the number of definition sites.
+
 ## Reusable cross-file facts (verbatim from the archive)
 
 These are the facts later dispatches have actually needed. Blocks from
