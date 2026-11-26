@@ -784,8 +784,16 @@ MECHANISM AND ITS CONCLUSION, and it is a blocker on closing the audit:
   dispatch 38". Run `.venv/bin/python docs/audit/qwen/sweep_rejects.py` for
   the live numbers — at the time of writing: 247 `quote_mismatch` rows, of
   which 222 are deduped against kept leads AND locatable to a source span,
-  across 11 source files. The concentration is in `pare/agent.py` (105) and
-  `pare/tui/app.py` (96) — 201 of the 222 — and BOTH ARE CLOSED FILES.
+  across 11 source files. The concentration is in `pare/agent.py` and
+  `pare/tui/app.py`, which hold the large majority between them, and BOTH ARE
+  CLOSED FILES. **Per-file literals are deliberately not repeated here** — the
+  earlier text said "(105)" and "(96) — 201 of the 222", and the step-8 pass
+  (2026-11-26) re-ran the sweep and measured `pare/agent.py` at
+  `quote_mismatch=103 (locatable=96)` and `pare/tui/app.py` at
+  `quote_mismatch=96 (locatable=95)`. The 222 total reproduced exactly; the
+  per-file split had drifted, and a sentence that already defers to a command
+  should not also carry literals that rot beside it. The sweep prints the split
+  per file — read it there.
   `pare/tui/app.py` was closed with ZERO FINDINGS (dispatches 6–9), and X6
   and W6 were both later proven live in it, which is independent
   corroboration that a closed file can hold real defects.
