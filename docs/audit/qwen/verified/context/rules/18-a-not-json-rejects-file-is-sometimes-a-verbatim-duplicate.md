@@ -15,6 +15,3 @@ reassemble and set-compare per file.
 `quote_mismatch` is NOT like this. Those rows are complete lead objects that failed only
 the single-line citation gate; they are never duplicates of accepted rows, and the
 222-lead measurement over p1–p5 stands.
-
-
-## Dispatch 52 — the p6 analytical pass (config surface)

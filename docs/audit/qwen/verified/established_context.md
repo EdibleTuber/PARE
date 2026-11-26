@@ -1036,6 +1036,74 @@ cause. The fix is right regardless — it buys back 16k tokens per dispatch and
 removes an input that grows without bound — but do not record it as a solved
 root cause.
 
+### X7 [X][High] — the unquoted retrieval line (step 7a)
+
+`pare/agent.py:907` splices a worker-controlled `path` into a shell command the
+documented workflow asks the operator to paste. Full chain in `findings.md`; every link
+re-verified against the repo by synthesis, because the step-7a reviewer had no shell
+(its access was denied) and everything it reported was source-derived.
+
+The vector is `path` ALONE. `host` is daemon-substituted from `spec.artifact_host`
+(docstring, `pare/agent.py:874`), which `tests/test_publish_artifact_descriptor.py:45-46`
+records as deliberate. `path` is the worker's claim and passes validation.
+
+### REUSABLE — security prose that stresses the subtler hazard can displace the obvious one
+
+This is the mechanism behind X7 and it is the most transferable thing step 7a produced.
+
+Two documents explain the artifact retrieval hazard carefully and at length:
+
+- `agent_core/workers/artifacts.py:176-187` — "Building an argv list and calling
+  shlex.quote are NOT sufficient on their own -- they protect the operator's LOCAL
+  shell only", then prescribes an SFTP-mode transfer, because under legacy `scp -O`
+  the REMOTE shell re-parses the path.
+- `docs/superpowers/specs/2026-09-12-artifact-wiring-design.md:221-226` — the same
+  argument, same conclusion.
+
+Both are CORRECT. The implementation then adopted the prescribed remedy — default-mode
+`scp`, no `-O`, so the remote half genuinely is handled — and applied no quoting at
+all. "Quoting protects the local shell only" states that quoting is INSUFFICIENT.
+Neither document ever says it is still NECESSARY. The emphasis on the subtler hazard
+displaced the obvious one, and the result is local command injection in the shipped
+line.
+
+RULE: when documentation argues that a well-known mitigation is insufficient, check
+whether the code dropped it entirely. The more carefully a document explains why the
+obvious defence is not enough, the likelier an implementer reads it as "not needed".
+Look for the pattern wherever a security comment says "X is not sufficient" without
+also saying "do X anyway" — and when writing such a comment, say both.
+
+### REUSABLE — a pin built from a benign fixture cannot see the fix it is pinning
+
+`tests/test_publish_artifact_descriptor.py:68` pins
+`EXPECTED_RETRIEVAL = f"scp {DESCRIPTOR['host']}:{DESCRIPTOR['path']} ."` against the
+path `/mnt/bench-store/dump.bin` (`:49`). `shlex.quote` is the IDENTITY function on
+that string. So the pin passes against the defective code AND against the corrected
+code, and no test in `tests/` builds the line from a metacharacter path.
+
+This is the "assertion made vacuous by test setup" shape the project's own rules warn
+about, in its most deceptive form: the test is not weak-looking, it pins an exact
+string, and it covers the right function. The fixture is what makes it blind.
+
+RULE: for any test pinning the output of a quoting, escaping or sanitising step, check
+that the fixture actually EXERCISES the transformation. If the transformation is the
+identity on the fixture, the pin tests the concatenation and nothing else. It belongs
+with the broken-ruler instances (`mkbrief.py`, `sweep_rejects.py`, X6's citations, the
+p6a summary-row recovery) — a check that cannot see the class it exists to protect.
+
+### X6's fix scope is larger than X6 says
+
+Recorded as `X6-SCOPE` in `findings.md`. X6's fix site is the TUI chokepoint
+(`pare/tui/app.py:744`), but `pare/commands/snapshot.py` and
+`pare/commands/_snapshot_render.py` call NO sanitiser at all (measured: grep for
+`sanitize|for_display|_UNSAFE` across both returns nothing). Fixing X6 as filed leaves
+the CLI `/snapshot` table raw. X5 names four commands; `/snapshot` is a fifth surface
+neither covers.
+
+RULE for step 8: when a finding declares itself "the class", re-measure the class
+before scoping its fix. X6 said "exactly ONE chokepoint" and meant it about the TUI;
+read as a statement about PARE it is wrong, and the fix would have been scoped to it.
+
 ## Ruled-out rulings (append as dispatches complete)
 
 pare/agent.py (dispatch 1, task 1/5 — 84 leads: p1:1-3, p2:1-32, p3:1-49;

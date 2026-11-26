@@ -54,9 +54,16 @@ assert not dup, f"duplicate finding ids: {dup}"
 # ---- 2. the archive: ### blocks, matched to the ids they name -----------
 arc = (ROOT / "qwen/verified/established_context.md").read_text().splitlines()
 heads = [i for i, l in enumerate(arc) if l.startswith("### ")]
+# A block ends at the next ### OR at the next LEVEL-2 heading, whichever comes
+# first. Without the level-2 stop, a ### that is the last one before a new ##
+# section swallows everything up to the next ### thousands of lines later --
+# observed: X6.md came out at 4099 lines.
+stops = sorted(set(heads) | {i for i, l in enumerate(arc)
+                             if l.startswith("## ") and not l.startswith("### ")})
 blocks = []
 for k, i in enumerate(heads):
-    end = heads[k + 1] if k + 1 < len(heads) else len(arc)
+    later = [s for s in stops if s > i]
+    end = later[0] if later else len(arc)
     while end > i and not arc[end - 1].strip():
         end -= 1
     blocks.append((arc[i][4:].strip(), arc[i:end]))

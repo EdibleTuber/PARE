@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **39** — 4 High, 5 Medium, 30 Low
+Findings: **40** — 5 High, 5 Medium, 30 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -66,6 +66,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **X4** [High] `context/X4.md` — The approval modal's TITLE line interpolates request.worker and request.tool RAW into a Static…
 - **X5** [High] `context/X5.md` — Device-supplied strings reach the operator's terminal with raw escape bytes intact.
 - **X6** [High] `context/X6.md` — The CLASS behind X5, found by the step-8 cross-file sweep.
+- **X7** [High] `context/X7.md` — THE RETRIEVAL LINE IS AN UNQUOTED SHELL COMMAND BUILT FROM A WORKER-CONTROLLED PATH, AND THE D…
 - **X2** [Low] `context/X2.md` — _UNSAFE (sanitize.py:15) preserves \n and \t, and clip_args reuses it, so a newline in an argu…
 - **X3** [Low] `context/X3.md` — U+202A–U+202E and U+2066–U+2069 are above the regex's \x9f ceiling and survive BOTH clip_args …
 
@@ -88,9 +89,11 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/13-do-not-name-the-finding-shape-you-expect-three-instances-now.md` — DO NOT NAME THE FINDING SHAPE YOU EXPECT. Three instances now.
 - `context/rules/14-a-correct-cross-repo-literal-is-not-a-finding-it-is-fix-scop.md` — a correct cross-repo literal is not a finding, it is fix scope
 - `context/rules/15-the-reviewer-s-context-window-is-131072-tokens-budget-it.md` — the reviewer's context window is 131072 tokens; budget it
-- `context/rules/16-a-not-json-rejects-file-is-sometimes-a-verbatim-duplicate.md` — a `not_json` rejects file is sometimes a verbatim duplicate
+- `context/rules/16-security-prose-that-stresses-the-subtler-hazard-can-displace.md` — security prose that stresses the subtler hazard can displace the obvious one
+- `context/rules/17-a-pin-built-from-a-benign-fixture-cannot-see-the-fix-it-is-p.md` — a pin built from a benign fixture cannot see the fix it is pinning
+- `context/rules/18-a-not-json-rejects-file-is-sometimes-a-verbatim-duplicate.md` — a `not_json` rejects file is sometimes a verbatim duplicate
 
 ## Verified reports (per-file rulings; open on demand)
 
-57 reports in `docs/audit/qwen/verified/`. Open one only to
+58 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
