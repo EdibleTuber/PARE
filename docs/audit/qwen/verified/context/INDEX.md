@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **53** — 5 High, 8 Medium, 40 Low
+Findings: **55** — 5 High, 8 Medium, 42 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -35,6 +35,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **Q8** [Low] `context/Q8.md` — capture_gaps: list is a BARE list — the only unparameterised annotation among ConsoleSlice's s…
 - **Q10** [Low] `context/Q10.md` — tests/test_tui_approval.py:150 asserts ticks >= expected * 0.7 where expected = elapsed / _POL…
 - **Q11** [Low] `context/Q11.md` — Four of the five live-ArcticBase tests read PARE_ARCTICBASE_URL with default http://127.0.0.1:…
+- **Q12** [Low] `context/Q12.md` — EVERY pare-cli LAUNCH OUTSIDE A PROJECT PERMANENTLY ADDS A WRITER THREAD, AN SQLITE CONNECTION…
 
 ## D — config and docs drift
 
@@ -74,6 +75,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **W16** [Low] `context/W16.md` — THE AUDIT LOG MODULE'S DOCSTRING DESCRIBES A LAYOUT PARE HAS NEVER HAD, AND IT IS THE FIRST PL…
 - **W17** [Low] `context/W17.md` — AN AUDIT FIELD'S DOCSTRING PROMISES REDACTION THAT EXISTS NOWHERE IN EITHER REPO.
 - **W18** [Low] `context/W18.md` — THE SYSTEM PROMPT TELLS THE MODEL TO CALL SEVEN TOOLS BY NAMES THAT DO NOT EXIST, ELEVEN TIMES…
+- **W19** [Low] `context/W19.md` — THE HEARTBEAT PUBLISHES ONE active_slug FOR A DAEMON EXPLICITLY DESIGNED TO SERVE SEVERAL PROJ…
 
 ## X — security
 
@@ -116,8 +118,12 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/24-a-prohibition-in-the-questions-does-not-bind-the-findings-bl.md` — a prohibition in the questions does not bind the findings block
 - `context/rules/25-a-stub-value-is-a-thread-read-what-the-field-was-for.md` — a stub value is a thread; read what the field was FOR
 - `context/rules/26-enumerating-destinations-caps-the-search-at-your-enumeration.md` — enumerating destinations caps the search at your enumeration
+- `context/rules/27-a-file-mode-is-not-an-exposure-measure-the-traversal-chain.md` — a file mode is not an exposure; measure the traversal chain
+- `context/rules/28-a-timeout-is-not-a-cost-measure-one-before-multiplying-it.md` — a timeout is not a cost; measure one before multiplying it
+- `context/rules/29-fully-adjudicated-is-scoped-to-the-questions-that-were-asked.md` — "fully adjudicated" is scoped to the questions that were asked
+- `context/rules/30-check-that-the-documented-rationale-addresses-your-gap.md` — check that the documented rationale addresses YOUR gap
 
 ## Verified reports (per-file rulings; open on demand)
 
-65 reports in `docs/audit/qwen/verified/`. Open one only to
+66 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.

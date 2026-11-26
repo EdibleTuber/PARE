@@ -6004,3 +6004,118 @@ appear in `system.md` and are neither frida tools nor in PARE's declarative set.
 `search_vault` is referenced in `agent_core/tools/_framework.py` and `_shell.py`.
 Whether the prompt names these three correctly is open — W18's census boundary says
 so explicitly rather than implying coverage.
+
+### REUSABLE — a file mode is not an exposure; measure the traversal chain
+
+A permission bit on the leaf says what the leaf permits. It does not say who can
+reach the leaf. `-rw-rw-r--` is only world-readable if every directory above it
+grants `x` to other, and one `750` anywhere in the chain closes the whole branch
+no matter how permissive everything below it is.
+
+**Measured instance (2026-11-26).** S5 was filed with the audit log's modes
+correctly measured — `775` on the directory, `0664` on each day's file — and
+concluded both "group-writable" and "world-readable". The group half holds. The
+world half does not: the chain is `/home` `755` -> **`/home/edible` `750`** ->
+`.local` `775` -> `.local/share` `775` -> `pare` `775` -> `audit` `775`. Other
+has no `x` on `$HOME`, so no second user reaches the directory at all. The leaf
+mode was right and the exposure claim drawn from it was one hop too wide.
+
+**The habit.** When filing or re-adjudicating any finding whose severity rests on
+who can read or write a path, `stat` EVERY component from `/` down, not just the
+target, and put the chain in the row. Two numbers decide a permissions finding:
+the leaf's mode and the narrowest `x` above it. Reporting the first without the
+second is how a correct measurement produces an overstated conclusion — the same
+shape as rule 20's over-reporting case, but sourced from a real measurement
+rather than a bad filter, which makes it harder to spot.
+
+**Corollary for secrets.** The reverse also holds and is worth stating: a `0600`
+file under a `771` directory is still protected by its own mode, but it is
+protected by ONE bit. `~/.config/llama` is `700` and `token.env` is `600` — two
+independent barriers, which is why that one is clean rather than merely lucky.
+
+### REUSABLE — a timeout is not a cost; measure one before multiplying it
+
+`join(timeout=5.0)` costs five seconds only when the thing it waits on is
+stuck. A healthy wait costs the drain, which may be microseconds. So any
+severity argument of the form "N items x T timeout = N*T" is an arithmetic
+claim about a pathological case presented as a normal one, and it is cheap to
+check.
+
+**Measured instance (step 3c, 2026-11-26).** The reviewer filed
+`agent_core/capture/store.py:262` `self._writer_thread.join(timeout=5.0)` as
+blocking the loop "up to N*5 seconds" with N cached stores. Measured:
+`close_all()` over **21 healthy stores = 40ms** — about 1.9ms each, three
+orders of magnitude off. The 5s is reached only by a writer thread that does
+not answer `_SHUTDOWN`, and when that happens the code logs it (`:263-267`).
+
+**The second half of the ruling, which matters more than the arithmetic.** The
+blocking join is not a defect at all: it IS the durability guarantee. The
+spec's R4 requires that a failed write never be silent, and
+`pare/capture_store.py:107-119` explains that this only works if the call does
+not return until the commit has happened. Deferring or removing the join
+reintroduces exactly the loss it exists to prevent. **Before filing a
+synchronous wait as a defect, ask what breaks if it is removed** — a wait that
+is load-bearing for durability looks identical, in a diff, to one that is
+careless.
+
+**Corollary.** Where an external supervisor bounds the wait, measure that too
+and put it in the row: `systemctl --user show pare-daemon.service -p
+TimeoutStopUSec` → `1min 30s`, which caps the worst case regardless of N.
+
+### REUSABLE — "fully adjudicated" is scoped to the questions that were asked
+
+A file closed with zero findings is closed against the axis it was walked on,
+not against every axis. Re-opening it on a different axis is not redundant
+work and it is not a reversal of the earlier pass.
+
+**Measured instance (step 3c, 2026-11-26).** `pare/capture_store.py` was
+already fully adjudicated — 43 leads, 0 confirmed, recorded at
+`findings.md:1846-1858` — and that pass examined `:73`
+`self._cache[db_path] = store` and correctly cleared it as "a single
+synchronous-path write with no interleaving." True, and it answers whether
+concurrent tasks interleave. It does not answer whether anything is ever
+REMOVED from that dict. Q12 came out of asking the second question of a line
+the first pass had already read and cleared.
+
+**The habit.** When a step re-enters a closed file, say which axis closed it
+and which axis is now open, in the row. Async interleaving, resource
+lifecycle, permission reachability and ordering are four different walks over
+the same lines, and a clean result on one is silent about the other three.
+
+### REUSABLE — check that the documented rationale addresses YOUR gap
+
+Rule 19 says a documented accepted risk is not a finding. The failure mode of
+rule 19 is accepting a rationale that is adjacent to the gap rather than on
+it. A docstring that admits a limitation earns rule 19 only for the
+limitation it actually names.
+
+**Three instances now.** X8: `types.py:376-378` justified `session_guid="pending"`
+by citing the spec section for the injection boundary — a different feature
+from the audit field it sat on. Q12: `agent_core/capture/project.py:9-10`
+documents the per-launch PATH ("a per-launch path under xdg_state keyed by
+channel_id") and nothing documents the per-launch RETENTION of a thread and a
+connection. W19: `pare/agent.py:323-327` says `_active_slug` is "Best-effort
+by design" and then justifies only `None`-versus-dead — not ambiguity among
+several simultaneously live projects.
+
+**The test.** Read the rationale and the gap as two sentences, side by side. If
+the rationale would still be true after the gap were fixed, it was never a
+justification for the gap. All three above pass that test, which is why all
+three were filed rather than waived.
+
+**Facts for later steps (step 3c).** The ascent is
+`agent_core/capture/project.py:6-20` `resolve_capture_db`: walks `[cwd,
+*cwd.parents]` (`:14`), breaks at `$HOME` or filesystem root (`:15`), matches
+`(d / marker).is_dir()` (`:17`), returns `d/marker/"capture.db", True` (`:18`)
+or the XDG per-channel fallback `(xdg_state/captures/<channel_id>.db, False)`
+(`:19-20`). Marker defaults to `.pare` (`pare/config.py:42`). Exactly ONE lock
+on the surface: `fcntl.LOCK_EX|LOCK_NB` on `.pare/daemon.lock`
+(`pare/capture_store.py:84-87`), second holder gets a `RuntimeError` naming the
+path (`:90-93`), handle closed before the raise (`:89`). `resolve()` is
+synchronous throughout and called from `_bind_store` (`pare/agent.py:155-161`),
+a `@contextmanager` entered at `:534`, `:562`, `:576`. One store per resolved
+`db_path`, cached at `:73`, never evicted; `close_all` (`:127-136`) is the only
+release and runs once from `ashutdown` (`pare/agent.py:386`, called
+synchronously inside the async method's `finally`). Measured costs:
+`CaptureStore.open` 12.25ms cold / 0.37ms warm; `close_all` 40ms for 21 healthy
+stores; daemon `TimeoutStopUSec=1min 30s`, `Restart=always`, `RestartSec=5`.
