@@ -5595,3 +5595,95 @@ a group's membership, whether a service is reachable, whether a package is
 installed — measure the precondition and PUT THE MEASUREMENT IN THE ROW. A
 severity that rests on an unstated assumption about the host rots the moment the
 host changes, and the next reader cannot tell which way.
+
+## Step 7c-ii — the bench poweroff path (2026-11-26)
+
+Reviewer `reviewer-egpu` / `local/Qwen3.6-35B-A3B-UD-IQ4_NL_XL`, 252-line RETURN,
+exit 0, 435s; read-receipt `INDEX.md` `wc -l = 110` CORRECT; report
+`docs/audit/qwen/verified/step7cii_bench_poweroff.1.verified.md`.
+Reviewer outcome: zero findings, sixteen claims checked-and-correct, a ten-item
+list of what is verifiable only on the Pi. Synthesis outcome: the clean result
+is CONFIRMED on substance, one sub-claim REFUTED, **S4 [Low]** filed.
+
+- **THE CROSS-REPO CLAIM HOLDS, AND IT IS NOW MEASURED RATHER THAN READ.** Three
+  places in PARE assert that model-authored markdown is safe in ArcticBase's
+  un-sandboxed, same-origin iframe solely because markdown is rendered with
+  `html: False` — `bench/status_server.py:549-552`, `pare/arcticbase.py:10-14`,
+  and `specs/2026-09-06-arcticbase-artifacts-design.md:76-94`. **The register had
+  never adjudicated it** (`grep 'html: False' findings.md established_context.md`
+  → nothing before this step). Verified at ArcticBase `bbf9a7e`:
+  - CENSUS, not examples: `grep -rn 'MarkdownIt(' --include=*.py` over the repo
+    finds exactly THREE construction sites — `api/render.py:22`,
+    `api/workbenches.py:507` and `:511` — and all three pass `{"html": False,
+    ...}`. There is no fourth render path. `render.py:36` `_md = _make_md()` is
+    the module singleton used at `:205`, so the configured object is the one
+    that renders.
+  - What is `.enable`d cannot reintroduce raw HTML: `table`, `strikethrough`
+    (`render.py:22-24`) and `mdit_py_plugins.tasklists` (`:27-29`, wrapped in
+    try/except so a missing plugin degrades to literal text). Tasklists emits
+    generated `<input>`, not caller HTML.
+  - MEASURED: the config replicated verbatim and fed 20 hostile payloads — raw
+    `<script>`, `<img onerror>`, `<svg onload>`, `javascript:` links in six
+    encodings (plain, mixed-case, `&#106;`-entity, tab-split, newline-split,
+    leading-space), reference-style `javascript:` links, bare-`javascript:`
+    linkify, `data:text/html`, `data:` image src, attribute-break attempts via
+    link title and image alt, HTML comment prefix, `<iframe>`, HTML inside a
+    tasklist item and inside a table cell. **Zero produced dangerous markup**,
+    judged by an `HTMLParser` that looks for real tags, real `on*` attributes
+    and dangerous URL schemes — not substrings.
+  - CAVEAT, stated because it is the one thing not settled: tested on
+    `markdown-it-py 4.2.0` (PARE's venv). ArcticBase pins `markdown-it-py>=3.0`
+    (`backend/pyproject.toml:12`) — a floor with NO ceiling — and what is
+    installed on the ArcticBase host is not checkable from here.
+  - The no-sandbox half also holds, and is a census: exactly two `<iframe>` in
+    `frontend/src` (`lib/themed/MdViewer.svelte:32`,
+    `lib/themed/HtmlViewer.svelte:32`), and `grep -rn sandbox frontend/src`
+    returns **0**. So the PARE comments are accurate about the container too.
+- **MY OWN FIRST FILTER WAS WRONG, AND THIS IS THE SIXTH INSTANCE OF THAT CLASS.**
+  The first pass judged leakage by substring (`onerror=`, `javascript:`, `<script`)
+  and reported 8 of 13 payloads as LEAKS. All eight were ESCAPED TEXT —
+  `&lt;img src=x onerror=&quot;...` matches `onerror=` and is inert, and
+  `[click](javascript:alert(1))` left as literal text is the defence WORKING.
+  Rewritten to parse the output and judge real markup, with a true-positive
+  control (the same judge against `html: True`, which flags all three of
+  `<script>`, `onerror=` and a `javascript:` iframe src). **A security filter
+  needs a case it must FLAG as well as cases it must pass** — rule 20's inverse:
+  over-reporting is as blinding as under-reporting, because the next reader
+  cannot tell which of the eight was real.
+- **The polkit rule's ten premises are each TRUE**, verified individually
+  (reviewer's Q1, re-checked): the enclosure argument (`DEPLOY.md:52-53`),
+  `User=pare` with no TTY (`bench/systemd/pare-bench-status.service:20`), both
+  logind action ids granted (`:32-33`), `PAMName=login` on the KIOSK unit not the
+  status unit (`bench/systemd/pare-bench-kiosk.service:43` — the reviewer reasoned
+  this correctly but did not cite it; the line is now on record), the grant scoped
+  to `subject.user === "pare"` and power-off only (`:29-34`), the loopback bind
+  (`service:27-28`), and the cross-origin refusal (`status_server.py:597-603`).
+- **S4's mechanism: four unsynchronised copies of one fact.** The unit's
+  `--bind 127.0.0.1 --port 8080`, `ALLOWED_ORIGIN` at `status_server.py:539`,
+  `tests/test_bench_status.py:415`'s own hardcoded origin, and the rule file's
+  prose premise. MEASURED: no test reads the unit file, none pins `--bind`, and
+  `grep -rln polkit tests/` is empty. `test_a_same_origin_post_powers_off`
+  (`:412`) therefore passes unchanged under `--bind 0.0.0.0`, because the test
+  supplies the `Origin` header itself.
+- **The REFUTED sub-claim, and why it matters more than the verdict.** The
+  reviewer's Q3 Direction 1 said that with a wide bind "a remote attacker on the
+  network could POST to the endpoint, but their browser would send `Origin:
+  http://<attacker-site>`, which would be rejected." An attacker does not use a
+  browser. `curl` sends no `Origin`, takes the `origin is None` arm
+  (`status_server.py:560`), and halts the machine. The docstring's own
+  justification for that arm (`:556-558`, "curl-from-the-Pi is the operator, who
+  can run `systemctl poweroff` anyway") is sound ONLY while the bind is loopback —
+  so the two halves of the defence are mutually load-bearing, and only one of them
+  is a code-level check at all. **Ruling for later steps: when a report reasons
+  about an attacker, check whether it has quietly assumed a browser.** A header
+  that "a browser always sends" is absent from every non-browser client.
+- **Ruled out, not filed:** the `Origin: None` acceptance itself (documented with
+  its reasoning, rule 19 — S4 is about the unpinned precondition, not the
+  acceptance); `data:` and `javascript:` schemes reaching the frame (measured
+  blocked); the `--port`-only mismatch (a loud false negative — the operator's
+  button stops working, which is self-announcing, and it is subsumed by S4's fix).
+- **Not host-checkable, and the reviewer's Q5 list is adopted wholesale** as the
+  step-5 hand-over for the Pi (polkit rule installed and reloaded, `pare` user
+  exists and has the grant, kiosk actually running, `NoNewPrivileges`/
+  `ProtectSystem` enforced at runtime, group membership). Measured at filing:
+  `ping -c1 100.97.133.126` → 100% packet loss, so none of it was settled here.

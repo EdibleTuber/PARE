@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **46** — 5 High, 6 Medium, 35 Low
+Findings: **47** — 5 High, 6 Medium, 36 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -47,6 +47,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **S2** [Medium] `context/S2.md` — THE DOCUMENTED .env PATH IS DEAD — nothing reads .env.
 - **S3** [Medium] `context/S3.md` — THE DAEMON'S CONTROL PLANE HAS NO ACCESS CONTROL OF ITS OWN, AND THE ONLY BARRIER ON THE DEFAU…
 - **S1** [Low] `context/S1.md` — The manager token reaches the daemon ONLY through a host-only drop-in that is not in the repo …
+- **S4** [Low] `context/S4.md` — THE POLKIT RULE'S SAFETY PREMISE IS A HUMAN-VIGILANCE REQUIREMENT WITH FOUR UNSYNCHRONISED COP…
 
 ## W — docs vs code
 
@@ -106,5 +107,5 @@ Read one only if your brief names it or its title bears on your task.
 
 ## Verified reports (per-file rulings; open on demand)
 
-61 reports in `docs/audit/qwen/verified/`. Open one only to
+62 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
