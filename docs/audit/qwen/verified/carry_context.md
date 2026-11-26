@@ -1128,6 +1128,71 @@ RULE for step 8: when a finding declares itself "the class", re-measure the clas
 before scoping its fix. X6 said "exactly ONE chokepoint" and meant it about the TUI;
 read as a statement about PARE it is wrong, and the fix would have been scoped to it.
 
+### W11 [W][Low], W12 [W][Low] — step 7b-i, both found while re-adjudicating a CLEAN result
+
+W11: `workers.yaml:128` cites `risk_pool.py:386` for the gate, which is at `:513`;
+`:205` cites `:387`, a blank line, alongside `:454` and `:463` which are accurate. The
+fifth broken-ruler instance — W9's census was scoped to `pare/` and `tests/`, so a YAML
+file could not appear in it.
+
+W12: the hardware design spec's B6 says `console_send` is "pinned as
+`hardware_console_send`"; no such pin exists in `workers.yaml`. Behaviourally inert,
+because the floor is a ratchet.
+
+### REUSABLE — read one line PAST the gate; the carve-out sits next to the check
+
+Step 7b-i returned a clean result and was right about it. It traced the model's path to
+`hardware_console_send` and stopped at `risk_pool.py:513`
+(`if effective in ("high", "critical")`), concluding "the model cannot bypass this
+gate".
+
+The very next line is `:514`:
+`if effective != "critical" and self.is_session_approved(worker, tool)`. A **high** tool
+can be session-approved; a critical one cannot. So one approval covers every later call
+— and the design spec's own B6 goes further than synthesis first did:
+`record_session_approval` keys on `(worker, tool, generation)` and nothing else, so
+"every subsequent `console_send` runs unprompted **with any payload**, not the one the
+operator saw", and the model may `console_close` (low) / `console_open` (medium) a
+DIFFERENT by-id device and send to that target under the first approval.
+
+RULE: a gate's condition and its exemptions are adjacent in the source. When a review
+reports "gated at line N", read N+1 through N+10 before accepting it. The exemption is
+almost never in another function — and this one was one line down.
+
+### REUSABLE — a documented accepted risk is not a finding, even a severe one
+
+Synthesis found the session-approval consequence above and nearly filed it X-class. It
+is NOT a finding. `specs/2026-09-12-pare-hardware-mcp-design.md:124-145` (B6) decides
+the tier deliberately — "The tier encodes **persistence**, not direction"; `critical`
+"would mean a typed justification per keystroke, and the realistic outcome of that is
+the operator abandoning the tool for `picocom`" — and then states the accepted risk in
+more detail than synthesis had derived, under the heading "The accepted risk is larger
+than an earlier draft stated".
+
+RULE: before filing a design-shaped security finding, grep the specs for the component
+and read the section that decides the tier or the boundary. A spec that names the risk,
+quantifies it and accepts it converts a finding into a ruled-out ruling. The residue is
+usually a DOCUMENTATION defect nearby — here, B6's claim of a pin that does not exist
+(W12) — which is what to file instead.
+
+### REUSABLE — my own filters keep hiding the class they are meant to measure
+
+Third instance in one session, after `mkbrief.py`, `sweep_rejects.py`, X6's citations
+and the p6a recovery:
+
+1. The strict row regex `^\| ([AOQDSWXI])(\d+) \|` counted 38 findings against 39,
+   because `D2`'s ID cell read `| D2 (FINALIZED by dispatch 52) |`.
+2. `pgrep -f 'opencode run --agent'` matched the harness's own `bash -c` wrapper,
+   whose command line contains the script's text — so `dispatch.sh`'s serial guard
+   refused on behalf of the launcher asking it.
+3. `grep -rn 'risk_pool\.py:[0-9]' | grep -vE '\.py:'`, meant to isolate non-Python
+   citations, returned ZERO — because the citation itself contains `.py:`, so the
+   filter stripped every line including the YAML ones it existed to find.
+
+RULE: a filter defined by the thing it excludes must be tested against a case it is
+supposed to KEEP, not only against the output looking plausible. All three printed a
+clean, believable number. Two were caught only because another measurement disagreed.
+
 ## Reusable cross-file facts (verbatim from the archive)
 
 These are the facts later dispatches have actually needed. Blocks from

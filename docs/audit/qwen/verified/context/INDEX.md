@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **40** — 5 High, 5 Medium, 30 Low
+Findings: **42** — 5 High, 5 Medium, 32 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -59,6 +59,8 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **W8** [Low] `context/W8.md` — EVERY cross-repo line citation into the WORKER KIT was EXACT WHEN WRITTEN and has since drifte…
 - **W9** [Low] `context/W9.md` — FIVE citations into installed agent_core are stale, ALL FIVE were EXACT WHEN WRITTEN, and ONE …
 - **W10** [Low] `context/W10.md` — README.md:41 heads a section "Two guards, because prose alone won't hold the model to it" and …
+- **W11** [Low] `context/W11.md` — LIVE CONFIG CARRIES STALE risk_pool.py CITATIONS, AND W9's CENSUS COULD NOT SEE THEM.
+- **W12** [Low] `context/W12.md` — The hardware design spec asserts a pin that does not exist.
 
 ## X — security
 
@@ -91,7 +93,10 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/15-the-reviewer-s-context-window-is-131072-tokens-budget-it.md` — the reviewer's context window is 131072 tokens; budget it
 - `context/rules/16-security-prose-that-stresses-the-subtler-hazard-can-displace.md` — security prose that stresses the subtler hazard can displace the obvious one
 - `context/rules/17-a-pin-built-from-a-benign-fixture-cannot-see-the-fix-it-is-p.md` — a pin built from a benign fixture cannot see the fix it is pinning
-- `context/rules/18-a-not-json-rejects-file-is-sometimes-a-verbatim-duplicate.md` — a `not_json` rejects file is sometimes a verbatim duplicate
+- `context/rules/18-read-one-line-past-the-gate-the-carve-out-sits-next-to-the-c.md` — read one line PAST the gate; the carve-out sits next to the check
+- `context/rules/19-a-documented-accepted-risk-is-not-a-finding-even-a-severe-on.md` — a documented accepted risk is not a finding, even a severe one
+- `context/rules/20-my-own-filters-keep-hiding-the-class-they-are-meant-to-measu.md` — my own filters keep hiding the class they are meant to measure
+- `context/rules/21-a-not-json-rejects-file-is-sometimes-a-verbatim-duplicate.md` — a `not_json` rejects file is sometimes a verbatim duplicate
 
 ## Verified reports (per-file rulings; open on demand)
 
