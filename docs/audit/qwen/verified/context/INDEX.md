@@ -125,8 +125,9 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/30-check-that-the-documented-rationale-addresses-your-gap.md` — check that the documented rationale addresses YOUR gap
 - `context/rules/31-a-race-is-a-finding-only-if-an-implementation-exists-that-la.md` — a race is a finding only if an implementation exists that lacks it
 - `context/rules/32-follow-the-adversary-a-comment-names.md` — follow the adversary a comment names
+- `context/rules/33-hand-it-to-synthesis-must-name-what-is-still-the-reviewer-s-.md` — "hand it to synthesis" must name what is still the reviewer's job
 
 ## Verified reports (per-file rulings; open on demand)
 
-67 reports in `docs/audit/qwen/verified/`. Open one only to
+68 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
