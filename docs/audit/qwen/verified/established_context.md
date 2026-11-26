@@ -687,6 +687,70 @@ finding that widens a class, re-read the earlier findings in that class and chec
 whether the new measurement falsifies a scope claim in one of them. A rotting literal
 inside the finding about rotting literals is the one this audit cannot afford.
 
+### CORRECTION to X6 [X][High] — its citations were wrong (dispatch 46)
+
+X6's substance stands: `pare/tui/app.py` has exactly ONE chokepoint for everything
+operator-visible in the chat transcript, it has two sinks, neither sanitises, and the
+fix belongs inside that funnel. Its COORDINATES were wrong in two places.
+
+| line | what it actually is |
+|---|---|
+| `:730` | `def _write_transcript(self, text)` — entry point (was cited correctly) |
+| `:736` | `def _write_entry(self, content)` — **the chokepoint** (X6 said `:737`, which is the `try:`) |
+| `:741` | `if isinstance(content, RichMarkdown):` |
+| `:742` | `log.write(content, expand=True)` — Markdown sink |
+| `:744` | `log.write(content)` — **plain sink** (X6 attributed this to `:751`) |
+| `:749` / `:751` | inside `_commit`, the CALLER that selects each branch |
+
+`:751` contains no `log.write`. Anyone following X6's old coordinates to apply its fix
+landed in `_commit`, one function past where the fix belongs. Corrected in
+`findings.md`. X5's citations were re-checked in the same pass and are correct.
+
+Found only because the dispatch-46 reviewer cited X6 as "`app.py:737`", which did not
+match this register's `:751`, so synthesis read the file. **Two different wrong numbers
+disagreeing is what exposed it; one wrong number would have passed.**
+
+### REUSABLE — a finding whose body says "nothing is wrong" is not a finding
+
+Dispatch 46's reviewer filed three `[Q][Low]` findings, each ending with the sentence
+"Nothing beyond W5 is wrong at this site." They were the three hand-transcribed p4
+leads being CONFIRMED — genuine external HTTP effects, each correctly guarded by
+`data.get("error")`. A verified external effect that is handled is an INVENTORY FACT.
+The ruling is ruled-out.
+
+The structural tell was the tally: the reviewer listed three findings under "Confirmed"
+and in the same summary wrote "Ruled out: 6 leads (… 3 p4 hand-transcribed confirmed as
+findings …)". Six leads cannot be ruled out while three of them are findings. When a
+RETURN's counts do not close, read the classifications before the evidence.
+
+### REUSABLE — do not headline an inventory correction in a brief
+
+Synthesis invited dispatch 46's error. The brief said "p4 `{"none": true}` is WRONG
+here, for the third time" and then listed the three sites as established HTTP effects.
+That frames an inventory correction as the dispatch's discovery, and a reviewer
+reasonably converts a discovery into a filing.
+
+This is the SECOND time: at dispatch 48 the same shape produced a reviewer filing p4's
+label defect as `[D][Low]`, because the brief called it "a finding about the inventory".
+
+RULE: an inventory correction goes in the brief's SETTLED block, phrased as "this is
+established context, it is NOT a finding, and it must not be filed as one". Never in
+the task or the questions.
+
+### REUSABLE — a claim about a helper is not a claim about its callers
+
+Dispatch 46's reviewer ruled out the None-rendering path because "worker `_ok()`
+always includes these keys in success responses". It does not. `_ok` is
+`def _ok(summary: str, **extra: Any)` returning `json.dumps({"summary": summary, **extra})`
+(`pare-frida-mcp/src/pare_frida_mcp/tools.py:26-29`) — it guarantees `summary` and
+nothing else. Whatever else appears is passed by the caller.
+
+The conclusion survived, because synthesis checked all three call sites and they do
+pass the keys (`tools.py:63`; `:117-118` AND `:124-125`; `:133`). The point is that
+`attach` has TWO success paths — live-session reuse and fresh attach — and the
+reviewer's reasoning would not have distinguished them. A reachability argument has to
+be made at the call sites, never from the signature of the thing being called.
+
 ## Ruled-out rulings (append as dispatches complete)
 
 pare/agent.py (dispatch 1, task 1/5 — 84 leads: p1:1-3, p2:1-32, p3:1-49;
@@ -4723,3 +4787,79 @@ filed, BOTH from brief questions; ALL 10 LEADS RULED OUT:
   `approved = bool(justification) if self.is_critical else True` conversion at
   `approval.py:126` is code-checked only. A test-coverage observation for step 4, not
   a defect — the code is correct today and no lead points at it.
+
+
+## Dispatch 46 — pare/commands/frida_actions.py (6 leads, all ruled out, zero findings)
+
+- p5:17 — `Select`'s description vs worker `select_device`
+  (`pare-frida-mcp/src/pare_frida_mcp/tools.py:60-65`), which returns `id`/`name`/`type`.
+  Consistent.
+- p5:35 — `Attach`'s description vs worker `attach` (`tools.py:95-121`), which handles
+  both pid and name targets. Consistent.
+- p5:56 — "Detach a session and tear down its state" is TRUE across the library
+  boundary: `tools.py:130-138` calls `MANAGER.detach(sid)` at `:133`;
+  `core/sessions.py:115-129` pops the session at `:122`, swallows a dead-session
+  `fs.detach()` at `:124-128`, and flushes at `:129`. The worker's own docstring
+  (`sessions.py:118-120`) says "we swallow it and tear down our own state regardless".
+  The p5 verdict `cannot_tell_from_this_file` is a scope artifact of the extractor's
+  within-file boundary, not genuine uncertainty. **The reviewer followed the chain into
+  the worker repo rather than answering from the PARE side — it did NOT repeat the
+  dispatch-43 worker-delegation error.**
+- p4-hand:24 / :45 / :63 — all three are genuine external HTTP effects through
+  `_frida.call` (`pare/commands/_frida.py:48` →
+  `ctx.agent.tool_pool.call_tool(WORKER, ...)` → `http://100.68.47.23:9101/mcp`,
+  `workers.yaml:63`), and all three are guarded by `data.get("error")` at `:25`, `:46`
+  and `:64`. The residual risk is W5 (`_frida.py:36-39` docstring vs the `json.loads`
+  at `:52` guarded only by `except (json.JSONDecodeError, ValueError)` at `:53`), which
+  is already filed. **Inventory facts, not defects — the reviewer's three `[Q][Low]`
+  filings on these sites are REFUTED.**
+
+### Not findings, recorded so they are not re-raised
+
+- `Attach` (`:38`) uses `raw_args.split()` where `Select` (`:20`) and `Detach` (`:59`)
+  use `raw_args.strip()` plus an empty check. `split()` cannot yield an empty first
+  element, so `Attach` has no hole the other two close. No validation gap.
+- The None-rendering path (`data.get()` → literal "None" in the f-strings at `:29`,
+  `:50`, `:67`) is unreachable on every worker success path. See the reusable fact on
+  helpers vs callers for why the reviewer's reasoning for this was wrong even though
+  the conclusion holds.
+
+### Dispatch mechanics — the audit's first hang
+
+The first launch ran 6h32m and produced nothing. Signature, measured 2026-11-26 01:15
+against a launch at 2026-11-25 18:44:13: pid alive in state `Sl`, parked in `ep_poll`,
+**0.0% CPU**, return file **0 bytes with mtime equal to launch time**, one open socket
+fd, and both of its connections to the egpu server on `:8084` in **TIME_WAIT** with
+nothing ESTABLISHED. Both llama-servers answered `{"status":"ok"}` and the concurrent
+dispatch 52 held a live socket to `:8081` and was producing output, so the servers were
+not at fault.
+
+THE DISCRIMINATING MEASUREMENT IS ZERO BYTES WRITTEN. `opencode run` streams to stdout
+— dispatch 51 had 34 KB on disk before it exited — so an empty return file after hours
+is a hang, not buffering. Do not wait longer; stop and relaunch.
+
+RULE for a relaunch: the d44 rule says relaunch the UNCHANGED brief, and "unchanged"
+needs two checks first. (1) Re-patch the brief's measured numbers — d46's still carried
+`HEAD 38699c8` and "confirm its length is 696 lines" from before the compaction
+boundary, and relaunching verbatim would have handed the reviewer two false facts to
+confirm. (2) Check whether the lead set needs regenerating if the tooling changed since
+launch. Here it did not: `p5_claims__pare_commands_frida_actions.rejects.jsonl` holds 27
+lines, all `not_json`, which `reflow.reassemble` turns into exactly the 3 accepted leads
+— a verbatim duplicate, 0 new, 0 `other`, and no `quote_mismatch` rows at all.
+
+### REUSABLE — a `not_json` rejects file is sometimes a verbatim duplicate
+
+Two measured this session. `p5_claims__pare_commands_frida_actions.rejects.jsonl`: 27
+lines → exactly the 3 accepted leads. `p6a_code.rejects.jsonl`: 1650 lines → exactly
+185 objects that are an EXACT SET-MATCH for the 185 accepted rows (compared on
+key/file/line/role/value; 0 only-in-rejects, 0 only-in-accepted).
+
+So a large `not_json` rejects file is not by itself evidence of lost content — in these
+cases the model emitted pretty-printed JSON, the harness rejected it line by line, and
+then it re-emitted the same rows compactly. The recovery backlog is therefore narrower
+in some files than a raw reject count suggests, and the only way to know which is to
+reassemble and set-compare per file.
+
+`quote_mismatch` is NOT like this. Those rows are complete lead objects that failed only
+the single-line citation gate; they are never duplicates of accepted rows, and the
+222-lead measurement over p1–p5 stands.
