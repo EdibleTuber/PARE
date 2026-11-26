@@ -1,0 +1,4078 @@
+# REUSABLE — the reviewer's context window is 131072 tokens; budget it
+
+
+MEASURED, not inferred. The local servers report `n_ctx: 131072` on
+`/slots`. Step 7b's prompt reached **79059 tokens** — 60% of the window spent
+before the reviewer wrote a word — and it hung: the server showed
+`is_processing: false` with `n_prompt_tokens_processed: 0`, the client held no
+socket at all, GPU 1 sat at 0% with the model resident, and the dispatch
+produced ZERO bytes in an hour before synthesis stopped it. Dispatch 46 hung
+the same way for 6h32m. Two hangs, one cause shape.
+
+The driver was the context protocol, not the brief. Every dispatch was told to
+read `carry_context.md` IN FULL and confirm its `wc -l`, and that file grows
+with every dispatch closed: 1048 -> 1213 -> 1285 -> 1343 -> 1355 lines, 84 KB
+/ ~23k tokens. The audit's own accumulated output had become the largest input
+to each dispatch, and it grows monotonically — so the protocol was guaranteed
+to fail eventually, and did.
+
+**The fix: context is written finding by finding.** `docs/audit/qwen/mkctx.py`
+generates `verified/context/<ID>.md`, one self-contained file per finding (39
+of them), plus `rules/` for the reusable method facts and `seeds.md` for the
+environment facts. `INDEX.md` is one line per finding — 95 lines — and is the
+only file read in full. A brief names the handful of findings its surface can
+collide with; the reviewer opens those and nothing else.
+
+Measured effect on a 7b-shaped prompt: **~25.2k tokens -> ~8.6k** (INDEX +
+seeds + the 7 relevant findings + the brief). Both generators are derived from
+`findings.md` and `established_context.md`, so there is no second hand-kept
+copy to drift.
+
+RULES, in order of how much they cost to learn:
+
+1. **Never put `carry_context.md` in a dispatch prompt.** Its generated header
+   now says so. It stays as synthesis's own flat reference.
+2. **Name the findings a brief fences off; do not hand over the whole
+   register.** "Do not re-file X1-X6" plus `context/X1.md`...`context/X6.md`
+   is a few hundred tokens. "Read carry_context.md" is 23k.
+3. **Zero bytes written is the hang signature.** `opencode run` streams, so a
+   live dispatch grows its return file continuously. 0 bytes at 10+ minutes
+   means dead, and the confirmations are: 0.0% CPU in `ep_poll`, no socket to
+   the server, and the server's own `/slots` showing a queued prompt with
+   `n_prompt_tokens_processed: 0`. Check `/slots` — it is the half of the
+   evidence that lives outside the client.
+4. **Scope a dispatch to one surface.** 7b asked for two unrelated surfaces
+   (the UART write path AND the mitm risk tiers), seven files across four
+   repos, and five questions. The context protocol made the prompt large; the
+   brief's own breadth made it larger. Split by surface.
+
+Note honestly what this does NOT establish: 79059 < 131072, so the prompt did
+not overflow the window, and the hang's precise mechanism is unproven. Context
+pressure is the aggravating factor that both hangs share, not a demonstrated
+cause. The fix is right regardless — it buys back 16k tokens per dispatch and
+removes an input that grows without bound — but do not record it as a solved
+root cause.
+
+## Ruled-out rulings (append as dispatches complete)
+
+pare/agent.py (dispatch 1, task 1/5 — 84 leads: p1:1-3, p2:1-32, p3:1-49;
+scope over-run into p3:34–49 noted; report
+docs/audit/qwen/verified/pare_agent.1.verified.md, persisted by synthesis
+after spot-checks):
+
+- Both background tasks are tracked AND awaited in ashutdown — `_sweep_task`
+  (create_task :266, cancelled+awaited under `suppress(CancelledError)`
+  :355–359) and `_pane_activity_task` (create_task :448, cancelled+awaited
+  :369–373). NO PAL-A4 fire-and-forget anywhere in this file: a p2-B or
+  p2-C lead on a create_task here is safe unless it cites an untracked task.
+- The round loop in handle_chat has ONE `try:` (:611) running to
+  `except Exception as exc:` at :860 → `logger.exception` +
+  `yield ErrorMessage(...)`. Every other p2-A except in the file logs,
+  re-raises, or converts to a user-facing message — no silent swallowing
+  (all 29 p2-A leads ruled out on that basis).
+- `except asyncio.CancelledError:` around `tool_executor.run` (:758–773)
+  settles in-flight tool ids via `_settle(..., done_ids)` (:772) and
+  re-raises (:773) — never swallowed; the :762–771 comment explains that
+  un-settled ids would invalidate the channel's next request.
+- All p3 state writes in the file are event-loop-safe: no read-modify-write
+  with an await between read and write (every `+=` site is synchronous);
+  dict/list writes go to per-channel conversation objects, per-message
+  context objects, or locals; `_ensure_pane_activity_worker`
+  check-then-create (:447–449) is inside a synchronous `def` (:438) with no
+  await point.
+- p2-B:30 (line 266) is a `create_task` mislabeled part-B — PARE's first
+  instance of PAL's p2-B mislabel class (the pass labels task creation as
+  un-try'd await); judge the `quote`, not the label.
+- p1:2/p1:3 timeout claims: the 5.0 s `_drain_pane_activity_queue` timeout
+  IS caught inside that function (:426) — the "timeout not caught in
+  ashutdown" concern is wrong; the distinct unguarded-propagation gap on
+  the same lines is filed as A1 (do not re-file the timeout framing).
+- Synthesis spot-checks (5 leads, own ranged reads, all confirm): p2-C:31,
+  p2-A:24, p3:19, p2-A:25–26, p3:20.
+
+pare/agent.py (dispatch 2, task 2/5 — 52 leads: p4:1-6, p5:1-46; report
+docs/audit/qwen/verified/pare_agent.2.verified.md, persisted by synthesis
+after spot-checks): 0 findings, all 52 ruled out.
+
+- Every p4 external effect in this file is guarded: the prompts/system.md
+  read (:391–392) uses `exists()` + string fallback; the pane-activity
+  capture write (:510) is wrapped by `except Exception` →
+  `logger.exception` + `pane_activity_write_failures += 1` in the
+  `_pane_activity_worker` loop (:472–483); the arcticbase publish
+  (:911–913, inside `try:` :910) is caught by
+  `except (ArcticBaseError, OSError)` (:914) and returned as a reported
+  error string — "Reported, never raised".
+- p5 leads 1–46: consistent=40, cannot_tell=6 (external spec/operator
+  design claims at :110, :123, :127, :138, :168, :5), contradicted=0.
+- Dynamic tool registration claim (p5:12/13) is TRUE cross-file:
+  agent_core/runtime.py:47–49 does `all_tools = declared + [t for t in
+  dynamic if t not in declared]`; framework managers (command_registry,
+  prompt_builder) are populated at runtime.py:58–65.
+- p4:1 (line 391) mislabels a `Path` construction as `fs_query` — instance
+  #2 of the p4 kind-mislabel class (judge the quote, not the kind).
+- Synthesis spot-checks (6 reads / 7 leads, own ranged reads, all confirm):
+  p4:1, p4:2, p4:4, p4:5, p4:6, p4:3, p5:15, p5:40, p5:12/13, p5:44.
+
+pare/agent.py (dispatch 3, task 3/5 — 68 leads: p5:47-114, citing source
+lines 179–392; report docs/audit/qwen/verified/pare_agent.3.verified.md,
+persisted by synthesis after spot-checks): 0 findings, all 68 ruled out.
+
+- p5:47–114 verdicts (measured mechanically over the input lines):
+  consistent=47, cannot_tell=21, contradicted=0. The consistent claims
+  cover setup() sentinel/attribute comments (:182–193), register_tools
+  (:220–321), the own-sweep-loop design comments (:252–296),
+  _sweep_and_beat (:298–320), _active_slug (:323–326), ashutdown
+  (:339–376), system_prompt fallback (:391–392).
+- PARE runs its OWN sweep loop instead of agent_core's liveness: the
+  `create_task(self._sweep_loop())` is at :266–267 (in astartup);
+  `WorkerManager.start_liveness` is NEVER called in pare/agent.py (its only
+  occurrence is the explanatory comment at :252). `_sweep_loop` :274–296
+  sweeps FIRST then sleeps; the beat rides a COMPLETED sweep —
+  `_sweep_and_beat` (:298–320) skips the beat when the sweep raises
+  ("a heartbeat that survives a wedged poller is a false all-clear").
+- agent_core's `_liveness_loop` (manager.py:266–277) IS
+  `sleep -> probe_all -> log and continue` with no hook — the :256 comment
+  claim is true but an agent_core internal (cannot_tell from this file).
+  `probe_all` (manager.py:239–247) stores only non-None probe results;
+  `_probes` (manager.py:184–192) returns false for stdio workers, so
+  "probe_all does nothing for a stdio fleet" is true.
+- `Heartbeat.beat` (pare/heartbeat.py:56–88) wraps the whole workbench
+  write in `try/except Exception` → records `last_error` and `return False`;
+  it never raises (the :317 comment claim is true; different file).
+- `_attach_registries` (agent_core/runtime.py:32, called at :119) — the
+  :183 requires-check ordering claim is an agent_core internal.
+- The subagent's RETURN verdict count (48/0/20) was off by one vs the
+  mechanically measured 47/0/21 — measured counts are canonical (standing
+  count rule).
+- Synthesis spot-checks (6 leads, own ranged reads, all rulings hold):
+  p5:50, p5:67, p5:84, p5:91, p5:63, p5:88.
+
+pare/agent.py (dispatch 4, task 4/5 — 68 leads: p5:115-182, citing source
+lines 394–718; report docs/audit/qwen/verified/pare_agent.4.verified.md,
+persisted by synthesis after spot-checks): 0 findings, all 68 ruled out.
+
+- p5:115–182 verdicts (measured mechanically over the input lines):
+  consistent=64, cannot_tell=4, contradicted=0. The consistent claims
+  cover system_prompt join (:394–400), _drain_pane_activity_queue
+  (:403–436), the pane-activity worker/persist comments (:439–510),
+  handle_other's bounded-queue/DROP semantics (:542–555), handle_command
+  (:557–564), handle_chat setup comments (:595–608), the operator-handback
+  checkpoint triggers 1–3 (:642–658), _settle/_settle_and_handback
+  (:664–693), and the unloaded-worker gate (:705–720). The 4
+  cannot_tell: p5:135/136 (tests/test_snapshot_command.py + other
+  CaptureRecord producers), p5:154/166 (prompts/system.md text).
+- The handle_chat round loop's three handback triggers (code-verified):
+  Trigger 1 (spin) — `tc.name not in POLL_TOOLS and
+  guard.tripped(tc.name, tc.arguments)` at :809 → settle +
+  spin_question handback + return; Trigger 2 (commit-time
+  disambiguation, COMMIT_TOOLS dig-in); Trigger 3 (unloaded worker) —
+  `tc.name not in self.tool_executor` at :719 → `worker_of()` prefix
+  match (:720) → unavailable_reason; UNAVAILABLE_HANDBACK_AFTER = 2
+  hits. Presence in the executor IS the provenance gate: a registered
+  tool is dispatchable, so only an ABSENT name can belong to an
+  unloaded worker; without the gate the prefix would false-attribute
+  the declarative `static_analyze` to a worker named `static`.
+- The pane-activity drop counters are split by design:
+  `pane_activity_drops` (record never reached the writer — queue full
+  at :551, or still queued after the drain window at :432) vs
+  `pane_activity_write_failures` (writer/store raised, :480). Queue is
+  bounded at construction (:120–121, maxsize=_PANE_ACTIVITY_QUEUE_MAXSIZE).
+- The subagent's RETURN verdict count (64/0/4) matched the mechanically
+  measured counts — no miscount this time (standing count rule).
+- Synthesis spot-checks (7 leads, own ranged reads, all rulings hold):
+  p5:115, p5:117, p5:138, p5:142, p5:156, p5:164, p5:176 (+ group
+  177–182).
+
+pare/agent.py (dispatch 5, task 5/5 — 68 leads: p5:183-250, citing source
+lines 725–917; report docs/audit/qwen/verified/pare_agent.5.verified.md,
+persisted by synthesis after spot-checks): 0 findings, all 68 ruled out.
+**FILE NOW FULLY ADJUDICATED — 340 leads across tasks 1–5; A1 is its only
+finding.**
+
+- p5:183–250 verdicts (measured mechanically over the input lines):
+  consistent=63, cannot_tell=5, contradicted=0. The consistent claims
+  cover the unloaded-worker handback return (:729–745), the
+  CancelledError settle-then-raise (:761–773), raw-result-before-wrapper
+  (:774–782), the consecutive poll-failure reset (:797–800), the
+  artifact-descriptor publish call (:820–825), the round-failure
+  collection/flush (:827–845), and all of _publish_artifact_descriptor
+  (:864–919): the consume-once clear (`ctx.artifact_descriptor = None`
+  :899, before any publishing work), the feature gate (:884), the
+  no-descriptor and no-slug returns (:894, :904–905), and the
+  reported-never-raised tail (`except (ArcticBaseError, OSError)` :914 →
+  `return f"{type(exc).__name__}: {exc}"` :918). The 5 cannot_tell:
+  p5:183–186 (agent_core's unavailable_reason wording), p5:249 (external
+  spec §10).
+- Cross-file confirmations (synthesis spot-checks, own ranged reads, all
+  rulings hold): RiskAwareToolPool's `_execute_and_audit`
+  (agent_core/workers/risk_pool.py:602) sets `ctx.artifact_descriptor =
+  desc` (risk_pool.py:688) after a validated artifact tool result — the
+  :867–868 docstring landing claim is true; agent_core never clears or
+  publishes the field (its only two occurrences repo-venv-wide are the
+  declaration at agent_core/agent.py:49 and that assignment) — so the
+  :899 consume-once clear is indeed "the gate that makes a descriptor
+  exactly one workbench object"; the :884 `arcticbase_url` feature gate
+  is the SAME condition as PublishFinding's registration gate — `if
+  self.config.arcticbase_url:` → `extra.append(PublishFinding)`
+  (agent.py:231/:235) — so p5:236–238's cross-file comparison is TRUE
+  (resolves the subagent's cannot-verify-from-this-file flag).
+- The round-failure flush ordering is code-verified: publish failures are
+  appended to `round_failures` inside the tool-result loop (:832) and
+  flushed only after the loop closes (:843–845) — an assistant message
+  never splits a round's tool_calls from their results (the same pairing
+  contract _settle guards; a split shape would poison the channel's NEXT
+  request).
+- The subagent's RETURN verdict count (63/0/5) matched the mechanically
+  measured counts — no miscount (standing count rule); one off-by-one in
+  its own ruling text recorded (p5:235: cited ":893 (no descriptor)", the
+  return is actually :894 — the claim verified true).
+- Synthesis spot-checks (8 lead groups, own ranged reads, all rulings
+  hold): p5:187–193, p5:194–203, p5:204–210, p5:211–213, p5:214–218,
+  p5:224–233, p5:234 + p5:242–245, p5:248–250.
+
+pare/tui/app.py (dispatch 6, task 1/4 — 88 leads verified: p1:1-7,
+p2:1-26, ALL p3:1-55; the brief bounded p3 to rows 1–35 but the
+subagent overran to all 55 rows — instance #2 of the scope-overrun
+class, accepted and recorded, p3:36–55 excluded from task 2's brief;
+report docs/audit/qwen/verified/pare_tui_app.1.verified.md, persisted
+by synthesis after spot-checks): 0 findings, all 88 ruled out. The
+subagent's single CONFIRMED, F1, was FLIPPED to ruled out by synthesis
+— first synthesis-side flip of this audit.
+
+- F1 (app.py:684, `except (asyncio.CancelledError, Exception): pass`
+  awaiting the cancelled `_daemon_connect_task`) — RULED OUT, do NOT
+  re-file: the ENTIRE `_spawn_then_connect` body is `try/except
+  Exception` (:589–604) → `logger.exception` + transcript write; the
+  :585–588 design comment states nothing awaits the task on the happy
+  path, so an escaping exception would never be retrieved and is
+  surfaced instead ("CancelledError is not an Exception and still
+  propagates"). Its single call OUTSIDE that try,
+  `self._refresh_status_bar()` (:605), is itself internally guarded
+  (:887–891, `query_one` failure → return); `_write_transcript` →
+  `_write_entry` is guarded the same way (:737–740). So the only
+  exception that can realistically escape the task is the child's own
+  `CancelledError` from `task.cancel()` (:681); swallowing it at :684
+  is REQUIRED — it is the CHILD's cancellation, and propagating it
+  would skip `await stop()` (:688) — and the catch skips no cleanup:
+  the `finally`-guaranteed reap (:690–694) runs unconditionally. The
+  INVERSE of A1 (there the MISSING except is what skipped daemon
+  cleanup).
+- All 7 p1 waits bounded/caught: :180 `timeout=5` caught at :185
+  (`except (OSError, subprocess.SubprocessError)` — `TimeoutExpired` is
+  a `SubprocessError` subclass); :494 Textual interval timer (callback
+  exceptions handled by Textual's own machinery); :641 default executor
+  (result awaited at :655); :655 and :711 `asyncio.shield(fut)` caught
+  (:656 log + transcript + return False; :712 `except Exception: pass
+  # nothing is owned` — accurate: `_record_spawn` :621–622 returns
+  early when `fut.exception()` is set, so a failed spawn future never
+  records a PID); :721 `to_thread(reap, pid)` caught at :722.
+- All 26 p2 leads ruled out: every p2-A except logs, re-raises, sets
+  state + writes transcript, or is an intentional silent `query_one`
+  guard (transcript :739 / live-scroll :764 / status-bar :890 /
+  pane-dock :482 widgets may not be in the DOM during compose/unmount —
+  consequence is a skipped UI update, no state loss); the 3 p2-C tasks
+  are safe (`_daemon_connect_task` :516 tracked, cancelled+awaited in
+  on_unmount :683; `fut` :641 shielded+awaited :655;
+  `_live_render_task` :770 under the `done()` coalescing guard :769,
+  body fully `except Exception`-guarded :773–789). p2-B:22/23 (lines
+  655/711) are awaits INSIDE `try:` blocks mislabeled "un-try'd" —
+  instance #1 of that p2-B sub-flavor (judge the quote, not the label).
+- All 55 p3 state writes event-loop-safe: synchronous; the
+  `_daemon_owned_pid` consume-once swap (:717) and `_live_generation
+  += 1` (:753, in a sync `def`) have no await between read and write;
+  the `_live_dirty`/`_live_render_task` coalescing (:768–777) is
+  guarded against stale renders by the generation check (:784);
+  event-handler writes (:834–840, :857, :875–884) at the single
+  dispatch point; widget attribute writes in :893–898.
+- The subagent's RETURN miscounted ("Ruled out: 67" vs 88 verified;
+  the report's Ruled-out section covers all 88) — measured counts
+  canonical (standing count rule). Its p3 group labels (1–21 / 22–40 /
+  41 / 42–44 / 45–55) match the TRUE row→line mapping (p3:41 = line
+  753, p3:55 = line 898) — evidence the overrun was real, not a
+  relabel.
+- Synthesis spot-checks (5 in-scope groups + 9 overrun groups, own
+  ranged reads, all rulings hold): p1:1 + p2-A:2/3 (:180–188),
+  p2-C:24 (:516), p2-C:26 (:770), p1:6 + p2-A:14 (:711/:722), p2-A:15 +
+  p2-A:20 (:739/:890); overrun: p3:36–37, p3:38–39, p3:40, p3:41,
+  p3:42–44, p3:45–47, p3:48, p3:49–51, p3:52–55.
+
+pare/tui/app.py (dispatch 7, task 2/4 — 48 leads: p4:1-12, p5:1-36;
+report docs/audit/qwen/verified/pare_tui_app.2.verified.md, persisted by
+synthesis after spot-checks): 0 findings, all 48 ruled out.
+
+- All 12 p4 external effects guarded or pure delegation: :149
+  `yaml.safe_load(path.read_text())` in `try:` :148, `except
+  (OSError, yaml.YAMLError)` :150 → None; :176 `run(["systemctl",
+  "--user", "is-enabled", "pare-daemon"], ... timeout=5)` in `try:`
+  :174, `except FileNotFoundError` :183 → False, `except (OSError,
+  subprocess.SubprocessError)` :185 → log + None (TimeoutExpired is a
+  SubprocessError subclass); :207/:456/:590/:936 delegate the effect to
+  `_systemd_unit_enabled`(:168) / `hardware_endpoint`(:120) /
+  `resolve_spawn_cwd`(:90) / `launch_policy`(:191); :77/:109/:112/:142/:146
+  are is_file/env probes falling through to a defined default.
+- p5:1–36 verdicts (measured mechanically over the input lines):
+  consistent=23, cannot_tell=13, contradicted=0 — no chain-following
+  needed. The consistent claims cover the module-level docstrings:
+  _new_channel_id (:45–48), LAYOUT_KEY/LAYOUT_CLASSES (:51–59),
+  _daemon_command (:70–79), SpawnCwd error-gate (:83–88, enforced at
+  :590–597), resolve_spawn_cwd's three branches (:109–117),
+  hardware_endpoint's operator-first order + lenient tail (:142–157,
+  FakeConsoleSource fallback at :462–464), LaunchPolicy (:160–165),
+  _systemd_unit_enabled True/False/None tri-state (:168–188),
+  launch_policy branches (:207–212), main's construction (:936–943).
+  The 13 cannot_tell are cross-file/external: pare/cli.py (:47),
+  Textual 8.2.8 built-in Input/App bindings (:52/:53), pare/config.py
+  (:95), capture_store/publish_finding (:105), session.py/panes/uart.py
+  (:106), statusbar wording (:131/:132), agent_core WorkerRegistry.load
+  (:138/:139/:197), operator/systemd design (:140/:198).
+- p4:647 mislabels a `functools.partial` kwarg line as `subprocess`:
+  `spawn_cmd=_daemon_command()` (:647) is an argument to
+  `functools.partial(detect_or_spawn, ...)` (:643–649) fed to the
+  `run_in_executor` future (:641); the actual spawn is inside
+  `detect_or_spawn`, imported from pare/tui/daemon_lifecycle.py
+  (app.py:32: `from pare.tui.daemon_lifecycle import detect_or_spawn,
+  reap`), and the future's `await asyncio.shield(fut)` (:655) sits in
+  `try:` :654 → `except Exception` :656 (log + transcript + return
+  False). p4 kind-mislabel class, again (the subagent's notes
+  mis-attributed the helper to agent_core — synthesis corrected the
+  import from :32). daemon_lifecycle.py is itself an open dispatch; the
+  helper's own leads are adjudicated there.
+- The subagent's RETURN/Notes aggregate miscounted p5 verdicts (17/19
+  vs the mechanically measured 23/13); its per-lead labels in the
+  Ruled-out section match the measured counts — measured counts
+  canonical (standing count rule).
+- Synthesis spot-checks (own ranged reads, all rulings hold): p4:647 +
+  :627–675 (partial kwarg, shielded await guarded :654–660; import :32
+  provenance), p4:176 + p5:169/173 (:168–188), p4:149 + p5:136/137
+  (:148–157), p5:84 (:589–600), p5:130 (:456–464), p5:46/51/57/58
+  (:45–59, :851–860), p5:162 + p4:936 (:934–944), p5:101–103/194–199
+  (:90–117, :191–212).
+
+pare/tui/app.py (dispatch 8, task 3/4 — 68 leads: p5:37-104, citing source
+lines 200–510; report docs/audit/qwen/verified/pare_tui_app.3.verified.md,
+persisted by synthesis after spot-checks): 0 findings, all 68 ruled out.
+
+- p5:37–104 verdicts (measured mechanically over the input lines):
+  consistent=48, cannot_tell=20, contradicted=0 — no chain-following
+  needed. The consistent claims cover launch_policy's three branches
+  (:200–212: systemd enabled → never spawn :208–209; PARE_TUI_NO_AUTO_SPAWN=1
+  or unknown systemctl (enabled is None) → fail closed :210–211; otherwise
+  spawn :212), the `run` subprocess.run-shaped fake seam (:192),
+  is_sendable (:215–219), parse_input's slash routing (:237–248: send_command
+  :246 / send_chat :248; bare "/" — `line[1:].split(None, 1)` empty →
+  swallow, return :241–243), the compose shell (:398–411: Header,
+  TranscriptLog, live-scroll VerticalScroll + Markdown, Input,
+  PaneDock[_build_uart_pane], StatusBar, Footer), BINDINGS ctrl+q/f1
+  explicit entries with the Textual-8.2.8-own-BINDINGS-only comment
+  (:257–265), the CSS claims (:281–291 live-scroll cap/tail, :315–319
+  dock-hidden display:none, :321–326 StatusBar, :328–335 .pane-label),
+  auto_spawn opt-in (default False :344; only main() turns it on
+  :936–941), _record_spawn once-only (:613–626: `if self._spawn_recorded
+  or not fut.done(): return` :618; `_daemon_owned_pid = result.pid` only
+  when `result.mode == "spawned"` :624–625; also invoked from
+  _reap_owned_daemon :716 when the done-callback has not run yet),
+  on_unmount reap (:677–721: `await self._reap_owned_daemon()` in
+  finally :691; consume-once pid swap :717; attach-lane apps never set a
+  pid so reap is a no-op), _load_theme/watch_theme (:865–884:
+  `_saved_theme` set :875 before `self.theme = name` :876, so the
+  watch_theme guard `theme == getattr(self, "_saved_theme", theme)` :881
+  makes applying the loaded theme a no-op write), _live_generation
+  bump-on-commit (`self._live_generation += 1` :753 in sync `_commit`)
+  and the stale-render gate (:784: reveal/add_class "-streaming" only
+  when `generation == self._live_generation`; remove_class :767 when no
+  live text), _build_uart_pane source selection (:456–472:
+  hardware_endpoint → McpConsoleSource :460 else FakeConsoleSource :463,
+  injected via source= :466, daemon_session=None :469, fake= flag :471),
+  _set_pane_daemon_session (:474–486: `pane._daemon_session = session`
+  :486), on_mount timer (`set_interval(1.0, self._refresh_status_bar)`
+  :494) and the hasattr-not-isinstance connect guard (:504–506: real
+  DaemonSession always has both subscribe and start, so the skip is
+  test-double-only, never the real app). The 20 cannot_tell are
+  cross-file/external: agent_core/adapters/cli.py:177-183 REPL split
+  (:225/:231/:234), command-registry-on-the-wire (:228), Textual 8.2.8
+  Footer/binding/layout internals (:259/:260/:322), UartPane poll timer /
+  fake wording / McpConsoleSource signature / one-line-real-board
+  (:316/:419/:424/:425/:427), statusbar UART-cursor spec wording
+  (:329/:491–493), tests/test_tui_approval.py _FakeSession (:497–499),
+  daemon_lifecycle detect_or_spawn timeout shape (:510).
+- Cross-file confirmation (synthesis spot-check, own ranged read, ruling
+  holds): p5:104 — "detect_or_spawn blocks for up to its startup_timeout
+  plus the timeout path's kill waits" (app.py:510–514) is TRUE:
+  detect_or_spawn (daemon_lifecycle.py:251) takes
+  `startup_timeout: float = 5.0` (:256); its timeout path
+  ("Timeout with the child alive: we own it, so kill it" :472) SIGTERMs
+  the group (:485) and escalates to SIGKILL (:491); reap
+  (daemon_lifecycle.py:507) likewise SIGTERM→SIGKILL with bounded waits
+  (:529–534). Resolves the subagent's cannot_tell flag; daemon_lifecycle.py
+  is itself an open dispatch — the helper's own leads are adjudicated there.
+- The subagent's RETURN verdict count (39/29) was a miscount vs the
+  mechanically measured 48/20 — its per-lead labels in the Ruled-out
+  section match the measured 20 cannot_tell rows exactly (43, 46, 48,
+  51, 54, 55, 62, 65, 67, 84, 86–88, 93–95, 97–99, 104) — measured counts
+  canonical (standing count rule; third instance: dispatch 3 48/0/20 vs
+  47/0/21, dispatch 7 17/19 vs 23/13).
+- Synthesis spot-checks (10 groups, own ranged reads, all rulings hold):
+  p5:37–40 (:191–212), p5:41–51 (:215–248), p5:52/53 + p5:68 (:398–411,
+  :344, :934–944), p5:56–67 (:255–336), p5:69–72 (:613–626, :677–721),
+  p5:76/77 (:865–884), p5:78–80 (:746–789), p5:81–91 (:456–486),
+  p5:92–103 (:488–507), p5:104 (cross-file daemon_lifecycle.py:251–256,
+  :472–491, :507–534).
+
+pare/tui/app.py (dispatch 9, task 4/4 — 50 leads: p5:105-154, citing source
+lines 511–913; report docs/audit/qwen/verified/pare_tui_app.4.verified.md,
+persisted by synthesis after spot-checks): 0 findings, all 50 ruled out.
+**FILE NOW FULLY ADJUDICATED — 254 leads across tasks 1–4 (88 + 48 + 68 +
+50); zero findings. The file's only near-miss was F1 (the :684 broad
+except), flipped to ruled out in dispatch 6.**
+
+- p5:105–154 verdicts (measured mechanically over the input lines):
+  consistent=36, cannot_tell=14, contradicted=0 — no chain-following
+  required. The consistent claims cover on_mount's background-spawn
+  comment (:510–515: detect_or_spawn would hold the app unready; the
+  spawn lane is a create_task :516, on_mount returns at once),
+  _install_sighup_handler's SIGHUP rationale (:524–530: default SIGHUP
+  kills the process without running on_unmount, orphaning a spawned
+  daemon), _connect's expected-failure comment (:565–568: no running
+  daemon is an expected state; log + leave the app usable — caught at
+  :564), _spawn_then_connect's never-retrieved design comment
+  (:585–588, surfaced by except :601; "CancelledError is not an
+  Exception and still propagates" :587), the no-spawn-when-cwd-broken
+  lane (:592–597: _connect(spawned=False, failure_line=...) :594),
+  _record_spawn's docstring (:608–616: done-callback registered at
+  :652, idempotent once-only :618–620, _reap_owned_daemon also calls
+  it for a done-but-uncalled future :716), _detect_or_spawn_daemon's
+  docstring (:628–632: "checking" transcript line before the thread
+  starts — :633 precedes run_in_executor :641; "never cancelled"
+  future — shielded at :655 and :711), the attached-line comment
+  (:673–674: written in _connect's success branch :579–582, once
+  session.start() connects, same as for a non-spawning launch),
+  _reap_owned_daemon's mirrored shield (:708–711),
+  _write_transcript's commit-first (:731–733:
+  _commit(self._turn.flush()) :733 before _write_entry :734),
+  _sync_live_reply's coalescing docstring (:757–761: _live_dirty +
+  done() guard :769–770, single _live_render_task),
+  _render_live_reply's update-not-append rationale (:779–782:
+  await live.update(text) :783 is a whole-text update; generation
+  gate :784), _submit_line's docstring (:799–802: you>-echo
+  _write_transcript :806 before the send :812; the echo stays if the
+  send fails — except :813 logs + transcript, never re-raises),
+  _on_daemon_message's single-dispatch-point docstring (:823–826:
+  the sole subscribed callback :507; isinstance branches
+  :827/:830), the disconnect comment (:831–833: keep what streamed +
+  clean dedup state via _commit(self._turn.end_turn()) :833), the
+  stale-spawn-failure clear (:838–840), action_cycle_layout's cycle
+  (:852: (idx+1) % len(LAYOUT_CLASSES) :857), watch_theme's persist
+  guard (:879–884: save_theme :883 under the _saved_theme guard
+  :881), handle_tool_approval_request's non-blocking push_screen
+  (:902–909, push :910), and _send_approval_response's guarded
+  single-send-path (:913–931: await self.session.send(response) :928
+  in try/except :927–931). The 14 cannot_tell are cross-file/external:
+  Textual unready-app + run_test() timing (:512/:513), OS SIGHUP
+  semantics (:524), spec "done when" gate (:566), Python
+  CancelledError semantics (:587), asyncio done-callback scheduling
+  (:613/:715), asyncio shield/future-cancellation internals
+  (:709/:710), Textual Markdown.append offset/lock internals
+  (:779/:780), agent_core DaemonConnection.send assertion
+  (:815/:816), UART-pane I3 spec design (:818).
+- Cross-file confirmations (synthesis spot-checks, own ranged reads,
+  all rulings hold): p5:142/143 — agent_core/client.py:53 is exactly
+  `assert self.writer is not None, "connect() before send()"` — the
+  app.py:815–816 comment is true (resolves the cannot_tell flag).
+  p5:147/148 — end_turn (pare/tui/widgets/transcript.py:105–111, the
+  transcript widget's Turn class, not session.py): "Close the turn
+  without a terminator (the connection dropped): commit the
+  in-progress text and reset the dedup state" — matches app.py:831–832.
+  p5:151 — LAYOUT_CLASSES (app.py:59) is the 4-state tuple ("",
+  "-layout-even", "-layout-dock-wide", "-layout-dock-hidden") the
+  docstring's cycle steps through.
+- The subagent's RETURN/Notes aggregate miscounted p5 verdicts (40/10
+  vs the mechanically measured 36/14) — its per-lead labels in the
+  Ruled-out section match the measured 14 cannot_tell rows exactly
+  (106, 107, 110, 112, 117, 121, 128, 129, 131, 134, 135, 142, 143,
+  145) — measured counts canonical (standing count rule; fourth
+  instance: dispatch 3 48/0/20 vs 47/0/21, dispatch 7 17/19 vs 23/13,
+  dispatch 8 39/29 vs 48/20). Two subagent reason-text blemishes
+  (rulings held; persisted report text corrected): p5:106's reason
+  called the claim "OS-level SIGHUP" (it is the unready-app claim;
+  p5:110 is the SIGHUP one) and p5:137's reason called the done()
+  coalescing guard (:769–770) a "generation guard" (the generation
+  check is :784).
+- Synthesis re-adjudication (own ranged reads of app.py :505–933 plus
+  the cross-file reads above; all 50 rulings hold): 0 confirmed
+  findings.
+
+pare/tui/panes/uart.py (dispatch 10, task 1/4 — 36 leads: p1:1-3,
+p2:1-12, p3:1-21; report docs/audit/qwen/verified/pare_tui_panes_uart.1.verified.md,
+persisted by synthesis after spot-checks): 35 ruled out → A2.
+
+- All 3 p1 leads are constants/constructor defaults, not live waits:
+  DEFAULT_UART_POLL_INTERVAL=0.05 (:46) carries its measured-RTT
+  rationale (spec §6.2 floor rule, :41–45 — do not re-file as "too
+  short"); `poll_interval` default (:107) and the parent pass-through
+  (:117) — the actual polling is a Textual `set_interval` timer in the
+  base pane (pare/tui/panes/base.py — a separate open dispatch).
+- Every except + else in this file has a consequence: the NoMatches at
+  :187/:334 are expected pre-mount guards (child not yet composed →
+  return); :238 routes to `_fail(exc)` (healthy=False + last_error +
+  on_error → the :292 marker); :390 captures the send error into `error`
+  for the :395 "send failed" marker (the unguarded finally-await on the
+  same construct is A2); :468 → `logger.exception` + first-of-streak
+  marker (:476–478) with the :479 else resetting
+  `_log_send_failure_marked` on success. No silent swallowing in this
+  file.
+- p2-B awaits: all plain awaited calls in their own coroutine (:202
+  submit, :248/:439 _flush_observed/_log_activity, :467 the
+  _daemon_session.send inside its own try). p2:B:10 (:393) is a
+  mislabeled part-B — the await sits inside a try/finally, and its
+  unguardedness (a raise would skip the :395 marker) is filed as A2
+  (instance #2 of the p2-B sub-flavor: a quoted line inside a try
+  block; instance #1 was the shielded awaits at app.py:655/:711).
+- All 21 p3 writes are constructor-only assignments in the sync
+  `__init__` (:100–157) or synchronous single-event-loop writes with no
+  await between read and write: `_session_dead` (:288, read in sync
+  `_sync_input_state`), `_lines` append (:331), the observed-batch
+  bookkeeping (:417–426, all in sync `_accumulate_observed`), the flush
+  resets (:434/:440–442), the failure-flag set/reset (:478/:480).
+- Cross-file (synthesis spot-checks, own ranged reads, all rulings
+  hold): PaneActivityMessage is a plain @dataclass (pare/protocol.py:13–33,
+  no validation, no `__post_init__`) — its construction at uart.py:456–465
+  cannot raise, which is what bounds A2 to a defensive gap; Pane.send
+  (pare/tui/panes/base.py:213–218) raises RuntimeError for a
+  no-session/no-input pane else delegates to `source.send(self.session,
+  data)`.
+- The subagent's RETURN counts (1 confirmed + 35 ruled out = 36) matched
+  the lead count — no miscount (standing count rule).
+
+pare/tui/panes/uart.py (dispatch 11, task 2/4 — 59 leads: p4:1-3,
+p5:1-56, citing source lines 7–206; report
+docs/audit/qwen/verified/pare_tui_panes_uart.2.verified.md, persisted by
+synthesis after spot-checks): 0 findings, all 59 ruled out.
+
+- p4 — all 3 leads are real external effects but all guarded (do not
+  re-file the guards): p4:237 `source.read()` :237 is inside
+  `try/except Exception` :236–240 → `_fail(exc)` (healthy=False +
+  last_error + on_error → the :292 marker); failure does not lose work.
+  p4:389 `super().send(data)` :389 (the UART device write; `Pane.send`
+  → `source.send`) is guarded by `except Exception` :390–391 capturing
+  into `error` for the :395 "send failed" marker — the unguarded
+  finally-await at :393 on the same construct is A2 (:386–395 +
+  :444–481, do not re-file). p4:467 `_daemon_session.send(msg)` :467
+  (the activity log) is guarded by `try/except Exception` :466–478 →
+  `logger.exception` + first-of-streak marker (:476–478), with the
+  :479 else resetting `_log_send_failure_marked` on success; failure is
+  surfaced, not silent.
+- p5 consistent claims (40) — comment claims match the cited code
+  (p5 line → source lines): p5:3/4 → :13–16 (dropped/capture_gaps/
+  remaining-as-limit-applied-proxy/alive marked at :262–288); p5:5–7 →
+  :35–37 (MARKER_STYLE :39 applied only when is_marker, set by `_mark()`
+  :307, never from parsing bytes); p5:8 → :73 (device text at :257
+  through `for_display` from pare.tui.sanitize); p5:9 → :74 (`_lines`
+  :144 stores (text, is_marker) pairs); p5:10 → :79–80 (snapshot_lines
+  :490 wraps markers as `-- {text} --`); p5:12 → :92 (can_send=True :94,
+  on_input_submitted :192–202 → submit); p5:16/17 → :127–128
+  (`_log_activity` :454–455 early-returns when `_daemon_session is
+  None`); p5:18 → :131 (the :131–138 comment scenario is handled by the
+  try/except :466–478); p5:21/22 → :134–135 (the :467 send can raise,
+  guarded); p5:23/24 → :137–138 (flag set :478, reset :480 else on
+  success — one marker per streak); p5:25–27 → :141–143 (is_marker
+  drives the visual distinction :337–340, never derived from text);
+  p5:28 → :145 (`alive=False` → `_session_dead=True` :288 — one-way
+  latch, only occurrences :149 init / :288 set / :354 read); p5:30/31 →
+  :147–148 (`_sync_input_state` :354, `live = session is not None and
+  not self._session_dead`); p5:32/33 → :150–151 (`_accumulate_observed`
+  :399 sync, `_flush_observed` :428 async); p5:34–37 → :159–162
+  (compose :158–167: RichLog can_focus=False :165 + Input :167, no
+  whole-line-list render); p5:39 → :170 (on_focus :189–190); p5:42–44 →
+  :173–175 (guards :183 and :189); p5:47 → :179 (mount/input setup is in
+  `attach()` :204); p5:50–54 → :193–197 (submit call :202; "Deliberately
+  NOT gated" comment :368; :386 always appends `\n`, even empty line;
+  compose yields exactly one Input :167; disabled guard :198–199);
+  p5:55/56 → :205–206 (attach :217–220 session-None → console_open
+  marker).
+- The 16 cannot_tell are all cross-file (p5 line numbers 1, 2, 11, 13,
+  14, 15, 19, 20, 29, 38, 40, 41, 45, 46, 48, 49): ConsoleSlice honesty-
+  field definitions (pare/tui/sources/base.py :7–8), the security-
+  boundary claim (:80), other panes' can_send (:93), workers.yaml
+  (:97), Task 9 callers (:126), `DaemonSession._read_loop` (:132), the
+  app's `_set_pane_daemon_session(None)` (:133), the base connect-retry
+  (:146), Tab-stop UX (:163), PaneDock focus-cycling (:171–172),
+  Textual MRO dispatch (:177–178), on_mount double-attach (:180–181).
+- p4 kind-mislabel instance #3: all 3 leads carry `kind: "db"` (an MCP
+  read, a device write, a daemon-session send); judged on the quote,
+  not the kind.
+- Counts: mechanically measured p5 = 40 consistent / 16 cannot_tell /
+  0 contradicted; the subagent's RETURN matched (standing count rule).
+- Two subagent reason-text blemishes (rulings held, persisted text
+  corrected): the `_log_send_failure_marked` set is at :478 (subagent
+  cited :477, the `_mark` line); p5:25 says "in render()" but uart.py
+  has no `render()` method (the styling is in `_append` :331–340;
+  substance correct).
+- Rejects file: 6 quote_mismatch rows in
+  p5_claims__pare_tui_panes_uart.rejects.jsonl (multi-line docstring
+  quotes rejected by the single-line gate at source lines 15, 75, 76,
+  136, 214, 318) — not in the jsonl, not affected by this verification.
+- Synthesis re-adjudication (spot-checks: 8 lead groups + pre-persist
+  reads, own ranged reads, all 59 rulings hold): p5:1/2 + p5:3/4
+  (:1–16, :251–289), p5:10 (:482–491), p5:25–27 (:306–341), p5:28
+  (:286–289 + `_session_dead` grep :149/:288/:354), p5:51/52 (:364–395),
+  p5:55/56 (:204–223), p4:237 (:224–250), p5:16/17 + p5:23/24 (:444–481);
+  also verified before persisting: MARKER_STYLE :35–39, can_send
+  :92–94, compose :158–167, on_focus :169–190, on_input_submitted
+  :192–202.
+
+pare/tui/panes/uart.py (dispatch 12, task 3/4 — 57 leads: p5:57-113,
+citing source lines 207–346; report
+docs/audit/qwen/verified/pare_tui_panes_uart.3.verified.md, persisted by
+synthesis after spot-checks): 0 findings, all 57 ruled out. No p4 leads
+in this task.
+
+- p5 consistent claims (43) — comment claims match the cited code (p5
+  line → source lines): p5:57/58 → :207–208 (attach does not retry on a
+  timer; session=None at :217 → marker + return, not a retry); p5:60/61
+  → :211–212 (`_sync_input_state(session)` at :221 — the input's
+  enabled state is synced in attach, not on_mount); p5:62 → :213
+  (`session = await super().attach()` at :216 — the base assigns
+  self.session only after this returns); p5:63 → :225
+  (`self.source.read(self.cursor, self.read_limit)` at :237 threads
+  read_limit through); p5:64/65 → :227–228 (the `advance` override
+  :224 differs from the base only in threading read_limit to
+  source.read); p5:68 → :231 (without the override read_limit would be
+  a dead constructor argument); p5:69/70/71 → :232–234 (`_fail(exc)`
+  :239 / `_succeed(slice_)` :241 delegate success/failure bookkeeping
+  to the base methods); p5:72 → :242 (the base's `_succeed` calls
+  `on_slice` synchronously, not awaited there — synthesis confirmed
+  cross-file: base.py:157–163, see below); p5:73/74 → :243–244
+  (`_accumulate_observed` :399 is sync, pure bytes bookkeeping, no
+  I/O); p5:75/76 → :245–246 (`await self._flush_observed()` :248 sits
+  in the already-async `advance`, not inside `on_slice`); p5:77 →
+  :252 (`text = for_display(slice_.data)` :257); p5:78/79 → :253–254
+  (on_slice appends text first :257–260, then honesty markers
+  :262–288 — order matches); p5:85 → :295 (`_mark(f"read failed:
+  {exc}")` :292); p5:86 → :296 (`_mark(f"connect failed: {exc} --
+  retrying ...")` :303 names the retry); p5:88 → :298 (the :303
+  f-string keeps the raw exception text verbatim); p5:91/92 →
+  :301–302 (the "check the endpoint" operator guidance at :303);
+  p5:93 → :310 (`self._lines.append((text, is_marker))` :331);
+  p5:94 → :311 (`log.write(...)` :338/:340 while mounted); p5:95-99 →
+  :313–317 (`follow = log.is_vertical_scroll_end` :336 decided per
+  write at write time — tail-follow matches); p5:100-102 → :319–321
+  (`if is_marker:` :337 branches to MARKER_STYLE or plain write;
+  is_marker the sole styling input, never the text); p5:103/104 →
+  :323–324 (the guard is the log child's existence:
+  `self.query_one("#uart-log", RichLog)` :332–333); p5:107 → :327
+  (the :338 write happens for any existing child — a mount-time line
+  still reaches the display); p5:109 → :329 (`except NoMatches:` :334
+  returns, keeping only the `_lines` record); p5:110 → :343
+  (`live = session is not None and not self._session_dead` :354);
+  p5:111/112 → :344–345 (`inp.disabled = not live` :355 — disabled
+  without a session, or a dead one); p5:113 → :346 (the explicit
+  `session: str | None` parameter at :342).
+- The 14 cannot_tell (p5 jsonl lines 59, 66, 67, 80–84, 87, 89, 90,
+  105, 106, 108): 11 (5 claim groups) resolved cross-file TRUE by
+  synthesis (own ranged reads, all rulings hold): p5:59 + the :214
+  rejects row ("self.session is still the stale value in attach") —
+  base.py assigns `self.session` only at :108 (initial attach) and
+  :191 (`_retry_attach`), both `self.session = await self.attach()`,
+  i.e. only after UartPane.attach returns; p5:66/67 — base.py:129
+  `slice_ = await self.source.read(self.cursor)` has no limit argument
+  (without the override read_limit would be dead); p5:80–84 — the
+  ConsoleSlice docstring (pare/tui/sources/base.py:48–53): remaining
+  is "bytes still unread past `next_cursor` at the source, so a caller
+  can tell a clamped read from a buffer that happened to end exactly
+  at `limit_applied`", limit_applied is "the ceiling actually used for
+  this read"; p5:87 — the base keeps retrying attach on its own
+  backoff timer: `_poll_tick` (base.py:178–182) → `_retry_attach`
+  (:184–197) → (on except) `_fail_attach` → `_backoff` → `_reschedule`
+  (a fresh `set_interval` timer, :165–176); p5:89/90 — the installed
+  mcp client SDK (mcp/client/streamable_http.py:372–374):
+  `if response.status_code == 404: await
+  self._send_session_terminated_error(...)`, which sends
+  `ErrorData(code=32600, message="Session terminated")` (:534–540) —
+  resolves the subagent's Unverifiable flag. (A 6th cross-file
+  resolution covered the consistent-verdict lead p5:72: base.py:157–163
+  `_succeed` is a sync `def` whose last statement is the plain (not
+  awaited) `self.on_slice(slice_)` (:163).) Still cannot_tell after
+  chain-following: p5:105/106 (Textual's `is_mounted` during on_mount
+  + RichLog write deferral — framework internals) and p5:108 (the
+  unmounted tests' panes having no children — a test-file claim); the
+  in-file substance (the NoMatches guard :332–335) is consistent.
+- Rejects file: 6 quote_mismatch rows in
+  p5_claims__pare_tui_panes_uart.rejects.jsonl (multi-line docstring
+  quotes rejected by the single-line gate at source lines 15, 75, 76,
+  136, 214, 318) — not in the jsonl, not a verification gap; the :214
+  row is the same claim family as p5:59/p5:62 (resolved TRUE above)
+  and the :318 row as p5:99.
+- Counts: mechanically measured p5 = 43 consistent / 14 cannot_tell /
+  0 contradicted over the 57 input lines (jsonl lines 57–113); the
+  subagent's RETURN aggregate (consistent=40 / cannot_tell=15) was a
+  miscount — its per-lead rulings cover all 57 leads; measured counts
+  canonical (fifth instance of the standing count rule; prior:
+  dispatches 3, 7, 8, 9).
+- A2 (:386–395 + :444–481) and the adjudicated p4 guards (:236–240,
+  :390–391, :466–478) were NOT re-filed.
+- Synthesis re-adjudication: 0 subagent CONFIRMEDs to re-adjudicate;
+  the cross-file resolutions above are the synthesis's own ranged
+  reads (all 57 rulings hold, no flips); report persisted by synthesis
+  (subagent write denied, expected).
+
+pare/tui/panes/uart.py (dispatch 13, task 4/4 — 56 leads: p5:114-169,
+citing source lines 347–487; report
+docs/audit/qwen/verified/pare_tui_panes_uart.4.verified.md, WRITTEN BY
+THE SUBAGENT ITSELF — the write tool was NOT denied this time, first
+non-denied write of the audit): 0 findings, all 56 ruled out.
+**FILE NOW FULLY ADJUDICATED — 208 leads across tasks 1–4 (36 + 59 + 57
++ 56); A2 is its only finding.**
+
+- p5:114–169 verdicts (measured mechanically over the input lines):
+  consistent=47, cannot_tell=9, contradicted=0. The consistent claims
+  cover (p5 jsonl line → source lines): p5:114–116 → :347–349
+  (_sync_input_state: the session value is always passed explicitly —
+  attach's :213–215 explains `self.session` is still stale inside
+  attach; NoMatches-tolerant guard :350–353 for unmounted tests);
+  p5:117 → :365 (submit sends one line on Enter: `line.encode(...) +
+  b"\n"` :386, `await super().send(data)` :389); p5:119/120 →
+  :368–369 (Deliberately NOT gated: super().send :389 → Pane.send
+  (base.py:213–218) → `source.send(self.session, data)` — no approval
+  prompt, no daemon tool-pool call); p5:126–130 → :376–380 (the write
+  is attempted first in `try` :388–389; the "sent" log is in the
+  `finally` :392–393 unconditionally; an exception FROM `source.send`
+  is caught at :390–391 without re-raising, so it can never suppress
+  the record — as written; the distinct gap where `_log_activity`
+  itself raises is A2, not re-filed); p5:131 → :381 (only on failure
+  does anything become visible: marker :394–395 only `if error is not
+  None`); p5:132–134 → :382–384 (no other state advances as though the
+  write had succeeded; `self.cursor` is read at :393 but never written
+  in submit); p5:135–138 → :400–403 (_accumulate_observed is sync with
+  no I/O/await :399–426 — `on_slice` is called synchronously from
+  `_succeed`, base.py:157–163, established task 3/4; the async flush
+  happens back in `advance`, gated :247); p5:139–147 → :405–413
+  (exactly two flush triggers — grep shows `_observed_should_flush =
+  True` only at :417 and :426; the poll-count latency cap :424–426;
+  the empty-poll-with-pending-burst trigger :415–418; an empty poll
+  never starts/extends a batch nor flushes an empty one :415–418);
+  p5:148–152 → :429–433 (_flush_observed emits one message :439 and
+  resets :434/:440–442; no-op when nothing pending :435; nothing today
+  sets the flag on an empty buffer — both `= True` sites are
+  unreachable with an empty buffer); p5:153–158 → :447–452
+  (_log_activity constructs the PaneActivityMessage :456–465 and sends
+  :467; `daemon_session=None` → silent no-op :454–455; the pane still
+  reads and writes, it just isn't recorded); p5:162 → :472 (`submit`
+  from user input — `on_input_submitted` :192–202 → submit :202,
+  established task 1/4); p5:163/164 → :473–474 (R4 "not silent" met by
+  `logger.exception` :475 + visible marker on the first failure of a
+  streak :476–478); p5:165–169 → :483–487 (snapshot_lines plain-text
+  seam :482–491; the `-- {text} --` framing :490; the real
+  distinctness guarantee is the is_marker flag driving `_append`'s
+  styling :337–340, established task 2/4). The 9 cannot_tell: p5:118
+  (spec S3.3), p5:121–125 (risk-pool architecture /
+  workers.yaml:113–118 / spec S3.2 — cross-file + external), p5:159/160
+  (the daemon-crash → DaemonDisconnected window — cross-file
+  app/session/daemon timing), p5:161 — resolved TRUE by synthesis
+  (below); 8 remain genuine cannot_tell.
+- Cross-file resolution (synthesis, own ranged read, ruling holds):
+  p5:161 — "`_flush_observed` from a Textual timer" (source :471) is
+  TRUE: `advance` (:248, under the :247 gate) is the ONLY caller of
+  `_flush_observed` (grep: single occurrence), and the base drives
+  `advance` from a Textual timer — `self._timer =
+  self.set_interval(interval, self._poll_tick)` (base.py:176) →
+  `_poll_tick` → `await self.advance()` (base.py:182). Resolves the
+  subagent's cannot_tell flag (it had ruled "indirectly true but
+  requires base.py to confirm the timer mechanism" — the mechanism was
+  already established context from tasks 1/4 + 3/4).
+- The subagent's RETURN verdict count (47/0/9) matched the
+  mechanically measured counts — no miscount (standing count rule).
+- A2 (BOTH of its regions — submit :386–395 and _log_activity
+  :444–481 — sit INSIDE this task's source range) and the adjudicated
+  p4 guards (:236–240, :390–391, :466–478) were NOT re-filed.
+- Synthesis re-adjudication: 0 subagent CONFIRMEDs to re-adjudicate;
+  own ranged reads of the whole task range (uart.py :340–491,
+  :204–221) + `_observed_should_flush` grep + base.py:120–199 (the
+  timer chain above); all 56 rulings hold, no flips; the report
+  landed on disk written by the subagent (spot-checked).
+pare/tui/daemon_lifecycle.py (dispatch 14, task 1/2 — 66 leads:
+p1:1-13, p2:1-34, p3:1-5, p4:1-14; report
+docs/audit/qwen/verified/pare_tui_daemon_lifecycle.1.verified.md,
+persisted by synthesis after spot-checks — the subagent's write was
+denied): 0 findings, all 66 ruled out.
+
+- Module character (ruling basis for the whole file): pure-stdlib
+  BLOCKING code — no asyncio import, zero `await` statements anywhere —
+  called from the TUI on a worker thread via `run_in_executor`
+  (app.py:641). All 34 p2 leads are therefore part-A; part-B/C is
+  impossible in this file. `_owned`/:81 + `_owned_lock`/:82 are a
+  threading-domain lock (threading.Lock), NOT an event-loop construct.
+- p1 (all 13): the four deadline loops — `_wait_for_starting_daemon`
+  :157–172, `_wait_for_concurrent_spawn` :340–346, the `_spawn_locked`
+  readiness poll :451–470, `_wait_exited` :499–505 — are all bounded by
+  `time.monotonic() + <timeout param>` and return/`break` on expiry
+  (`_spawn_locked` breaks at :468–469 then kills via `_terminate_child`
+  :473 and returns `_failed` :477–481). `_terminate_child` :484–495 is
+  a LINEAR TERM→KILL escalation, not a loop: SIGTERM :485 →
+  `child.wait(timeout=_TIMEOUT_TERM_WAIT=2.0)` :487 catches
+  `TimeoutExpired` :489–490 → SIGKILL :491 → `child.wait(
+  timeout=_TIMEOUT_KILL_WAIT=2.0)` :493, final `TimeoutExpired`
+  swallowed :494–495. Poll sleeps: `_POLL_INTERVAL=0.1` (:69) /
+  `_REAP_POLL_INTERVAL=0.05` (:70). No unbounded wait path exists.
+  p1 leads at :522/:538 are mislabeled `lock` — they are
+  `with _owned_lock:` context-manager lines (release-guaranteed), not
+  waits.
+- p2 (all 34, part-A only): every except in the file is either
+  documented flow control (FileNotFoundError → spawn-proceed :277/:366,
+  unlink race :383, pipe-EOF BlockingIOError :142/:214), operator-
+  visible (`_failed(...)` returns :287/:289/:311/:321/:385/:389/:391,
+  permission denied :390, OSError :391), designed fallback (mkdir/log
+  open OSError → PIPE fallback :296/:307/:399), or cleanup-in-finally
+  (sockets, pipes, lock fds; `reap`'s finally-pop :536–539 — an
+  "abandoned" child deliberately STAYS in `_owned`, comment :535).
+  `_terminate_child`'s two `TimeoutExpired: pass` (:489, :494) are the
+  designed escalation steps, never a lost error — the caller pops the
+  child and returns `_failed` (:473–475).
+- p3 (all 5): every `_owned` access site — five total: :438–439
+  (insert), :461–462 (exit-during-startup pop), :474–475 (timeout pop),
+  :522–523 (reap get), :538–539 (reap finally pop) — is inside
+  `with _owned_lock:`. `reap` takes the Popen REFERENCE under the lock
+  and then signals/waits on the object OUTSIDE the lock (correct: the
+  reference keeps the zombie, so the PID stays valid; the lock must not
+  be held across a multi-second wait). No read-then-act race across a
+  lock drop.
+- p4 (all 14): guarded or delegated. Stale-socket `os.unlink` :381 —
+  all four preconditions of the module docstring :27–29 in place:
+  caller holds the spawn lock (:359 docstring "Caller holds the spawn
+  lock"), a fresh connect was just refused (the
+  `ConnectionRefusedError` branch :368), `_not_a_socket` False (:373),
+  `_bound_in_kernel is False` re-checked immediately before the unlink
+  (:375–376); FileNotFoundError race → pass :383, other OSError →
+  `_failed` :385–388. `temp_log.unlink` on spawn failure :430 guarded at
+  :431–432. `_signal_group` :187–198: `os.killpg` only after
+  `pgid == pid and pgid != os.getpgrp()` :192, else `os.kill(pid, sig)`
+  :195 — never the TUI's own process group;
+  `ProcessLookupError`/`PermissionError` → False :196–197. `os.open`
+  lock :310 and spawn :426 → `_failed` with the reason. `/proc/net/
+  unix` read :140 OSError → None (fail-closed :142–143). mkdirs
+  :295/:306 → documented PIPE-fallback :292–293/:300–301.
+  `os.environ.copy()` :413 is local construction, no I/O.
+- Cross-file: the app.py p5:104 timeout-shape claim (dispatch 8 task 3)
+  re-verifies TRUE against this file: `startup_timeout: float = 5.0`
+  :256, SIGTERM :485 → SIGKILL :491, reap :508.
+- Inventory artifacts: p4 kind-mislabel instance #4 (p4:485/491/529/
+  532 the `_signal_group` killpg calls labeled `system_info`;
+  p4:295/306 the two `mkdir` calls labeled `fs_query`). New rejects
+  artifact class: this file's p4 rejects (126 `not_json` fragments)
+  reconstruct to EXACTLY the 14 kept objects (multi-line JSON emission
+  + line-based gate); the p5 rejects (693 fragments) reconstruct to the
+  76 kept objects PLUS one malformed object lost to line-split recovery
+  (source line 264, the spawn_cmd-default claim — verified TRUE by
+  synthesis, recorded in the task 2 report Notes, not re-filed).
+- The subagent's RETURN verdict count (0/66) matched the mechanical
+  quote check (0/66 mismatches) — no miscount (standing count rule).
+- Synthesis re-adjudication: 0 subagent CONFIRMEDs to re-adjudicate;
+  spot-checks (own ranged reads, all rulings hold): the four deadline
+  loops (:157–172, :340–346, :451–470, :499–505), `_terminate_child`
+  (:484–495), the five `_owned` sites + the "abandoned"
+  stay-in-`_owned` path (:535/:538–539), the unlink preconditions
+  (:368–384), `_signal_group` (:187–198). No flips.
+pare/tui/daemon_lifecycle.py (dispatch 14, task 2/2 — 76 leads: p5:1-76,
+citing source lines 5–520; report
+docs/audit/qwen/verified/pare_tui_daemon_lifecycle.2.verified.md,
+persisted by synthesis after spot-checks — the subagent's write was
+denied): 0 findings, all 76 ruled out (75 as returned + 1 flip).
+**FILE NOW FULLY ADJUDICATED — 142 leads across tasks 1–2 (66 + 76);
+zero findings.**
+
+- p5:1–76 verdicts (measured mechanically over the input lines,
+  canonical): consistent=70, cannot_tell_from_this_file=6 (p5:35, 39,
+  51, 62, 65, 66), contradicted=0. The subagent's RETURN verdict counts
+  (72/4/0) MISMATCH the measured input — it re-classified p5:51 and
+  p5:65 (both cannot_tell in the input); 6th recorded miscount instance
+  (standing count rule: measured over the input jsonl is canonical vs the
+  RETURN).
+- The 6 cannot_tell are all OS/system-level behaviors and none
+  contradicts the file: p5:35 (connect to a regular file/dir raises
+  ConnectionRefusedError — :118), p5:39 (abstract sockets appear as
+  @name — :131), p5:51 (a full pipe blocks the daemon's writes — :227),
+  p5:62 (a lock-less systemd starter may have bound — :372), p5:65
+  (Popen close_fds stdlib default — :411, resolved TRUE by synthesis),
+  p5:66 (a lock holder wedges later launches — :412, true: the holder
+  blocks LOCK_EX|LOCK_NB at :316 → wait, not spawn).
+- FLIP (second synthesis-side flip of this audit; first was app.py
+  :684, dispatch 7 task 1): the subagent's F1 [W][Low] on p5:65 ("the
+  close_fds=True default is not set in code; if Python's default ever
+  changed the doc would mislead") is RULED OUT — the claim is TRUE of
+  the runtime: the venv Python 3.12.3 `subprocess.Popen.__init__`
+  signature carries an explicit `close_fds=True` default (verified
+  in-venv via inspect.signature); `popen_kwargs` (:415–421) does not set
+  it; `_default_spawn` (:183–186) passes `**popen_kwargs` to
+  `subprocess.Popen` (:186). No docs-vs-code drift today; the F1
+  rationale is speculative future drift, which the method excludes ("do
+  not invent issues the lead does not point at").
+- Rejects artifact (recorded per the task brief, not a gap): the 693
+  not_json fragments of the p5 rejects file reconstruct to EXACTLY the
+  76 kept objects PLUS one malformed object lost to line-split recovery
+  (source line 264, the spawn_cmd-default claim — unescaped quotes broke
+  the JSON; its verdict was "consistent"). Verified TRUE by synthesis:
+  :258 `spawn_cmd: list[str] | None = None`, :270 `cmd = list(spawn_cmd)
+  if spawn_cmd is not None else ["pare-daemon"]`. Not a lead, not a
+  finding.
+- Quote check (synthesis, mechanical over all 76 input lines,
+  whitespace-normalized single-line + up-to-7-line span containment):
+  0 mismatches.
+- Synthesis re-adjudication: the 1 subagent CONFIRMED (F1) flipped to
+  ruled out; spot-checks (own ranged reads, all rulings hold): reap
+  escalation (:508–539 — p5:24–27, :71–76), flock non-blocking +
+  finally release/close on all paths (:309–333 — p5:11/12/23),
+  _read_pipe_head non-blocking + 4096 cap (:201–222, :73 — p5:19,
+  :48/49), _bound_in_kernel 7-column split + fail-closed None
+  (:126–148 — p5:37/38, :40–43), lock path + _LOCK_NAME ("pare-spawn.
+  lock") (:299–304, :75 — p5:54), close_fds chain (:183–186, :410–421 —
+  p5:64/65). A2 (uart.py) and uart.py's adjudicated p4 guards
+  (:236–240, :390–391, :466–478) were NOT re-filed.
+scripts/smoke_worker_commands.py (dispatch 15, task 1/2 — 31 leads:
+p1:1-8, p2:1-23; report
+docs/audit/qwen/verified/scripts_smoke_worker_commands.1.verified.md,
+written by the subagent itself — second non-denied write of the audit —
+then corrected by synthesis after spot-checks): 30 ruled out → 1 confirmed
+(Q1, the first Q-category finding of the audit).
+
+- Module character: an asyncio smoke EXECUTION (module docstring: "Not a
+  test — an execution"). main() :213–253 spawns the REAL pare-daemon via
+  Popen (:218, stdout/stderr → a temp log file :216–217),
+  `asyncio.run(wait_for_socket(...))` :226, `asyncio.run(run_checks(cfg))`
+  :228, and a guaranteed SIGTERM→SIGKILL termination in `finally`
+  :232–250. run_checks :79–210 drives 8 numbered wire-protocol sections
+  over agent_core's DaemonConnection (imported :35, connected :81–82,
+  closed in `finally` :208–209). Linear script: zero create_task in the
+  file — all 16 p2-B leads are the mislabeled-plain-await sub-flavor
+  (judge the quote, not the label).
+- p1 (8): every wait bounded. SOCKET_WAIT_TIMEOUT=15.0 (:39) is the
+  constant; wait_for_socket is a deadline loop :60–61 with a 20×0.1 s
+  inner connect-probe :66–73 (max 2 s); the expiry TimeoutError :76 is
+  caught by main's `except Exception` :229; `proc.wait(timeout=10)` :237
+  has TimeoutExpired caught :238 escalating to SIGKILL;
+  `proc.wait(timeout=5)` :240 is the one unguarded wait — Q1.
+- Q1 [Q][Low] (synthesis CONFIRMED on re-adjudication, evidence refined):
+  the post-SIGKILL `proc.wait(timeout=5)` :240 sits in main's `finally`
+  :232 inside the `except subprocess.TimeoutExpired` handler :238 with NO
+  nested try — a TimeoutExpired there propagates out of main, skipping
+  `logf.close()` :241, the daemon-log print :242–246, and
+  `os.remove(log_path)` :248 → the temp log leaks and the operator loses
+  the printed daemon output in exactly the run where the daemon
+  misbehaved (contents survive in the leaked file — the interpreter
+  shutdown flush backstops the skipped close). Trigger = child not exiting
+  within 5 s of SIGKILL (uninterruptible kernel state / host wedge — rare,
+  not live misbehavior). In-repo asymmetry: `_terminate_child`
+  (daemon_lifecycle.py:492–495, adjudicated dispatch 14) swallows the
+  final post-SIGKILL TimeoutExpired (`pass`); this finally does not.
+  Same class as A1/A2 (defensive gap, Low, no live misbehavior).
+- p2-A (all 6): the probe `except (ConnectionRefusedError,
+  FileNotFoundError)` :72 is intentional retry bounded by the deadline;
+  `finally` :208 standard cleanup; `except Exception` :229 prints +
+  ok=False (operator-visible); `finally` :232 the guaranteed termination;
+  TimeoutExpired :238 designed escalation; OSError :249 best-effort
+  removal of the script's own temp log.
+- p2-C:218 ruled out: Popen result kept in `proc`, checked via
+  poll/signal/wait :234–240 — not fire-and-forget.
+- Synthesis observation (recorded, NOT a lead, no finding): the probe
+  early-return :74 (socket exists but 20 connect probes refused → returns
+  success) can only cause a FALSE NEGATIVE — the real gate is
+  run_checks' own `conn.connect()` :82, whose failure fails loudly via
+  :229; no check can spuriously PASS. A slow host gets a spurious
+  failure, not a spurious pass. No lead points at :74.
+- The subagent's RETURN miscounted the p2 split ("22 p2-A + 18 p2-B"; the
+  input has 6 A / 16 B / 1 C; its total "30 ruled out" was correct and its
+  per-lead report lines cover all 31 exactly) — 7th recorded miscount
+  instance (standing count rule).
+- Synthesis spot-checks (6 groups, own ranged reads, all rulings hold):
+  p2-A:72 + the probe loop (:59–76), p2-A:249 (:247–250), p2-C:218
+  (:218–221 + :234–240), p1:73/75 (:59–76), p2-B:226/228 (:225–228),
+  p1:237 + p2-A:238 (:234–240).
+scripts/smoke_worker_commands.py (dispatch 15, task 2/2 — 46 leads:
+p4:1-23, p5:1-23; report
+docs/audit/qwen/verified/scripts_smoke_worker_commands.2.verified.md,
+persisted by synthesis — third denied write; the full report was
+returned in RETURN and persisted verbatim in substance): 0 confirmed,
+46 ruled out. **FILE NOW FULLY ADJUDICATED — 77 leads across tasks 1–2
+(31 + 46); Q1 its only finding (zero W findings anywhere in the file).**
+
+- p5:1–23 verdicts (measured mechanically over the input lines,
+  canonical): consistent=17, cannot_tell_from_this_file=6 (src :3, :16,
+  :97, :198, :199, :200), contradicted=0. The subagent's RETURN matched
+  the measurement — no miscount this dispatch. Of the 6 cannot_tell, 5
+  RESOLVED to consistent by synthesis cross-file ranged reads, 1
+  remains:
+  - p5:1 (src :3): /worker and /health are CommandMessage paths →
+    handle_command (pare/agent.py:557–564, delegates to
+    command_registry), never handle_chat; already adjudicated in the
+    agent.py dispatch (pare_agent.4.verified.md).
+  - p5:20 (src :97): the tool column is rendered from live
+    `mgr.status()` (pare/commands/worker.py:154, :160
+    `str(s.tool_count)`); the script reads that live column at
+    :102–103 rather than hardcoding.
+  - p5:21/22 (src :198/199): worker.py:165 "last error" column +
+    :168–175 comment — eight columns under render_table's 100-char
+    budget clip it to the error's class (p5:22 is the same sentence).
+  - p5:23 (src :200): worker.py:176–180 appends the full `{name}:
+    {err}` footer below the table — the only place the un-clipped error
+    (binary path) appears in /worker list; matches the script's
+    :204–207 assertion. ("Task 4" is a design-doc label; the
+    substantive claim is verified.)
+  - p5:14 (src :16) REMAINS cannot_tell: "needs an inference server and
+    a human reading the transcript" is Task 8 brief design intent;
+    nothing in the codebase proves or contradicts it.
+- p4 (23, all ruled out; group lines as in the report): :81 (
+  DaemonConnection constructor), :215 (dict copy), :216 (os.path.join) —
+  local construction, zero I/O at the quoted line; the 12 wire calls
+  (:82, :85, :108, :118, :127, :134, :157, :162, :172, :181, :190,
+  :194) plus the real workers.yaml read :203 — failure escapes
+  asyncio.run :228 → except :229 → ok=False → loud non-zero exit, by
+  design for a smoke execution; :209 conn.close() in run_checks'
+  finally :208 — close() is idempotent and swallows wait_closed errors
+  internally (agent_core/client.py:71–80); :214/:217 pre-try (try
+  starts :225) → direct loud traceback out of main (group-line fix vs
+  the subagent's "via :229"); :218 Popen of the real daemon is the
+  by-design effect (result checked via poll/signal/wait :234–240; a
+  Popen failure is pre-try → loud traceback, no daemon started); :226
+  asyncio.run(wait_for_socket) bounded (15 s, :39), TimeoutError caught
+  :229; :242 reading the script's own temp log — a failure there still
+  escapes main loudly (residue same best-effort class as Q1); :248
+  os.remove guarded by except OSError :249. 16 of the 18 `file_read`
+  kind labels mislabeled (judge the quote, not the kind); the
+  subagent's note that :203 is a mislabel was CORRECTED by synthesis —
+  a file-path-string target is correct for a real file read.
+- Rejects artifact (recorded per the template, not a gap): the 207
+  not_json fragments of p5_claims__scripts_smoke_worker_commands.rejects.
+  jsonl (known line-split artifact class, cf. daemon_lifecycle's 693)
+  reconstruct via recover_fragments.py to EXACTLY the 23 kept objects —
+  0 lost, 0 gate failures (run by synthesis before dispatch).
+- Quote check: this file's 46 leads are inside step-1's mechanical
+  whole-inventory quote check (2165/2165 exact-line hits, 0 drift) — no
+  re-verification needed.
+- Synthesis spot-checks (own ranged reads, all rulings hold): p4:81/
+  :215/:216 (:81, :215–216), p4:214/217/218 pre-try construction
+  (:213–224), p4:209 (:208–210 + agent_core/client.py:71–80), p4:242/
+  248 (:241–250), p5:16–19 termination claims (:225–253), p5:20/21/22/
+  23 (worker.py:152–180, :165, :168–175, :176–180), p5:1
+  (agent.py:557–569), p5:6–12 section presence (:84–207).
+- worker.py internals are NOT re-filed (open dispatch; its
+  `_render_list` was used only as chain context for this file's
+  claims).
+
+scripts/live_worker_lifecycle.py (dispatch 16, task 1/1 — 71 leads:
+p1(1)+p2(3)+p3(39)+p4(14)+p5(14); report
+docs/audit/qwen/verified/scripts_live_worker_lifecycle.1.verified.md,
+persisted by synthesis after the 4th denied write): 0 findings, all 71
+ruled out. FILE NOW FULLY ADJUDICATED (71 leads in a single task).
+
+- Module character: a linear, single-task live-EXECUTION harness —
+  "Not a test — an execution", `asyncio.run(main())` :168, no
+  `create_task` anywhere, no other reader of any state. Every p3 write
+  is a local/linear accumulation (the `ok &= check(...)` pattern) or a
+  one-time setup; no concurrency or atomicity issue is possible here.
+  Same class as smoke_worker_commands.py (whose Q1 is that file's only
+  finding).
+- p1:115 the bounded 50×0.1 s poll-wait for subprocess reaping
+  (:112–116, `break` on death); intentional.
+- p2: alive() OSError→False :46 is the liveness-probe result, a real
+  consequence; the :77–82 duck-type-guard check catches the EXPECTED
+  TypeError (handler records the success, the no-raise branch records
+  the failure — not a swallow); tail `finally` :169–170 rmtree is
+  guaranteed tempdir cleanup.
+- p4: 14/14 by-design loud live effects or guarded cleanup — load/
+  unload/reload results checked via res.ok :86/:109/:129; the ghost
+  load :134 is the intentional failure-testing step (res.ok False /
+  error_kind spawn_failed checked :135–136); close_all :142 followed by
+  the :143–144 reap/connect checks; :149–150 read the script's own
+  audit rows loud-on-failure; rmtree :170 ignore_errors-guarded. Kind-
+  mislabels, instances #5–#7 of the standing p4 class: p4:27 `fs_query`
+  → string-constant assignment, p4:63 `subprocess` → `WorkerSpec`
+  construction, p4:147 `file_read` → `import` statement (judge the
+  quote, not the kind).
+- p5 (14): consistent=10, cannot_tell=4, contradicted=0 (measured over
+  the kept jsonl, canonical; the subagent RETURN matched — no miscount).
+  Cross-file resolutions (synthesis, own ranged reads): p5:28 TRUE —
+  agent_core/workers/audit.py:28 `path = self._directory /
+  f"audit-{_today_utc()}.jsonl"`, `_today_utc` :14–16 = UTC `%Y-%m-%d`
+  (resolves the input cannot_tell); p5:4 TRUE — workers.yaml:79
+  `command: …/.venv/bin/pare-static-mcp`, the same binary; p5:76 TRUE —
+  manager.py:152 `if not callable(getattr(tool_pool,
+  "emit_lifecycle", None))` → `raise TypeError` :161; p5:30 TRUE —
+  exactly 3 successful loads (:85, :123, :127); the ghost load :134
+  fails and emits no worker_loaded. Remaining cannot_tell (3): p5:3
+  (the pytest suite's "toy stub" claim — a cross-file claim about the
+  test suite), p5:7 (design claim — "the worker lifecycle never touches
+  the model"; the static worker is a local stdio binary with no model
+  endpoint, workers.yaml:78–83, but the claim is about the suite),
+  p5:58 (external plan reference — "hardware is declared by plan 2's
+  Task 2, which has not run"; STALE: `hardware` IS now declared at
+  workers.yaml:115 but as a networked streamable_http worker,
+  100.97.133.126:9102, unusable in this local "no inference server
+  needed" script — the synthetic `ghost` stdio stand-in is the correct
+  choice; comment rationale stale, behavior sound, no finding). These
+  three do not block anything; they matter for the final dedup pass.
+- Rejects artifact (recorded per the template, not a verification
+  gap): the 180 not_json fragments of
+  p5_claims__scripts_live_worker_lifecycle.rejects.jsonl reconstruct
+  via recover_fragments.py (run by synthesis before dispatch) to 20
+  objects: 14 EXACT duplicates of the 14 kept objects (0 appended — the
+  kept set is fully accounted for) and 6 FAILED the check_object gate,
+  all the same NEW sub-flavor of the line-split class: the multi-line
+  emission dropped the literal leading `\n` inside each
+  `print("\n<n>. …")` string, so the reconstructed quote no longer
+  matches the source line exactly (e.g. reconstructed `print("5.
+  unload — …")` vs source `print("\n5. unload — …")` :107). Not lost
+  leads, not new leads.
+- Mechanical quote check over all 71 leads: 71/71 exact hits, 0
+  mismatches (whitespace-normalized single-line exact match, or up-to-
+  7-line span containment).
+- Synthesis re-adjudication (own ranged reads over all 171 lines plus
+  the cross-file targets above): all 71 rulings hold, no flips.
+- agent_core worker internals (audit.py, manager.py, workers.yaml) are
+  used only as chain context for this file's claims; not re-filed.
+
+bench/status_server.py (dispatch 17, task 1/1 — 68 leads:
+p1(8)+p2(17)+p4(9)+p5(34); p3 = {"none": true}, zero p3 leads; report
+docs/audit/qwen/verified/bench_status_server.1.verified.md, persisted by
+synthesis after the 5th denied write): 1 finding (Q2 [Q][Low], the
+subagent's F1), 66 ruled out. FILE NOW FULLY ADJUDICATED (68 leads in a
+single task).
+
+- Module character: a pure-stdlib synchronous HTTP status server for
+  the Pi kiosk (ThreadingHTTPServer, main :644) plus the embedded kiosk
+  page (JS :443–528). The probe pipeline (collect :354–394) runs
+  probe_network → probe_arcticbase → probe_heartbeat →
+  probe_workbench_exists in PROBE_ORDER (:46), each in its own
+  try/except ProbeError; the only unguarded region in the whole probe
+  set is probe_heartbeat's second fetch + parses (:180–:191) = Q2.
+- Q2 [Q][Low] (filed; the subagent's F1): probe_heartbeat's second
+  fetch (:186, `fetch(f"{wb}/objects/{oid}/content",
+  timeout=PROBE_TIMEOUT)`) sits outside the try at :170 (which covers
+  only the first fetch :171 → ProbeError :172–174); the parse sites
+  :180 (`json.loads(body)`), :181 (`o["id"]` lookup), :189
+  (`json.loads(body)`), :191 (`float(payload.get(...) or 180)`) are
+  likewise unguarded. Sibling contrast: probe_arcticbase guards BOTH
+  fetches (:129–134, :150–154); probe_workbench_exists guards its fetch
+  (:250–254 → None). Escape (corrected by synthesis — the RETURN
+  claimed "a generic 500"; there is NO HTTP response): http_fetch
+  (:346–351) converts only HTTPError to a tuple and propagates
+  transport errors (URLError for refusal/reset/request-phase timeout —
+  urllib/request.py:1346–1347 wraps request-phase OSError as URLError;
+  bare TimeoutError for a body-read timeout); a malformed payload
+  raises JSONDecodeError/KeyError/TypeError/ValueError instead. None
+  is a ProbeError, so collect's per-probe `except ProbeError`
+  (:363/:371/:379/:386) and the unguarded `collect(...)` in do_GET
+  (:585–586) both pass it through. Non-TimeoutError →
+  socketserver.process_request_thread (:685–696) → handle_error
+  (:372–383): traceback to stderr, connection closed, no response.
+  Body-read TimeoutError → http.server.handle_one_request's `except
+  TimeoutError` (:426, try :403 covers method() :424): log_error
+  (log_message overridden to a no-op at :620–621) + close_connection —
+  again no response. Kiosk consequence: fetch('/status.json') :453
+  rejects → catch :487–494 paints "LOCAL STATUS SERVICE NOT ANSWERING
+  (pare-bench-status)" :491–492 — a remote transient or malformed
+  heartbeat payload is misattributed to local-service death, inverting
+  the distinction the page exists to preserve (docstring :5–10). Only
+  the per-request thread dies (ThreadingHTTPServer :644; the kiosk's
+  10 s poll :527 recovers). No data loss; same defensive-gap class as
+  A1/A2/Q1. No test pins :186 (tests/test_bench_status.py `_hb_fetch`
+  :147–155 never raises on the content URL; the sibling pin
+  test_a_refused_connection_is_an_arcticbase_failure :118–122 covers
+  probe_arcticbase only).
+- p1 (7 of 8 ruled out; p1:186 → Q2): :131/:151 guarded :132–134 /
+  :152–154 → ProbeError; :171 guarded :172–174 → ProbeError; :252
+  guarded :253–254 → None (unknown is not absent, docstring :247–248);
+  :342 guard-at-caller (probe_network :87–105 → ProbeError,
+  CalledProcessError carries stderr); :348 by design (http_fetch
+  propagates transport errors; converts only HTTPError; every caller
+  except the Q2 region guards); :568 guarded by do_POST's `except
+  Exception` :604–609 → 500 with stderr detail.
+- p2 (17/17, all part A, all by design): :74 → None (unparseable Date =
+  no server clock → "age unknown" :194–197); :89 FileNotFoundError →
+  ProbeError with remediation; :91 CalledProcessError → ProbeError
+  carrying stderr; :103/:108 → ProbeError; :132/:152/:172 → ProbeError
+  with diagnostic; :139 version "?" best-effort (the health endpoint
+  answered); :253 → None (docstring :247–248); :334 _parse_iso → None
+  (bad ts = "age unknown", same clock discipline); :350 HTTPError →
+  tuple (the 404-vs-transport design decision); :363/:371/:379
+  stop-at-first-failure (PROBE_ORDER :46); :386 record (the optional
+  workbench_exists check :389–391 still runs after it); :606 → 500
+  with stderr detail (surface, don't swallow).
+- p4 (8 of 9 ruled out; p4:186 → Q2): :88 guarded :87–105; :130/:151/
+  :171 guarded; :251 → None; :342 guard-at-caller :87–105 (the row's
+  `failure_handled_here: "no"` is correct); :348 by design (transport
+  errors propagate to callers); :567 guarded by do_POST :604–609 → 500
+  with stderr. p4:186's `failure_handled_here: "yes"` is a mislabel
+  (absorbed into Q2).
+- p5 (34): consistent=29, cannot_tell=5, contradicted=0 (measured over
+  the kept jsonl, canonical; the subagent RETURN reported 26/5/0 —
+  summing to 31, not 34 — 8th recorded RETURN miscount; its "Ruled
+  out: 65" is also internally inconsistent — 66 is correct). The 5
+  cannot_tell: p5:554/p5:557 = browser/HTTP-spec Origin behavior (not
+  verifiable in-file; the `origin == ALLOWED_ORIGIN` check :560 is
+  consistent with it); p5:558 = design intent (status server and kiosk
+  both run as `pare` — bench/systemd/pare-bench-kiosk.service:37
+  User=pare); p5:577 = cross-project ArcticBase claim, corroborated
+  in-repo by the kiosk unit comment :62–64 citing §8.3; p5:578 =
+  corroborated by the kiosk unit's --incognito flag
+  (pare-bench-kiosk.service:67).
+- Rejects artifact (recorded per the template, not a verification
+  gap): p5_claims__bench_status_server.rejects.jsonl = 9 rows, all
+  quote_mismatch (the known multi-line-docstring-quote artifact class).
+  The row at source line 16 (claim "There are five probe candidates.",
+  verdict "contradicted" vs the 4-element PROBE_ORDER :46) is a FALSE
+  within-file-boundary contradiction, RESOLVED: spec §10
+  (docs/superpowers/specs/2026-09-06-arcticbase-artifacts-design.md:
+  487–490 — "When something does not arrive there are five
+  candidates: tailnet, ArcticBase, daemon, worker, drive" — five
+  diagnostic categories, not five probes). Not a lead. The p1/p2/p3/p4
+  rejects files are empty (0 rows).
+- The RETURN's F2 ("p1 on_expiry claims misleading") and F3 ("p4
+  failure_handled_here misattributes handling") are meta-observations
+  about the inventory pass's labels, not code findings — demoted to the
+  report's Notes; the underlying leads are ruled out above (judge the
+  quote, not the label).
+- PROBE_TIMEOUT = 3.0 (:57, rationale comment :56) is a design note;
+  not re-filed.
+- Pure-stdlib synchronous file running on the Pi (not this host) —
+  live-process checks N/A; the escape path verified against the
+  installed stdlib at /usr/lib/python3.12 (http/server.py:395–430;
+  socketserver.py:372–383 and :685–696; urllib/request.py:1342–1351).
+- Known evcheck artifact: one off-by-one evidence_line in the p5 input
+  (row for source line 356, first claim: cites 361 where the text sits
+  at :362) — noted in notes.md Inventory quality; the lead is sound.
+- Mechanical quote check over all 68 leads at dispatch time: 68/68
+  hits, 0 mismatches (whitespace-normalized single-line exact match, or
+  up-to-7-line span containment).
+- Synthesis re-adjudication (own ranged reads over all cited regions):
+  Q2 confirmed with the corrected mechanism and widened region; F2/F3
+  demoted; all 66 ruled-out rulings hold — no flips.
+
+pare/tui/panes/base.py (dispatch 18, task 1/1 — 56 leads:
+p1(11)+p2(4)+p3(28)+p5(13); p4 = {"none": true}, zero p4 leads; report
+docs/audit/qwen/verified/pare_tui_panes_base.1.verified.md, persisted by
+synthesis after the 6th denied write): 0 findings, all 56 ruled out. FILE
+NOW FULLY ADJUDICATED (56 leads in a single task).
+
+- Module character: Textual TUI pane base (Pane :35–:218) + dock
+  (PaneDock :221–:284), built only against the ConsoleSource Protocol
+  (:32). Pane owns one source, its cursor, and ONE set_interval timer;
+  the connect-retry chain is _poll_tick :178 → (_attach_failed set?
+  _retry_attach :184 : advance :118) → on failure _fail :136 /
+  _fail_attach :142 → _backoff :152 (min(interval*2, max_backoff)) →
+  _reschedule :165 (stop old timer, set_interval :176) → next tick; on
+  success _succeed :157 (restore normal interval :161–:162).
+  set_interval callbacks fire on Textual's single-threaded event loop,
+  so ticks run sequentially and there is no within-pane concurrency.
+- p1 (11 of 11 ruled out): 7 of the 11 are MISLABELED "timeout" —
+  :67/:68 are constructor default parameters (DEFAULT_POLL_INTERVAL /
+  DEFAULT_MAX_BACKOFF :60–:61) and :113/:155/:162/:176/:197 are
+  _reschedule calls that REPLACE the timer at a new interval
+  (non-blocking; nothing can "time out" or "expire" and lose work).
+  The 4 "event_wait" leads are genuine awaits, all properly wrapped:
+  :108 (on_mount) in try/except Exception :107–:112 → _attach_failed,
+  _fail_attach, return; :116 (attach :115) is pass-through
+  `return await self.source.attach()` — the callers (on_mount :107,
+  _retry_attach :190) wrap it; :129 (advance) in try/except Exception
+  :128–:132 → _fail, on_error, _backoff, return None; :191
+  (_retry_attach) in try/except Exception :190–:195 → same pattern as
+  on_mount.
+- p2 (4 of 4 ruled out, all part A): :109, :130, :192 — all three
+  `except Exception` are deliberate spec-I3 design, documented in the
+  docstrings (:103–:105 "it never escapes to the app", :121–:126
+  "Never raises", :185–:189 retry semantics); a source failure is
+  rendered in place (on_error / on_attach_error) and retried with
+  bounded backoff on THIS pane's own timer only. :282 `except
+  ValueError` — defensive focus fallback in _cycle_focus :276–:284:
+  current focus not in _panes → index() raises → index = -1 (forward)
+  or 0 (back) so the modulo still lands on a valid pane.
+- p3 (28 of 28 ruled out): :75–:94, :241 — constructor __init__
+  assignments (no concurrency); :108/:191 — assignments AFTER the
+  await, not read-modify-write of the same field (session initialized
+  None at :78, read only at :216/:218); :110/:193/:196 — sync
+  assignments in/after exception handlers; :137–:138, :147–:148,
+  :158–:160, :175–:176 — sync methods, sequential writes, no awaits;
+  :256/:265 — _panes.append/.remove in single-path methods. All
+  event-loop safe (no await between a read and a write of the same
+  field anywhere).
+- p5 (13): consistent=13, cannot_tell=0, contradicted=0 (measured over
+  the kept jsonl, canonical; the subagent RETURN matched exactly —
+  no miscount this dispatch). All 13 claims are internal to the file
+  (on_mount attaches once then polls at the normal interval; advance
+  reads from self.cursor and applies the slice; _reschedule replaces
+  the poll timer; PaneDock mounts/lays out/focus-cycles; add_pane /
+  remove_pane mount/unmount at runtime) — no cross-file
+  chain-following needed.
+- p5 rejects artifact (recorded per the template, not a verification
+  gap): p5_claims__pare_tui_panes_base.rejects.jsonl = 612 not_json
+  fragments. Reconstructed BEFORE dispatch via recover_fragments.py:
+  612 fragments → 68 objects → 13 EXACT duplicates of the 13 kept rows
+  + 55 gate failures; all 55 verified as the known line-split
+  artifact class (quotes genuine, within ≤7-line spans, line numbers
+  point elsewhere). Zero new or lost leads — the p5 count of 13 is
+  confirmed. The p1/p2/p3/p4 rejects files are empty.
+- Mechanical quote check over all 56 kept leads at dispatch time:
+  56/56 hits, 0 mismatches (whitespace-normalized single-line exact
+  match, or up-to-7-line span containment).
+- Synthesis re-adjudication (own full read of all 284 lines; spot-
+  checks :63–:94, :107–:113, :118–:134, :165–:197, :244–:284): 0
+  subagent CONFIRMEDs to re-adjudicate; all 56 ruled-out rulings hold
+  — no flips.
+- Context for later dispatches (esp. pare/tui/sources/base.py p5(1) and
+  pare/tui/session.py): base.py adjudicates in-file the retry chain
+  (_poll_tick → _retry_attach → _fail_attach → _backoff → _reschedule
+  :165–:197), the timer replacement :173–:176 → await self.advance()
+  :182, and Pane.send :213–:218 (RuntimeError if not can_send or no
+  session, else `await self.source.send(self.session, data)`); the
+  uart.py/app.py cross-file resolutions earlier in this file remain
+  valid.
+
+pare/commands/health.py (dispatch 19, task 1/1 — 50 leads:
+p1(3)+p2(5)+p4(2)+p5(40); p3 = {"none": true}, zero p3 leads; report
+docs/audit/qwen/verified/pare_commands_health.1.verified.md, persisted
+by synthesis after the 7th denied write): W1 filed (the first W of the
+audit — see Confirmed findings), 49 ruled out. FILE NOW FULLY
+ADJUDICATED (50 leads in a single task).
+
+- Module character: the /health status command (Health.run :26–43) —
+  pure reporting, no state writes; four line-builder helpers
+  (_arcticbase_lines :46–77, _project_line :80–99, _heartbeat_line
+  :102–117, _artifact_root_lines :130–151, _worker_lines :154–188).
+  The single external effect is the probe: `ArcticBaseClient.health`
+  (arcticbase.py:104–108) via `asyncio.to_thread` (:61), bounded by the
+  deliberate 2.0 s `_PROBE_TIMEOUT` (:16, rationale :13–15 — "Short on
+  purpose").
+- p1 (3 of 3 ruled out): :16 `_PROBE_TIMEOUT = 2.0` — deliberate
+  (:13–15) and bounded: the timeout is enforced at arcticbase.py:94
+  (`urlopen(req, timeout=self._timeout)`); expiry → `Unreachable`
+  (arcticbase.py:99–100) → handled at health.py:65. :59 the
+  `ArcticBaseClient(...)` construction does no I/O (the constructor,
+  arcticbase.py:70–74, is rstrip-only; nothing can expire at
+  construction — the row's `on_expiry: "not caught in this function"`
+  is a label artifact: expiry surfaces later through `client.health`
+  into the :60–73 try). :61 the `await asyncio.to_thread(client.health)`
+  wait is bounded by the arcticbase.py:94 socket timeout; every failure
+  mode is caught :63/:65/:67.
+- p2 (5 of 5 ruled out, all part A): :63 — the handler IS reachable
+  (W1: a slash-only URL reaches it); the corrected ruling is
+  "defensive handler for a near-impossible state; informative (:64),
+  not silent" — the defect is the comment, filed as W1, not the
+  handler. :65 by design — `Unreachable` (arcticbase.py:100) /
+  `PublishFailed` (arcticbase.py:107) etc. → the informative
+  "UNREACHABLE — {exc}" line :66. :67 deliberately broad, documented
+  :68–72 (the malformed-URL ValueError rationale; a status command
+  degrades to a bad line, never a traceback). :94 expected fact, not an
+  error — `NoProjectError` (project_slug.py:49, subclass of
+  `ProjectSlugError` at project_slug.py:45) is raised at
+  project_slug.py:145–148 when the walk-up finds no marker; the
+  rationale :95–97, the informative line :98. :125 documented
+  best-effort — the docstring :121 ("Never guesses: an unparseable
+  stamp says nothing") and the `return ""` :126.
+- p4 (2 of 2 ruled out): :61 (kind http) guarded — the call sits
+  inside the :60–73 try; every failure mode handled :63/:65/:67; the
+  row's `failure_handled_here: "yes"` is correct. :93 (kind fs_query)
+  `Path.home()` — an environment lookup (os.environ HOME, pwd
+  fallback), no I/O, no external effect; its only theoretical raise
+  (HOME unset AND no pwd entry → RuntimeError) is unreachable in the
+  daemon context (HOME is set for the systemd user service) and would
+  in any case not be caught (the :90–98 except is
+  ProjectSlugError-specific) — the ruling holds independently on "no
+  external effect"; the row's `failure_handled_here: "no"` is a
+  mislabel of a non-effect (the p4 kind-mislabel class again).
+- p5 (40): consistent=23, cannot_tell=17, contradicted=0 (measured
+  over the kept jsonl, canonical; the subagent RETURN matched exactly —
+  no miscount this dispatch). One consistent lead overturned by
+  synthesis: p5:10 (source :63, the "cannot happen" claim) — the
+  within-file evidence (:55) was true and incomplete; chain-following
+  into arcticbase.py (the :72 rstrip, the :79–85 raise) falsifies the
+  comment → W1. The 17 cannot_tell are operator-habit / history /
+  design-intent / cross-file-spec claims (source lines 13–15, 70–72,
+  83, 96–97, 110, 136–137, 157–158, 160–162); the :136–137 "worker
+  bench_status tool does not exist yet" is corroborated in-repo (no
+  worker-side bench_status tool — the only bench_status component is
+  the Pi-local status server, bench/status_server.py, dispatch 17 — a
+  different component; tests/test_health_arcticbase.py:107 only pins
+  health.py's wording).
+- p5 rejects artifact (recorded per the template, not a verification
+  gap): p5_claims__pare_commands_health.rejects.jsonl = 2 rows, both
+  quote_mismatch — the docstring-tail flavor (the quotes end at the
+  closing `"""` of a multi-line docstring: `beating."""` at src :51
+  and `away from the bench."""` at src :84). Both claim families are
+  covered by kept rows (the :51 row = the three-separable-facts claim,
+  kept consistent at :49/:50; the :84 row = the :83 claim, kept
+  cannot_tell). Not lost leads. The p1/p2/p3/p4 rejects files are
+  empty (0 rows).
+- Known evcheck artifact: the p5:133 row's evidence_line is 134 while
+  the cited text sits at :133 (one line off — EV-134 in notes.md
+  Inventory quality); the lead is sound.
+- Mechanical quote check over all 50 kept leads at dispatch time:
+  50/50 hits, 0 mismatches (whitespace-normalized single-line exact
+  match, or up-to-7-line span containment).
+- Synthesis re-adjudication (own full re-read of all 188 lines of
+  health.py — every p1/p2/p4/p5 in-file cite verified — plus
+  arcticbase.py:40–149 and project_slug.py all 148 lines): W1
+  confirmed; all 49 ruled-out rulings hold — no flips.
+- Context for later dispatches: pare/project_slug.py (20/52) sees the
+  :94 ruling above (NoProjectError is the expected no-project fact,
+  raised at project_slug.py:145–148); pare/arcticbase.py (21/52) sees
+  W1 via the Confirmed-findings section — the :72 no-raise rstrip and
+  the :79–85 `_api` raise are the mechanism.
+
+pare/project_slug.py (dispatch 20, task 1/1 — 49 leads:
+p2(2)+p4(4)+p5(43); p1 = p3 = {"none": true}, zero leads there; report
+docs/audit/qwen/verified/pare_project_slug.1.verified.md, written by
+the subagent itself — 3rd non-denied write of the audit): 0 findings,
+all 49 ruled out. FILE NOW FULLY ADJUDICATED (49 leads in a single
+task; 10th file).
+
+- Module character: the project-slug identity layer (spec §5.2) —
+  "derived once, then stored": `derive_slug` (:65–82, pure — sha256 of
+  `os.fsencode(str(resolved))` [:8] + sanitized basename, :74–76),
+  `read_or_create_slug` (:85–109, O_EXCL create + re-read on
+  FileExistsError), `_read_stored` (:112–126, None if absent,
+  InvalidStoredSlugError if the stored value fails the regex),
+  `resolve_project_slug` (:129–148, walk-up + NoProjectError). The
+  regex `ARCTIC_BASE_SLUG_RE = \A[a-z0-9][a-z0-9_-]{0,63}\Z` (:38)
+  mirrors ArcticBase's byte-level rule (backend/.../storage/
+  filesystem.py:54 — external codebase, not in-repo), the strictest of
+  the three consumers.
+- p2 (2 of 2 ruled out, both part A): :101 `except FileExistsError` —
+  re-reads the existing file via `_read_stored` (:102) and returns it;
+  raises InvalidStoredSlugError (:104–105) only when the re-read
+  yields None (the "appeared while deriving and is unreadable" case —
+  comment :98–99). :116 `except FileNotFoundError` — returns None for
+  an absent file; only FileNotFoundError is caught, other OS errors
+  propagate.
+- p4 (4 of 4 ruled out): :100 the `os.open(..., O_WRONLY|O_CREAT|
+  O_EXCL, 0o600)` is guarded by the try/except FileExistsError at :101
+  (failure handled here — the race loser returns the winner's file).
+  :108 the unguarded `fh.write` is correct — a failure there is a
+  system-level error (disk full) that should propagate for a critical
+  metadata file; retries are safe: the slug is deterministic (sha256 of
+  the resolved path, :74), so re-derivation after an absent file
+  converges, and a stored value the regex rejects raises the actionable
+  InvalidStoredSlugError (:123–125, "Fix the file or delete it to
+  re-derive"). :115 `read_text` is guarded by the except
+  FileNotFoundError at :116; other OS errors (PermissionError)
+  correctly propagate. :143 `(d / marker).is_dir()` — `Path.is_dir()`
+  returns False on a nonexistent path (mechanically verified) and
+  swallows most errors to False, so the walk's stop conditions (:141)
+  are robust; a real OS failure would be a serious issue that should
+  propagate.
+- p5 (43): consistent=32, cannot_tell=11, contradicted=0 (measured
+  over the kept jsonl, canonical — the subagent RETURN matched, no
+  verdict miscount; its "Ruled out: 6" total was the 9th recorded
+  RETURN miscount — it counted only the 6 non-p5 leads, the report's
+  Ruled-out section covers all 49). Synthesis resolutions: (a) p5:3
+  (source :15, "resolve_capture_db falls back to a per-CLI-launch path
+  outside a project") and p5:41 (source :133, "the walk mirrors
+  agent_core's resolve_capture_db") resolved TRUE — own full read of
+  the 20-line agent_core/capture/project.py: the walk
+  (project.py:14–16, `for d in [cwd, *cwd.parents]` + `if d == home or
+  d == d.parent: break`) is shape-identical to project_slug.py:140–142,
+  and the fallback IS a per-launch path under xdg_state keyed by
+  channel_id (project.py:9–10 docstring, :19 `xdg_state/captures/
+  {channel_id}.db`) — which also cross-file confirms the
+  in-file-consistent rows p5:42/43 (source :133/:134 — the $HOME
+  ceiling and filesystem-root stop) and the docstring's "always resolve
+  to the same project" (:133–136); (b) Python-semantics claims
+  mechanically verified TRUE: p5:8 (source :31 — unanchored `re.match`
+  accepts "proj/../../etc": True), p5:10 (source :33 — "evil\n" passes
+  `$`: True, passes `\Z`: False), p5:11 (source :35 — `re.IGNORECASE`
+  `[a-z]` matches U+212A: True and U+0130: True; without the flag:
+  False). Remaining cannot_tell (6), all external: p5:4 (source :16 —
+  per-launch new-workbench consequence, workbench behavior), p5:12
+  (source :36 — "the byte-level rule ArcticBase actually applies" —
+  the external backend codebase, backend/.../storage/filesystem.py:54),
+  p5:24 (source :69 — shared workbench/artifact-dir consequence),
+  p5:26 (source :79 — ArcticBase publish-time reject), p5:38/39 (source
+  :120/:121 — repaired-slug / wrong-project-publish consequences).
+- W1 cite re-verified intact (the must-not-revert rule): the full read
+  confirms ProjectSlugError at :45, NoProjectError at :49 (docstring
+  "Never resolved to a default" :50), raised at :145–148 — the
+  dispatch-19 corrected cite stands.
+- p5 rejects artifact (recorded per the template, not a verification
+  gap): p5_claims__pare_project_slug.rejects.jsonl = 2 rows, both
+  quote_mismatch — the docstring-tail flavor (fragments of the
+  resolve_project_slug docstring at source :134–135). Their claim
+  family (slug/capture-store same-project resolution; the
+  disagreement consequence) is covered by kept rows 41–43 (source
+  :133–134) plus the in-file substance verified in (a) above. Not lost
+  leads. The p1/p2/p3/p4 rejects files are empty (0 rows).
+- Mechanical quote check over all 49 kept leads at dispatch time:
+  49/49 hits, 0 mismatches (whitespace-normalized single-line exact
+  match, or up-to-7-line span containment; script
+  /tmp/opencode/pare-audit/quote_check_slug20.py).
+- Synthesis re-adjudication (own full re-read of all 148 lines of
+  project_slug.py + all 20 lines of agent_core/capture/project.py +
+  mechanical re-runs of the Python-semantics claims): all 49 rulings
+  hold — no flips, no CONFIRMEDs to re-adjudicate.
+- Context for later dispatches: (1) pare/arcticbase.py (21/52) sees
+  W1 via the Confirmed-findings section — the :72 no-raise rstrip and
+  the :79–85 `_api` raise are the mechanism (already recorded in the
+  W1 entry); this dispatch adds nothing new about arcticbase.py.
+  (2) agent_core/capture/project.py is now FULLY ADJUDICATED (20
+  lines): the resolve_capture_db walk ($HOME ceiling :15,
+  filesystem-root stop :15, marker check :17) AND the per-launch
+  fallback (project.py:19, keyed by channel_id) are both settled —
+  future dispatches citing either (e.g. pare/capture_store.py, 23/52)
+  may treat the fallback as established: it is per-launch-keyed
+  (channel_id), not per-cwd.
+
+pare/arcticbase.py (dispatch 21, task 1/1 — 47 leads:
+p1(3)+p2(2)+p4(12)+p5(30); p3 = {"none": true}, zero leads there; report
+docs/audit/qwen/verified/pare_arcticbase.1.verified.md, persisted by
+synthesis after the 8th denied write): 0 findings, all 47 ruled out.
+FILE NOW FULLY ADJUDICATED (47 leads in a single task; 11th file).
+
+- Module character: synchronous, stdlib-only urllib HTTP client for the
+  ArcticBase artifact store, called via asyncio.to_thread (health.py:61
+  probe; agent.py's publish path). ONE network effect: the urlopen at
+  :94, guarded by try :93–100 (HTTPError → (e.code, e.read())
+  :96–98 — "An HTTP error is an answer, not a failure to reach" :97;
+  URLError/OSError → Unreachable :99–100). Every in-file caller checks
+  status and raises PublishFailed on the unexpected one (health
+  :106–107, ensure_workbench :126–127, publish :158–160/:166–169,
+  upsert :188–190/:198–201); the top-level callers catch
+  ArcticBaseError/OSError (health.py:60–73, agent.py:910–914
+  "Reported, never raised").
+- p1 (3/3 ruled out): :71 the constructor default `timeout: float =
+  5.0` — a default parameter, not a live wait (the dispatch-18 base.py
+  class; the row's `on_expiry: "not caught in this function"` is a
+  label artifact — expiry IS handled by this file's own :99 except);
+  :94 the bounded socket timeout (default 5.0 s) → Unreachable on
+  expiry; :99 the `except (URLError, OSError)` line mislabeled kind
+  "timeout" (p1 except-line mislabeled-timeout class).
+- p2 (2/2 ruled out, both part A): :96 the HTTPError handler returns
+  (e.code, e.read()) — by design, the caller's status check decides
+  (the :97 comment); :99 converts URLError/OSError into Unreachable —
+  a typed re-raise, not a swallow.
+- p4 (12/12 ruled out): :42 the `_URL_ENV = "PARE_ARCTICBASE_URL"`
+  constant assignment mislabeled env_read — the file NEVER reads
+  os.environ (the constant appears only in the :84 error-message
+  string) — p4 kind-mislabel instance #8; :90 Request construction —
+  zero I/O (the effect is the urlopen :94); the 7 `_request` call
+  sites (:105/:116/:120/:155/:163/:187/:195) — the single guarded
+  network effect; failures surface as Unreachable or PublishFailed,
+  never silently.
+- p5 (30): measured over the kept jsonl (canonical): 30 consistent /
+  0 contradicted / 0 cannot_tell — the subagent RETURN matched exactly
+  (no verdict miscount). All intra-file; each verified by the
+  synthesis full re-read: the :39 data-model claim (two-call publish
+  :155/:163), the :46 hierarchy claim (5 subclasses :49/:53/:57/:61/
+  :65 of ArcticBaseError :45), the :50 no-localhost-default claim
+  (:79–85 + the :80 comment), the :62 local-precheck claim (publish
+  :151 before :155; upsert :186 before :187; raise :142), the :111
+  ensure_workbench claim (:117–118/:122–123), the :113 409-as-success
+  claim (:124–125), the :130 no-drift claim (:151/:186), the :150
+  two-call/oid claim (POST :155–157, PUT :163–165, id :161, return
+  :170), the :173 create-or-replace claim (:193–194/:195–197/:202),
+  the :176–177 mint-vs-replace claims, the :181 title-match claim
+  (:191–192), the :205 always-md claim (:207 kind="md" hardcoded), the
+  :211 descriptor claim (:212–213 kind="file" + json.dumps
+  indent=2 sort_keys=True).
+- The 7 p5 rejects rows (all quote_mismatch) are multi-line docstring
+  fragments: module docstring :9 ×1, :15 ×1, :23 ×4; the
+  publish_report docstring tail :205 ×1 — NOT lost leads (the
+  no-executable family is verified in code — :131 allowlist + the
+  hardcoded kinds :207 md / :212–213 file; the size family by kept
+  rows p5:8–11 + the pre-write check :138–145; the server-side cap
+  lines objects.py:151/:170–184/:313 are in the external ArcticBase
+  codebase — cannot_tell from this repo; the :205 row is the same
+  family as kept p5:29). The p1/p2/p3/p4 rejects files are empty (0
+  rows).
+- W1's mechanism was NOT re-filed: the :72 no-raise rstrip + the
+  :79–85 `_api` raise were judged as W1's mechanism (see the W1
+  Confirmed-findings entry).
+- Mechanical quote check over all 47 kept leads (pre-dispatch):
+  47/47 hits, 0 mismatches (4 offset warnings on the repeated line
+  `status, raw = self._request(` are matcher false-positives — the
+  line genuinely repeats at :105/:120/:155/:163/:187/:195).
+- Synthesis re-adjudication: 0 subagent CONFIRMEDs to re-adjudicate;
+  full re-read of all 213 lines + targeted spot-checks (p5:1, p5:2–6,
+  p5:14, p5:28, p5:29–30, the p4:6–12 group, p2:1/p4:4, p4:1) — all
+  hold, no flips; three Notes cites in the subagent's returned report
+  corrected before persisting (rejects lines :23 ×4/:205, not
+  :24/:205–206; repeated groups :150 ×3 and :173 ×4, not ×2).
+- Context for later dispatches: scripts/smoke_networked_frida.py
+  (22/52) and pare/capture_store.py (23/52) see this file fully
+  settled — the one network effect is guarded at :93–100, every
+  in-file caller converts an unexpected status to PublishFailed, and
+  W1's mechanism lives at :72/:79–85 (do not re-file).
+
+scripts/smoke_networked_frida.py (dispatch 22, task 1/1 — 47
+leads: p1(3)+p2(2)+p3(21)+p4(11)+p5(10); report
+docs/audit/qwen/verified/scripts_smoke_networked_frida.1.verified.md,
+written by the subagent itself — 4th non-denied write; synthesis
+fixed the title line — missing "p4" in the pass list): 1 finding
+(Q3, below), 45 ruled out. FILE NOW FULLY ADJUDICATED (47 leads
+in a single task; 12th file).
+
+- Module character: 203-line async smoke harness — spins up a
+  networked frida worker (WorkerSpec/WorkerManager), checks the
+  device, polls 20 latency samples, checks liveness/status,
+  round-trips MCP tools, unloads the worker. `main()` runs as one
+  linear async task.
+
+- p3 (21/21 ruled out): zero `create_task` (and no
+  gather/TaskGroup) anywhere in the file — `main()` runs as one
+  linear async task, so every p3 "concurrent" write (the
+  `failures`/`samples`/`errors` local accumulators across awaits;
+  the :22 `sys.path` insert and :26–27 `BUILTIN_TOOLS=[]` module
+  writes) is a single-task read-modify-write with no second task
+  to interleave. Same class as smoke_worker_commands.py and
+  live_worker_lifecycle.py (both settled zero on this basis).
+
+- p1 (3/3 ruled out): p1:53/p1:63 are constructor timeout
+  ARGUMENTS (WorkerSpec :52–55, WorkerManager :62–63) — not
+  waits, not loops; p1:167 the interactive `input()`
+  (run_in_executor, by design — operator confirmation) is handled
+  narrowly at :168–171 (EOFError/KeyboardInterrupt → worker
+  stop_liveness + exit code).
+
+- p2 (1/2 part A ruled out; p2-A:134 → Q3): p2-A:168 is the
+  narrow two-named-type handler that cleans up the worker and
+  sets the exit code — correct. p2-A:134 → Q3 below.
+
+- p4 (10/11 ruled out; p4:132 → Q3): p4:71 load failure is
+  checked :73–78 → return 1 with diagnostics; p4:58 mkdtemp
+  fails loud before any check runs (a setup effect, no check
+  depends on its error path); p4:91/102/155/178/188 are awaited
+  MCP calls — a raise crashes the harness loudly, a False return
+  is counted as a failure (`failures += not ok(...)`); p4:167 the
+  input() branch guarded :168–171; p4:52 mislabeled "http" — it
+  is the WorkerSpec constructor (zero I/O); p4:61 mislabeled
+  "file_write" — constructor argument passing (AuditLog is a
+  sanctioned effect anyway); p4:132 → Q3.
+
+- Q3 [Q][Low] (filed; the subagent's F1; leads p2-A:134 +
+  p4:132): the 20-sample poll loop's `except Exception:` (:134)
+  discards the exception — the handler (:135) does only
+  `errors += 1`; no type, message, or traceback kept. The counter
+  IS reported (printed :140–141; drives the samples-empty
+  failure at :150–151), so the smoke verdict is correct either
+  way; what is lost is the reason in the partial-failure branch
+  (some samples ok, some raising) — the only signal the harness
+  has when the link is degrading (the :125–126 comment says
+  compare against the ~5 ms loopback baseline, not against zero).
+  Broad except is defensible in a smoke harness (one flaky sample
+  must not kill the measurement) — observability (Q), not a bug.
+  Synthesis re-adjudicated CONFIRMED by ranged reads (:125–158).
+
+- p5 (10 leads) measured over the kept jsonl (canonical):
+  5 consistent / 0 contradicted / 5 cannot_tell — subagent
+  RETURN matched exactly (no verdict miscount). p5:191 (remote
+  process keeps running after unload and its attachments survive)
+  PARTIALLY resolved by synthesis chain-following: the "keeps
+  running" half TRUE — agent_core/workers/manager.py:545–557,
+  `_unload_locked` = local state removal (`remove_worker` :545,
+  `remove_spec` :546, `_loaded.pop` :547, `_reachable.pop` :549)
+  + client-side `pool.disconnect` with timeout (:552); the
+  timeout error message itself concedes "its process may still be
+  running" (:555–557) — nothing in-tree kills the worker process.
+  The "attachments survive" half depends on the remote frida
+  worker's own disconnect cleanup — outside the audit tree,
+  remains cannot_tell. The other 4 cannot_tells are genuinely
+  unresolvable from this tree: p5:86 (worker-reported version),
+  p5:105/108 (frida pseudo-device enumeration + draft history),
+  p5:125 (the measured ~5 ms loopback baseline itself —
+  empirical).
+
+- Rejects: p1/p2/p3 rejects empty (0 bytes); p4 rejects = 99
+  fragments, all 11 exact dups of kept p4 leads (src lines
+  52/58/61/71/91/102/132/155/167/178/188); p5 rejects = 126
+  fragments = 10 dups + 4 quote-gate failures (multi-line spans:
+  the :6–7 docstring, two :104–106 pseudo-device comment
+  variants, the :190–191 print variant) — all in regions covered
+  by kept leads (p5:5/6, p5:105, p5:191). Not a verification
+  gap; the canonical kept set stays 47.
+
+- Mechanical quote check over all 47 kept leads (pre-dispatch):
+  47/47 hits, 0 mismatches (2 offset warnings on the repeated
+  line `failures += not ok(` are matcher false-positives — the
+  line repeats at 15 sites).
+
+- Synthesis re-adjudication: 1 subagent CONFIRMED (F1) —
+  re-confirmed as Q3 [Q][Low] by own ranged reads (:125–158), no
+  flip; spot-checks (p1:53/63/167, p2-A:168, p4:52/58/61/71/167,
+  p4:155/178/188, p5 consistent sample p5:5/6/123/142/147,
+  cannot_tell sample p5:86/105/125/191) — all hold. Mechanical
+  coverage check: 47/47 jsonl leads cited in the report (none
+  missing or extra) — RETURN "Ruled out: 32" = 10th recorded
+  RETURN miscount (actual ruled out: 45; report covers all 47).
+
+- Context for later dispatches: scripts/smoke_networked_frida.py
+  (22/52) is fully settled. Established for the audit: (1) a
+  single linear async task in main() with zero create_task means
+  every in-file state write is single-task — p3 leads on such a
+  file are ruled out on that basis (third file settled this
+  way); (2) Q3 is filed (Low — the poll loop's
+  `except Exception:` :134 swallows exception details, keeps
+  only the counter); do not re-file the :134 handler or the
+  :168–171 narrow handler; (3) an unload does NOT kill the
+  worker process (manager.py :545–557 — client-side disconnect
+  only; even the timeout error concedes the process may still be
+  running) — future dispatches asserting process lifetime after
+  an unload may cite this as established.
+
+pare/capture_store.py (dispatch 23, task 1/1 — 43 leads:
+p2(3)+p3(11)+p4(11)+p5(18); report
+docs/audit/qwen/verified/pare_capture_store.1.verified.md,
+persisted by synthesis after spot-checks — 9th denied write):
+0 findings, all 43 ruled out. FILE NOW FULLY ADJUDICATED (43
+leads in a single task; 13th file).
+
+- Module character: 136-line manager, synchronous except
+  write_async. Resolves each CLI-stamped cwd to a project capture
+  db (git-style .pare/ walk-up, $HOME ceiling, XDG fallback —
+  resolve_capture_db, agent_core/capture/project.py), opens the
+  CaptureStore once per resolved root, caches it, writes
+  .pare/.gitignore, and holds a flock advisory lock so a second
+  daemon on the same project fails loudly instead of racing FTS
+  writes.
+
+- p2 (3/3 part A ruled out): :70 `store.close()` :71 + re-raise on
+  gitignore/lock failure; :88 the flock OSError is converted to a
+  clear RuntimeError with a helpful message (fh closed :89 first);
+  :134 close_all's except-pass on fh.close() runs only at daemon
+  shutdown — close_all is called only from ashutdown's finally
+  (agent.py:383–386) — and the flock releases at process exit
+  anyway.
+
+- p3 (11/11 ruled out): no awaits in __init__/resolve/
+  _take_lock/close_all — the six constructor assignments (:30–35),
+  last_db_path (:60), the cache insertion (:73 — no await between
+  the :61 read and the write), the lock-dict insertion (:94) and
+  both clears (:130/:136) are all single synchronous-path writes
+  with no interleaving.
+
+- p4 (11/11 ruled out): :46 os.getcwd() is the daemon's own cwd
+  (the process never chdirs); :64 `CaptureStore.open` sits OUTSIDE
+  the :66 try (which covers only the gitignore/lock) — a failure
+  raises loudly to the caller with nothing opened, so nothing
+  leaks; :68–69/:79–81/:85–87 are reached from resolve inside the
+  :66 try → store.close :71 + re-raise (the _take_lock OSError
+  path closes fh :89 before raising); :124 store.write() only
+  enqueues and returns ref (agent_core/capture/store.py:192), so
+  the commit failure surfaces at :125 — store.get(ref) awaits the
+  pending-writes future (store.py:211) — and propagates into
+  _pane_activity_worker's except Exception → counter +
+  logger.exception (agent.py:472–483; write_async called from
+  _persist_pane_activity :510). Only kind stretch: p4:87 (flock
+  labeled file_write — it is a lock acquisition); judged on the
+  quote, not the kind.
+
+- p5 (18 leads) measured over the kept jsonl (canonical): 16
+  consistent / 0 contradicted / 2 cannot_tell — subagent RETURN
+  matched (no verdict miscount). Both cannot_tells resolved TRUE
+  cross-file into agent_core/capture/store.py: p5:4 the per-store
+  writer thread with its own sqlite connection (:70–80 comment
+  block, _start_writer_thread :78, _writer_loop's own
+  sqlite3.connect :111); p5:9 open() creates the 0o700 dir /
+  0o600 db (:88–94: mkdir mode=0o700 :91, root chmod 0o700 :92,
+  db chmod 0o600 :94). p5:14 (no per-manager writer thread left)
+  confirmed in-file: no Thread/threading/Queue anywhere in
+  capture_store.py. The docstring's 1.11.0-era cites (store.py:
+  191–208 / :210–214) drift ~1 line in installed 1.13.0 (write
+  :192, get :211; call_soon_threadsafe :147/:149) — substance
+  intact, not a finding.
+
+- Rejects (characterized pre-dispatch): p1 = {"none": true}; p4
+  99 fragments = 11 exact dups of kept p4 leads; p5 288
+  fragments = 32 objects = 18 exact dups + 14 gate failures — all
+  the known line-split docstring artifact class (spans at source
+  :7, :43, :110–119; claim families covered by kept leads).
+  recover_fragments.py appended 0 — the canonical set stays 43.
+  Mechanical quote check (pre-dispatch): 43/43 hits, 0 mismatches
+  (1 offset WARN on the repeated `except Exception:` line is a
+  matcher false-positive — it genuinely repeats at :70 and :134).
+
+- Synthesis re-adjudication: no CONFIRMEDs to re-adjudicate;
+  spot-checks (p2-A:134, p4:125, p5:4, p5:9, p5:14, plus the
+  cross-file store.py/agent.py reads cited above) — all hold, no
+  flips. Two blemishes in the subagent's draft corrected at
+  persistence: the p4:64 reason wrongly claimed the :66 try
+  guards the :64 open (the try starts after it and covers only
+  gitignore/lock — the ruling itself holds: failure raises loudly,
+  nothing leaks), and the Notes overclaimed a consistent p4 kind
+  over-label (kinds are mostly accurate here; only p4:87 is a
+  stretch). Subagent RETURN "Ruled out: 39" = 11th recorded
+  RETURN miscount (the report covers all 43; its own formula
+  3+11+11+14+2+9 does not even sum to 39).
+
+- Context for later dispatches: pare/capture_store.py (23/52) is
+  fully settled, zero findings. Established for the audit: (1) the
+  manager is now a pure delegate — one writer thread per store,
+  owned by agent_core.CaptureStore (store.py:70–80/:78); the
+  manager holds no writer thread of its own (p5:14); (2)
+  write_async's "wait for the commit" = store.write() (enqueue
+  only, store.py:192) + store.get(ref) (awaits the pending-writes
+  future, store.py:211) — the future is resolved from the writer
+  thread via call_soon_threadsafe (store.py:147/:149), so commit
+  failure propagates to the caller (spec R4 "a write that fails
+  must not be silent" is satisfied); the terminal handler is
+  _pane_activity_worker's except Exception (agent.py:470–485);
+  (3) the daemon.lock flock (capture_store.py:83–94) is the
+  cross-process guard — contention raises RuntimeError ("another
+  PARE daemon holds …"), and close_all's except-pass on
+  fh.close() is safe because close_all runs only from ashutdown's
+  finally (agent.py:383–386) and the flock releases at process
+  exit. Do not re-file any of the 43 leads.
+
+pare/handback.py (dispatch 24, task 1/1 — 43 leads:
+p2(2)+p5(41); report
+docs/audit/qwen/verified/pare_handback.1.verified.md,
+persisted by synthesis after spot-checks — 10th denied write):
+0 findings, all 43 ruled out. FILE NOW FULLY ADJUDICATED (43
+leads in a single task; 14th file).
+
+- Module character: 201-line pure-helper file for
+  operator-handback checkpoints. Imports are only json/os/re
+  (:8–10) — no agent_core/worker code; the only await is the
+  caller-injected `capture_store.get` (:116). Candidate classes
+  are parsed from a grep result (or its capture body) by scanning
+  L...; tokens across the WHOLE row (`_LTOKEN.findall(blob)`,
+  :135–136), so a variant is found whether it is the enclosing
+  class or a referenced type.
+
+- p2 (2/2 part A ruled out): both `except (TypeError,
+  ValueError)` in `_rows_from` are the intentional JSON-parser
+  boundary — :108 (try :106, `json.loads(result)`) and :122 (try
+  :118, the inner `json.loads(rec["body"])` on the capture body).
+  An unparseable result/body means no candidate classes —
+  disambiguation simply does not arm; no state is mutated and
+  nothing user-visible is lost. Not swallowed errors. Future
+  dispatches flagging these two excepts may cite this as
+  established.
+
+- p5 (41 leads) measured over the kept jsonl (canonical): 34
+  consistent / 0 contradicted / 7 cannot_tell — subagent RETURN
+  miscounted (27/0/7, summing to 34 not 41). All 7 cannot_tells
+  resolved as consistent/TRUE cross-file by synthesis: p5:4 (src
+  :5) the whole-row scan — mechanism :135–136 +
+  tests/test_handback.py:7–30 (fixture rows carry the class
+  column = the MyActivity dispatcher and the variants as
+  const-class type tokens in `insn`; the test asserts the variant
+  is found from the referenced type, not the class column); p5:6
+  (src :23) the POLL_TOOLS spin-guard exemption —
+  pare/agent.py:809 `if tc.name not in POLL_TOOLS and
+  guard.tripped(tc.name, tc.arguments):`, with the
+  consecutive-failure counter reset on any success at :796–800,
+  pinned by test_step4_operator_surface.py:119–124; p5:11–13
+  (src :36/:37/:40) the _FAILURE_MARKERS family —
+  agent_core/workers/tool_factory.py:71–72 `except Exception as
+  exc: return f"{prefixed} call failed: {exc}"` and :73–74
+  isError → `f"{prefixed} returned an error:
+  {_stringify_result(result)}"` (exact format matches to the
+  comment at handback.py:34–42; the comment's
+  "transport/protocol error" wording is narrower than the code's
+  `except Exception`, but the pin test exercises the
+  ConnectionError path); the pin test exists exactly as the
+  comment claims — test_step4_operator_surface.py:132–157
+  `test_the_failure_markers_still_match_what_agent_core_actually_
+  emits`: a real DynamicTool via make_tool_class against a
+  _FailingPool (call_tool raises ConnectionError, :144–147),
+  asserting is_worker_failure catches its output (:155–157);
+  p5:27–28 (src :97/:98) the gemma grep forms — a runtime
+  observation about the model, but the repo records it:
+  tests/test_handback.py:33–48
+  `test_candidate_classes_matches_qualified_smali_pattern` is the
+  "Live regression (smoke test 1)" whose docstring says "gemma
+  greps the FULLY-QUALIFIED pattern `Lsg/.../OMTG_DATAST_001_
+  SQLite`, not the bare name" and which iterates exactly the four
+  forms the docstring enumerates (:43–46: bare, smali-qualified
+  no trailing ;, smali-qualified with ;, dotted-qualified).
+  Future dispatches citing the failure-marker strings, the
+  spin-guard exemption, or the gemma grep forms may cite this as
+  established.
+
+- Rejects (characterized pre-dispatch): p1–p4 empty (0 bytes);
+  p5 414 not_json fragments → 46 reconstructed objects = 41
+  exact dups + 5 gate failures, all quote_mismatch with verdict
+  "consistent" (evidence cites :146/:155/:160), all five citing
+  source :141–145 — the NOTE comment inside candidate_classes
+  (the known line-split artifact class; families covered by kept
+  rows 34 and 35–37 + test_handback.py:65–110).
+  recover_fragments.py appended 0 (idempotent) — the canonical
+  kept set stays 41. Mechanical quote check (pre-dispatch):
+  43/43 hits, 0 mismatches (1 offset WARN on the p2-A line-122
+  claim — first match :108 — the except line genuinely repeats
+  at :108/:122 at different indents; matcher false-positive,
+  same class as dispatch 23).
+
+- Synthesis re-adjudication: no CONFIRMEDs to re-adjudicate;
+  spot-checks (p5:2, p5:14–16, p5:23, p5:30, p5:34, p5:38–41,
+  plus the cross-file reads cited above) — all hold, no flips.
+  Subagent RETURN "Ruled out: 9" = 12th recorded RETURN
+  miscount (the report's Ruled-out section listed only 9 of 43 —
+  p2-A:108, p2-A:122, and p5 rows 6/11/12/13/27/28 plus a
+  mislabeled row 4: its "p5:5" was a source-line cite, and its
+  description of that row was inaccurate — row 4's claim is
+  about the whole-row scan, not make_tool_class._run); its other
+  six p5 labels are row indices and match the cannot_tell rows.
+  At persistence the Ruled-out section was extended to all 43
+  leads and p5 labels normalized to 1-based jsonl row indices.
+
+- Context for later dispatches: pare/handback.py (24/52) is
+  fully settled, zero findings. Established for the audit: (1)
+  the handback chain is poll-failure → is_worker_failure (the
+  _FAILURE_MARKERS text match pinned to agent_core by
+  test_step4_operator_surface.py:132–157) → poll_failure_question;
+  spin (identical-call) handback is gated at agent.py:809 with
+  POLL_TOOLS exempt; (2) candidate_classes is deliberately a DUMB
+  extractor (pure `stem in _simple_name(dotted)` at :146) — the
+  :138–145 NOTE documents the brief's self-contradiction and the
+  ruling (framework-noise filtering belongs at the downstream
+  near_duplicate >=2 gate, test-corroborated by
+  test_handback.py:65–110); (3) _pattern_stem exists so gemma's
+  qualified grep forms compare against class simple names — the
+  four pinned forms at test_handback.py:43–46 are the smoke-
+  test-1 regression surface. Do not re-file any of the 43 leads.
+
+pare/tui/sources/mcp_console.py (dispatch 25, task 1/1 — 41
+leads: p1(3)+p2(5)+p3(19)+p4(11)+p5(3); report
+docs/audit/qwen/verified/pare_tui_sources_mcp_console.1.verified.md,
+persisted by synthesis after re-adjudication — 11th denied
+write): A3 filed (Low; the subagent filed it [Q] — synthesis
+corrected the category to [A]), 40 ruled out. FILE NOW FULLY
+ADJUDICATED (41 leads in a single task; 15th file).
+
+- Module character: 262-line `McpConsoleSource`, the real
+  `ConsoleSource` over MCP `streamable_http` for the TUI UART
+  pane. The central invariant (module docstring :1–25):
+  `MCPClient.connect()` enters two nested anyio cancel scopes
+  bound to the TASK that entered them, so `close()` MUST run in
+  the same task — closing from a different task raises
+  RuntimeError and leaves the connection alive. The shape: one
+  OWNER TASK per source, spawned by `start()` (:118–120), which
+  connects (:134–135), parks on `_stop.wait()` (:148), and closes
+  in its own `finally` (:149–152); `stop()` never closes itself —
+  it sets `_stop` (:167) and waits for the owner with an explicit
+  `wait_for(shield(owner), timeout=stop_timeout)` (:169;
+  DEFAULT_STOP_TIMEOUT 5.0, :45), so the timeout cancels only the
+  wrapper future and `owner.cancel()` is then explicit (:176) —
+  the sanctioned abort path, with the connection deliberately
+  abandoned on timeout (warn log :171–175). Future dispatches
+  touching this module (or the mirrored `MCPClientPool._own`
+  design) may cite this as established.
+
+- A3 (filed, Low): `_own()` runs `client =
+  self._client_factory(self.endpoint)` at :132 OUTSIDE the `try`
+  that opens at :133. If the factory raises, `_connect_error` is
+  never set and `_ready.set()` (only at :143/:146) is never
+  reached, so `start()`'s unbounded `await self._ready.wait()`
+  (:121) never completes → the pane's `on_mount` → `attach()`
+  (:196, self-start per :189–194) hangs forever and silently.
+  Silent because `start()` holds the failed Task in `self._owner`
+  (:118) — no "Task exception was never retrieved" — and `_own`
+  has no logger call on the path. Sibling paths are correctly
+  guarded: connect/initialize failures ARE caught by `except
+  BaseException` (:136), surfaced via `_connect_error` (:137) →
+  same-task `close()` (:141–142) → re-raised by `start()`
+  (:122–124). Category corrected [Q]→[A] by synthesis: a
+  permanent, silent, non-self-healing hang of a long-lived async
+  lifecycle task is A-class availability (the defensive-gap class
+  of A1/A2), not a Q-class loud/self-limiting observability gap.
+
+- A3 reachability (established — do not re-derive): NOT reachable
+  via the shipped path — `app.py:_build_uart_pane` (:456–463)
+  constructs `McpConsoleSource` only when `hardware_endpoint(
+  os.environ)` is non-None; `hardware_endpoint` (app.py:120–158)
+  is lenient-toward-None (empty `PARE_TUI_HARDWARE_ENDPOINT` =
+  unset :143; unparseable registry / missing workers-hardware /
+  non-string or empty YAML `endpoint` → None :158) and the caller
+  falls back to `FakeConsoleSource` (:463); the default factory
+  `lambda endpoint: MCPClient(endpoint=endpoint)` (:93–95)
+  cannot raise, since `MCPClient.__init__` (agent_core/workers/
+  client.py:60–79) raises ValueError only for a falsy endpoint or
+  endpoint+command both set. Reachable via the public API
+  (`McpConsoleSource(endpoint="").start()`) and the documented
+  `client_factory` test seam (:83, "Test seam only" :88–92;
+  tests/test_tui_mcp_console.py wraps the real client to observe
+  connect/close task affinity).
+
+- Single-pane/single-task pattern (established): the source is
+  constructed synchronously per pane in `app.py:_build_uart_pane`
+  (:456–463); `start`/`stop`/`attach` are driven from that
+  pane's single Textual task. Cross-task ordering is carried by
+  events, not locks: `_connect_error` written :137 BEFORE
+  `_ready.set()` :143, so `start()`'s read-clear-raise
+  (:122–124) sees it (the tuple form avoids a re-entrant re-read
+  between the :122 check and the :124 raise); `_client` written
+  :145 before `_ready.set()` :146, so readers (`attach` :195,
+  `_call` :241) run only past `start()`'s `_ready.wait()`.
+  `self._session` is written only in `attach()` (:199) — the
+  pane's first source interaction (docstring :189–194) — and
+  `read()` (:207) takes one synchronous reference snapshot. The
+  broad `except BaseException` at :136 is intentional: every
+  exception is surfaced (never swallowed), and the same-task
+  close preserves the affinity invariant even when `connect()`
+  raised after partially entering the scopes.
+
+- Error contract (established): `_call` (:233–253) raises
+  `McpConsoleSourceError` for every failure mode (not started
+  :241–242; isError :246–247; no text :248–249; `{"error": ...}`
+  reply :251–252) — an error reply is a FAILED call, never an
+  empty/successful-looking read; failures propagate to the
+  uart.py pane, which displays them (pane-side handling
+  established dispatch 10 / A2 context) — the device write
+  (`console_send`, :224–227) is NOT best-effort. `call_tool`
+  dispatch is safe from any task (module docstring :14–15;
+  `_call` docstring :236–237) — only start/stop carry the
+  affinity requirement.
+
+- Rulings (40 ruled out; no re-filing): p1 — :148 the owner
+  parking is bounded by the stop protocol (set :167 → bounded
+  wait :169 → cancel :176; the cancellation propagates through
+  the `finally`, which still closes); :169 IS the bound (explicit
+  timeout around shield). p2 — :136 the intentional surfaced
+  broad catch (see above); :149 the teardown `finally`; :170 the
+  intended bounded abandonment; :177 re-raises stop()'s own
+  CancelledError (shield leaves the owner unaffected —
+  documented, not swallowed); :182 synchronous idempotent
+  cleanup. p3 — all 19 single-task writes (see pattern above;
+  :199 set-before-first-read on a single writer). p4 — :35/:37
+  imports (zero per-call I/O); :134/:135 the intended network
+  I/O under the :136 guard + same-task close; :142 the
+  suppress-guarded close so a cleanup failure cannot MASK the
+  surfaced connect error; :152 the teardown close with the
+  bounded-abandonment valve; :197/:210/:224/:230 via `_call`
+  (loud failure, pane displays it); :244 `call_tool` safe from
+  any task. p5 3/0/0 — all three docstring claims hold: row 1
+  (src :61) the `worker_prefix` default/rationale matches
+  `worker_prefix: str = ""` :80 + `_tool_name` :103–104; row 2
+  (src :108) "connected (or failed)" holds on every handled
+  path — the one unhandled path (factory raise :132) is A3, not
+  a false claim; row 3 (src :155) "BOUNDED" matches the explicit
+  timeout :169. Row 1's evidence_line (77) is the known NOWHERE
+  evidence row (multi-line `def __init__(` :77–84 folded onto
+  one line) — hand-checked genuine in step 1; the ruling quotes
+  actual source, not the evidence quote.
+
+- Audit record: subagent RETURN "Ruled out: 30" = 13th recorded
+  RETURN miscount (the Ruled-out section actually covers 40;
+  confirmed 1 + ruled out 40 = 41 = the full lead count; p5
+  verdicts 3/0/0 clean — no verdict miscount). Write DENIED —
+  11th of the audit (11 denied vs 4 non-denied). Rejects
+  characterized pre-dispatch: p1–p4 empty; p5 180 fragments =
+  19 objects = 3 exact dups + 16 gate failures, all genuine
+  multi-line docstring/comment quotes (src :7/:14/:17/:20/:22/
+  :42/:51/:70/:73/:110/:129/:138/:157/:159/:193/:236); no lost
+  leads. Quote check 41/41, 0 mismatches (6 offset WARNs, all
+  matcher false-positives on repeated lines). Do not re-file any
+  of the 41 leads; A3 is this file's only finding.
+
+pare/commands/worker.py (dispatch 26, task 1/1 — 40 leads:
+p2(1)+p5(39); p1/p3/p4 are `{"none": true}`; report
+docs/audit/qwen/verified/pare_commands_worker.1.verified.md,
+persisted by synthesis after re-adjudication — 12th denied
+write): W2 and W3 filed (both Low), 38 ruled out. FILE NOW
+FULLY ADJUDICATED (40 leads in a single task; 16th file).
+
+- W2 (filed, Low): the :135–137 comment — "Resolved BEFORE the
+  unload: the worker is gone from status() afterwards, and the
+  copy that depends on it describes what the unload just did" —
+  is false on its first clause. `status()` (manager.py:283–298)
+  iterates `self._registry.all()` (:285) and builds a row per
+  spec (`loaded` from `is_loaded` :280–281 = `name in
+  self._loaded`; `tool_count` from `self._loaded`;
+  `transport=spec.transport` :290). `_unload_locked`
+  (manager.py:534–568) removes the executor entry (:545), the
+  pool spec (:546), the loaded-map entry (:547) and the
+  reachable flag (:549) — and NEVER touches `_registry` (nor
+  does `_fail`'s load-rollback, :506–510). So post-unload the
+  worker is STILL listed in status() (loaded=False, tool_count=0,
+  transport set), and `_transport_of` (worker.py:190–196) would
+  return the identical value if called after the unload. The
+  resolve-before-unload is therefore redundant, not required —
+  only the comment's rationale is wrong; the code is harmless.
+  Contrast (accurate, established): the reload-branch comment
+  (:142–145) is TRUE — `reload` (manager.py:570–597) holds one
+  lock (:582), calls `_unload_locked` first (:583), and the
+  unload-half-failure result (:584–587) omits tool_count → the
+  dataclass default 0 (manager.py:111) and discards the unload
+  half's `removed` count (:545) — so the pre-call snapshot
+  (worker.py:146–147) is genuinely needed there.
+
+- W3 (filed, Low, SYNTHESIS filing — the subagent left the lead
+  cannot_tell): the :169–171 comment — "a realistic spawn_failed
+  message (a stale `command:` path in workers.yaml, spec 8.4) is
+  well over 100 chars on its own" — is contradicted by
+  measurement. For exactly that case the production chain is raw
+  end-to-end: mcp stdio spawn (mcp/client/stdio/__init__.py:124–130)
+  raises FileNotFoundError before the task group that opens at
+  :182; its `except OSError:` handler (:131–137) re-raises the
+  original unmodified; agent_core/workers/client.py:162–169
+  re-raises raw; `MCPClientPool._own` stores it raw
+  (client_pool.py:298–299); `connect` wraps ONLY a
+  BaseExceptionGroup in ConnectionError and otherwise does
+  `raise exc` raw (client_pool.py:426); the risk pool's connect
+  is a pure delegate (risk_pool.py:307–311); `_load_body`'s
+  `except FileNotFoundError` (manager.py:403–405) calls
+  `_fail(name, "spawn_failed", str(exc))`; `_fail` stores it
+  VERBATIM (`self._errors[name] = message`, manager.py:515) — and
+  that is exactly `status()`'s `last_error` (:295). So the
+  production message is `str(FileNotFoundError)` = `[Errno 2] No
+  such file or directory: '<path>'` — measured (python len(),
+  re-run at persistence): 93 (static, workers.yaml:79) / 91
+  (mitm, :97) / 92 (frida, :57 — currently commented out) for the
+  current paths; 91/89/90 for spec 8.4's original
+  /home/edible/Projects/PARE/.venv/bin/... paths — ALL under 100.
+  The class-prefixed form (109–111) exists only in two paths the
+  stale-path case never reaches: the BaseException rollback
+  (manager.py:370–374 — a plain FNE is an Exception, caught at
+  :403 first) and the non-FNE `describe_failure` branch
+  (:406–417). The 114-char class-prefixed fixture
+  (tests/test_worker_command.py:184–186, docstring :177–183) is
+  exactly that unreachable form. The footer's design is
+  UNAFFECTED (the cell clips to ~22 chars — dispatch-15
+  established — so 91–93 ≫ cell, and the un-clipped footer
+  :176–180 remains the only full-path surface): only the
+  quantitative rationale is wrong.
+
+- Established cross-file facts for future dispatches (verified
+  this session; cite, do not re-derive): (1) `requires`
+  validation is a hasattr check at build time — `requires` is a
+  `ClassVar[tuple[str, ...]]` (agent_core/commands/base.py:21,
+  annotation only) and the check lives in `_attach_registries`
+  (agent_core/runtime.py:32–38, whose own comment says "pass the
+  hasattr check at build time" :55–58), which runs BEFORE
+  astartup (pare/agent.py:183–185) when `worker_manager` is the
+  None sentinel set in setup() (agent.py:192; the real
+  `WorkerManager` bind is in astartup, agent.py:244–246) — so
+  `requires` proves attribute EXISTENCE at boot, nothing more.
+  (2) The daemon accepts connections only after astartup returns:
+  `start_unix_server(..., start_serving=False)` (agent_core/
+  daemon.py:62–66), `await self.agent.astartup()` :69,
+  `serve_forever()` :79 — a client in the window gets
+  ECONNREFUSED (daemon comment :55–61). (3) Unload semantics:
+  the spec STAYS in the registry (status() keeps listing the
+  worker post-unload with loaded=False); reload is one lock,
+  unload-half-first, with the "unload half failed:" error prefix
+  (manager.py:585, consumed by worker.py:248); the
+  disconnect-timeout warning text is "worker {name!r} did not
+  shut down within {N}s; its process may still be running"
+  (manager.py:555–557). (4) A stdio spawn failure surfaces as
+  raw `str(FileNotFoundError)` in `last_error` (no class prefix)
+  per the chain in W3 — the prefixed form only occurs for
+  non-Exception BaseExceptions (:370–374) or non-FNE failures
+  (:406–417).
+
+- Rulings (38 ruled out; no re-filing): p2 — :194 the
+  `except Exception: pass` in `_transport_of` is the documented
+  best-effort (docstring :186–188: "rendering must never fail
+  because a status lookup did. None flows through to the remote
+  wording, which over-warns rather than under-warns"); the try
+  does no I/O; degradation over-warns — the safe direction. p5
+  37/39 — mechanical 34 consistent / 5 cannot_tell (rows
+  14, 15, 16, 19, 21) / 0 contradicted; synthesis resolved all
+  five: row 14 TRUE (agent.py:192 sentinel, :244–246 real bind);
+  row 15 TRUE (daemon.py:62–79 per above); row 16 TRUE
+  (health.py:36–38 + _frida.py:31–32 `mgr is not None` guards);
+  row 19 TRUE (manager.py:584–587 + :111 per the W2 contrast
+  above); row 21 → W3 (see above). Row 13 was mechanically
+  "consistent" and stays so, now with its cross-file basis
+  recorded (base.py:21 + runtime.py:32–38/:55–58 + agent.py:192).
+  The reload-transaction, destruction-body, table, unload-
+  semantics and wording-precision claim families all match the
+  code (per-lead lines in the report; the quoted "Order matters:
+  everything before the disconnect is unconditional and cannot
+  hang" is verbatim at manager.py:542–543 — worker.py calls it a
+  docstring, a trivial citation imprecision).
+
+- Audit record: subagent RETURN "Ruled out: 40" = 14th recorded
+  RETURN miscount (actual split: 1 confirmed + 39 ruled out = 40
+  = the full lead count; the RETURN also left p5:21
+  cannot_tell, so it reported only 1 confirmed vs the final 2 —
+  W3 is a synthesis resolution). Coverage gap: the RETURN's
+  ruled-out p5 list omitted p5:18 (synthesis ruled it —
+  manager.py:582–583, :545–546); the RETURN's cannot_tell list
+  swapped the row-13 ↔ row-16 labels (normalized to the jsonl
+  row indices). Write DENIED — 12th of the audit (12 denied vs
+  4 non-denied). Rejects characterized pre-dispatch: p1–p4
+  empty; p5 441 fragments = 49 objects = 39 exact dups of kept
+  leads + 10 gate failures (3 unique docstring/comment sentences
+  — the module-docstring reprocess claim ×6 at :133/:140/:149/
+  :202/:217/:238, the :212 "only the disconnect's own outcome is
+  conditional" sentence, the :213 "Claiming 'client disconnected'
+  … would contradict the very warning" sentence ×2 — all
+  adjacent to kept cite spans); no lost leads; and the rejected
+  :213 sentence's claim resolves TRUE cross-file (the warning is
+  manager.py:555–557). Quote check 40/40, 0 mismatches, 0 offset
+  WARNs (scratch /tmp/opencode/pare-audit/
+  quote_check_worker26.py). Do not re-file any of the 40 leads;
+  W2 and W3 are this file's only findings.
+
+pare/tui/widgets/transcript.py (dispatch 27, task 1/1 — 36
+leads: p2(1)+p3(24)+p5(11); p1/p4 are `{"none": true}`; report
+docs/audit/qwen/verified/pare_tui_widgets_transcript.1.
+verified.md, persisted by synthesis after re-adjudication —
+13th denied write): zero findings, all 36 ruled out. FILE NOW
+FULLY ADJUDICATED (36 leads in a single task; 17th file).
+
+- Rulings (36 ruled out; no re-filing): p2 — :236 the
+  `finally:` in `_rewrap` (the try opens at :232): the body is
+  only `self._rewrapping = False` (:237) — a finally does not
+  catch or swallow, the exception propagates, and the flag is
+  cleared on every path, which is the intended reset (a stuck
+  `_rewrapping=True` would stop history recording via `record`
+  at :182). (The p2 row mislabels it `catches: "Exception"` —
+  cosmetic; it is a finally, not an except.) p3 24/24 — the
+  file contains ZERO `async def` / `await` (verified by count),
+  so every state write is a synchronous method on Textual's
+  single event loop and no write can be interleaved with
+  another; all rows carry locks_held: none +
+  awaits_between_read_and_write: none (accurate). The 20
+  non-constructor writes (:43/:47/:95/:102/:110/:116/:125/:127/
+  :128/:188/:201/:209/:219/:220/:223/:224/:229/:230/:238/:239)
+  are single synchronous assignments or deque operations; :125's
+  `out` is a local, not widget state. The 4 constructor writes
+  (:173–176: _history, _history_width, _rewrapping,
+  _rewrap_timer) are init-only. p5 11/11 — mechanical
+  consistent=9 (lines 30/51/59/79/81/141/145/147/148) /
+  cannot_tell=2 (lines 37, 136) / contradicted=0; all 9
+  consistent spot-checked TRUE (evidence cites in the report);
+  both cannot_tells resolved TRUE: line 37 "reset() is called
+  between turns" — the call sites are IN this file
+  (TurnRenderer.end_turn :109, TurnRenderer.feed :127 — the
+  is_turn_end branch), with the app-level triggers at app.py:380
+  (`self._turn = TurnRenderer()` at session construction),
+  app.py:833 (`self._commit(self._turn.end_turn())` on
+  DaemonDisconnected), app.py:845 (`self._turn.feed(msg)` per
+  daemon message via `_append_transcript`); the subagent's
+  "cannot verify the call site from this file alone" is an
+  underclaim. Line 136 "RichLog never revisits earlier lines
+  after rendered" — verified against installed textual
+  (textual/widgets/_rich_log.py): `write()` (:175) renders each
+  content ONCE at the width it has then (:252–262 —
+  `self.app.console.render(...)` → `Segment.split_lines` →
+  `self.lines.extend(strips)`, i.e. stored Strips) and
+  `_render_line` (:309–320) only does `crop_extend` on the
+  stored strip (:317) plus a cache lookup — it never re-renders
+  content.
+
+- Established cross-file facts for future dispatches (verified
+  this session; cite, do not re-derive): (1) Textual's RichLog
+  renders each write once into stored Strips at write time; the
+  per-line render path on resize/scroll is crop/extend of the
+  stored strips only (_rich_log.py:252–262, :309–320) — the
+  premise of TranscriptLog's re-wrap design and of the p5:136
+  ruling. (2) RichLog appends `Strip.blank(render_width)` when a
+  render yields no lines (_rich_log.py:255–257), so every
+  written entry occupies at least one line — the basis of the
+  TranscriptLog docstring's maxlen/line-cap ceiling argument
+  (transcript.py:151–153). (3) RichLog's max_lines trim advances
+  `_start_line` and keeps `self.lines[-self.max_lines:]`
+  (_rich_log.py:263–267) — the basis of the history-pruning
+  invariant (transcript.py:192–201). (4) transcript.py is fully
+  synchronous — zero async def/await — so its p3 surface is the
+  single-event-loop class (all writes atomic within the loop);
+  TurnAccumulator.reset() is called between turns from within
+  the file (TurnRenderer.end_turn :109, TurnRenderer.feed :127),
+  with a fresh TurnRenderer per session at app.py:380.
+
+- Audit record: established_context.md wc -l verified 2255
+  before adjudicating (brief requirement; confirmed in the
+  RETURN). Quote check 36/36, 0 mismatches, 4 offset WARNs (p3
+  rows 4/5/8/9 — claimed :102/:110/:127/:128; the matcher hit
+  earlier duplicate lines, `self.live = ""` :88,
+  `self._command_turn = False` :89 ×2, `self._acc.reset()` :109;
+  the claimed lines verified correct) — scratch
+  /tmp/opencode/pare-audit/quote_check_transcript27.py. Rejects
+  characterized pre-dispatch (scratch
+  /tmp/opencode/pare-audit/char_rejects27.py): p2 9 not_json
+  fragments → 1 object = exact dup of the kept p2 lead; p5 126
+  not_json fragments → 14 objects = 11 exact dups of kept + 3
+  gate failures (all [consistent]: the L80 "Every non-stream
+  message first commits the current `live` text." sentence, the
+  L82 "The dedup rule is TurnAccumulator's, unchanged: ..."
+  sentence, the L151 "every entry renders to at least one line"
+  sentence — all in docstrings that carry kept leads, no lost
+  leads); bonus: the rejected L151 claim resolves TRUE (the
+  _rich_log.py:255–257 blank-line append above). Subagent
+  RETURN miscount — 15th recorded: "Ruled out: 26 leads (1
+  p2-A + 22 p3 + 2 p5 cannot_tell)" vs actual 36 = 1+24+11 (its
+  own parenthetical sums to 25); "p5 verdicts seen:
+  consistent=7" vs actual 9 (jsonl measured; its own Notes list
+  9 consistent spot-checks); its p3 group-1 Leads: line omits
+  :188/:201 though the prose covers them ("18 non-constructor"
+  vs actual 20); the 9 p5 consistent leads sit in its Notes
+  rather than ruled-out lines. Write DENIED — 13th of the audit
+  (13 denied vs 4 non-denied). Slot state: Qwen3.6-35B-
+  A3B-UD-IQ4_NL_XL loaded on egpu (used), Qwen3.8-27B-UD-Q6_K on
+  main, gemma unloaded — 8th recorded slot deviation; proceeded
+  per the dispatch-19 precedent (no impact — reviewer-egpu is
+  pinned to the loaded Qwen3.6). Citation base 6ae3c0a→5002ae9
+  (tree code-identical; 0 commits touch pare/ bench/ scripts/
+  since 050751e). Do not re-file any of the 36 leads; zero
+  findings for this file.
+
+pare/heartbeat.py (dispatch 28, task 1/1 — 31 leads:
+p2(2)+p3(5)+p4(2)+p5(22); p1 is `{"none": true}`; report
+docs/audit/qwen/verified/pare_heartbeat.1.verified.md,
+persisted by synthesis after re-adjudication — 14th denied
+write): W4 filed (Low — the :60–62 docstring rationale is
+stale at HEAD), 30 ruled out. FILE NOW FULLY ADJUDICATED (31
+leads in a single task; 18th file).
+
+- Rulings (30 ruled out + 1 finding; no re-filing): p2 2/2 —
+  :59 "never raises" is TRUE and enforced in-file: the try at
+  :73 wraps every effect (the conditional ensure_workbench :75,
+  the upsert :77–79); the except-Exception handler records
+  last_error (:81), resets _ensured (:84), returns False (:85);
+  the success path resets last_error, stamps last_beat_at,
+  returns True (:86–88). But the stated REASON :60–62 — "an
+  exception here would take worker liveness down with it" — is
+  false at HEAD (→ W4, below); the p2-A:2 row (line 86) is the
+  normal post-try success path, and its `catches: "finally"`
+  field is a mislabel (the file has no finally clause —
+  cosmetic). p3 5/5 — the file contains ZERO `async def` /
+  `await` (verified by count), so every write is a synchronous
+  single-assignment inside the single-threaded beat(); no
+  write is a read-modify-write; beats are serialized one per
+  `_sweep_loop` iteration (agent.py:287–296). All rows carry
+  locks_held: none + awaits_between_read_and_write: none
+  (accurate). Cross-path note (checked, benign): last_error /
+  last_beat_at ARE read by another path — the /health status
+  line via getattr inside `_heartbeat_line` (health.py:106/
+  :114, the function at :102–117), verified the ONLY reader of
+  heartbeat state (the other `last_error` hits in
+  worker.py/base.py/statusbar.py are unrelated classes) — but
+  the writes are atomic single assignments, so no torn-read or
+  lost-update hazard. p4 2/2 — one guarded network region:
+  p4:1 (line 75) ensure_workbench and p4:2 (line 79) the
+  upsert's json.dumps payload — both inside the :73–85 try,
+  failure handled per design (last_error recorded, _ensured
+  reset, returns False); kind mislabels #9–#10 (p4:1
+  `fs_query` — it is HTTP, the client is ArcticBaseClient
+  (agent.py:263–265); p4:2 `file_write` — local
+  serialization, no file I/O). p5 21/22 — raw
+  consistent=14 (rows 1,4,5,7,10,11,12,13,14,15,17,18,19,22) /
+  cannot_tell=8 (rows 2,3,6,8,9,16,20,21) / contradicted=0;
+  all 14 consistent spot-checked TRUE; of the 8 cannot_tells:
+  3 resolved consistent cross-file — p5:2 (line 12) "beat() is
+  called by the task that has just completed a worker sweep":
+  agent.py:311–315 calls beat only after a successful probe_all;
+  p5:3 (line 13) "not called when the sweep fails":
+  agent.py:308–310 returns False (skipping the beat) when the
+  sweep raises; p5:20 (line 60) "runs inside the worker sweep
+  loop": agent.py:289 calls _sweep_and_beat() from _sweep_loop,
+  the beat invoked via asyncio.to_thread (:313–315) — 1
+  flipped to W4 (p5:21, line 61 — the rationale sentence; see
+  F1) — 4 remain genuinely cannot_tell: p5:6 (line 15)
+  put_object_content appends rows — ArcticBase SERVER-side
+  (spec 2026-09-06-arcticbase-artifacts-design.md :430–432,
+  §8.2; ArcticBase is not in the repo or the venv —
+  deploy/arcticbase/ is compose + README only); p5:8 (line 16)
+  read_audit reads the whole file — same server-side source;
+  p5:9 (line 17) "a beat writes approximately 289 KiB per
+  day" — the premise is the server-side 206 B/row measurement
+  (spec §9 :477, "measured 2026-09-08"); the arithmetic is
+  internally consistent (206×1440 = 296,640 B ≈ 289.7 KiB/day
+  ≈ 103 MiB/yr, matching spec :437); p5:16 (line 41) "the
+  staleness bound is not hard-coded into the reader" — the
+  reader is the Pi status page (100.97.133.126), not
+  host-checkable.
+
+- F1 [W][Low] = W4: the :60–62 docstring rationale "Never
+  raises because this runs inside the worker sweep loop: an
+  exception here would take worker liveness down with it, so
+  the heartbeat would have broken the daemon it exists to
+  report on." is false at HEAD: beat is invoked via
+  asyncio.to_thread (agent.py:313–315) inside its own
+  belt-and-braces except Exception (agent.py:316–319 — "a bug
+  there cannot stop worker probing"), under the _sweep_loop
+  catch-all (agent.py:292–295 — "sweep/heartbeat failed;
+  continuing"); a raise out of beat() would be caught twice
+  and worker probing continues on the next interval; only
+  CancelledError stops the loop (agent.py:290–291, :306–307).
+  The property is true (in-file try :73–85); the rationale is
+  the stale half. Same class as W1/W2/W3. Derived from p5:21
+  (raw cannot_tell); the subagent resolved it "consistent"
+  citing agent.py:316–319 — the very catches that falsify the
+  rationale (its own p5:19 line cites the same belt-and-braces
+  correctly); synthesis re-adjudicated CONTRADICTED — first
+  synthesis-side flip INTO a finding. Full mechanism in the
+  report's F1 block.
+
+- Established cross-file facts for future dispatches
+  (verified this session; cite, do not re-derive): (1) The
+  heartbeat call chain is agent.py:287–296 (_sweep_loop —
+  CancelledError re-raise :290–291, catch-all :292–295,
+  sleep-and-retry :296) → _sweep_and_beat :298–320 (probe_all
+  :305, CancelledError :306–307, sweep-failure beat-skip
+  :308–310, asyncio.to_thread beat :313–315, belt-and-braces
+  except :316–319); the client is ArcticBaseClient
+  (agent.py:263–265) — a blocking urllib client run via
+  to_thread, not async. (2) health.py `_heartbeat_line`
+  (:102–117) is the ONLY reader of heartbeat state —
+  last_error via getattr at :106, last_beat_at at :114 — so
+  /health surfaces the beat's own error strings, and no other
+  path reads them. (3) The 4 remaining p5 cannot_tells are
+  server-side/Pi-side and will stay so for future dispatches:
+  ArcticBase server behavior (spec :430–432, §8.2; ArcticBase
+  absent from repo and venv), the 206 B/row measurement (spec
+  §9 :477), and the Pi status page (100.97.133.126) — none
+  host-checkable. (4) heartbeat.py is fully synchronous (zero
+  async/await) and the "never raises" contract is enforced
+  in-file by the :73–85 try; the :60–62 rationale is stale
+  (W4) — cite the in-file try, not the rationale, for the
+  property.
+
+- Audit record: established_context.md wc -l verified 2359
+  before adjudicating (brief requirement; also confirmed in
+  the RETURN); after this append the file ends at line 2511
+  (this block's last line) — the next dispatch's brief must
+  verify that new wc -l. Quote check 31/31, 0 mismatches, 1
+  offset WARN (p3:3 claimed :84 `self._ensured = False`; the
+  matcher hit the identical line at :54 — the __init__
+  initialization — first; the claimed line verified correct) —
+  scratch /tmp/opencode/pare-audit/
+  quote_check_heartbeat28.py. Rejects characterized
+  pre-dispatch by synthesis (scratch
+  /tmp/opencode/pare-audit/char_rejects28.py — the subagent
+  reported the rejects file "not accessible"): 2 rows, both
+  quote_mismatch, 0 dups, 0 unparsed; both off-by-one
+  caller-side rows — rej1 claimed :24 (the text is at :25,
+  "loop (`asyncio.to_thread`) -- a blocking urllib
+  call…"), rej2 claimed :25 (text at :26, "stall every
+  channel…") — the claimed source text is in this file's OWN
+  module docstring; both claims TRUE (the to_thread wrap at
+  agent.py:313–315; the blocking urllib client per the
+  adjudicated arcticbase.py urlopen :94); the families are
+  covered by kept rows p5:12/p5:2/p5:20 — no lost leads.
+  Subagent RETURN: write DENIED — 14th of the audit (14
+  denied vs 4 non-denied); "Ruled out: 31 leads" counts
+  p5:21; "p5 verdicts seen: consistent=18 contradicted=0
+  cannot_tell=4" = the subagent's ADJUDICATED tallies, not
+  raw (raw measured 14/8/0 — the 4 non-consistencies = 3
+  cross-file resolutions + 1 → W4; not a miscount). ONE flip
+  by synthesis: p5:21 → W4 — first synthesis-side flip INTO a
+  finding (the two prior synthesis-side flips moved leads OUT
+  of findings; W3 was filed from a lead the subagent had left
+  cannot_tell). Slot state: Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+  loaded on egpu (used), Qwen3.8-27B-UD-Q6_K on main, gemma-
+  4-26b-a4b-it-q4_k_m unloaded — 9th recorded slot deviation;
+  proceeded per the dispatch-19 precedent (no impact —
+  reviewer-egpu is pinned to the loaded Qwen3.6). Citation
+  base 5002ae9→5eed579 (tree code-identical; 0 commits touch
+  pare/ bench/ scripts/ since 050751e). Do not re-file any of
+  the 31 leads; W4 is this file's only finding.
+
+pare/repeat_guard.py (dispatch 29, task 1/1 — 31 leads:
+ p2(1)+p3(8)+p5(22); p1 and p4 are `{"none": true}`; report
+ docs/audit/qwen/verified/pare_repeat_guard.1.verified.md,
+ persisted by synthesis after re-adjudication — 15th denied
+ write): zero findings, 31 ruled out. FILE NOW FULLY ADJUDICATED
+ (31 leads in a single task; 19th file).
+
+- Rulings (31 ruled out; no re-filing): p2 1/1 — :37 the
+  `except (TypeError, ValueError)` in _signature (:35–38) is a
+  deliberate fallback, not a swallow: json.dumps(...,
+  default=str) (:36) serializes the common non-JSON-native
+  cases; repr(arguments) (:38) is the last resort and always
+  yields a stable str key; no error becomes a misleading
+  success. p3 8/8 — the file has ZERO async/await (verified by
+  count); the guard is constructed fresh per turn (agent.py:602)
+  and every method is a straight-line synchronous
+  read-modify-write with no await between read and write, so no
+  write can interleave on the single-threaded event loop; the
+  __init__ assignments (:67–68) are constructor-local with no
+  cross-path consumer. p5 22/22 — raw consistent=20 (rows 1–16,
+  18–21) / cannot_tell=2 (rows 17, 22) / contradicted=0; all 20
+  consistent verified TRUE by synthesis (full re-read, all 135
+  lines); both cannot_tells resolved consistent cross-file —
+  p5:107 (line 107, the tripped() docstring "used to escalate a
+  confirmed spin to the operator"): agent.py:809
+  guard.tripped(...) (POLL_TOOLS exempted) → :811
+  guard.entry(...) → :812 spin_question(...) → :814–815
+  _settle_and_handback → :816 return — the established trigger-1
+  call site (the trigger-1 comment at agent.py:644–646); p5:121
+  (line 121, the entry() docstring "callers outside this module
+  should use this instead of reaching into _seen/_Entry"): the
+  sole entry() consumer is agent.py:811 — the operator-handback
+  question builder, exactly the documented purpose — and a
+  repo-wide grep finds no _seen/_Entry access outside
+  repeat_guard.py (pare/, tests/, bench/, scripts/; the test
+  subclass tests/test_publish_artifact_descriptor.py:466 also
+  respects the public API); the "should" is prescriptive for
+  future callers, and the verifiable kernel (read-only accessor
+  :122–123, the sole external consumer uses it, no in-repo
+  private access) is TRUE.
+
+- Established cross-file facts for future dispatches
+  (verified this session; cite, do not re-derive): (1) The
+  spin-handback trigger-1 chain is agent.py:809–816: `if
+  tc.name not in POLL_TOOLS and guard.tripped(tc.name,
+  tc.arguments):` → pat from arguments :810 → `total,
+  last_result = guard.entry(...) or (0, "")` :811 → `q =
+  spin_question(...)` :812 → `for message in
+  _settle_and_handback(q, done_ids): yield message` :814–815 →
+  `return` :816; the guard is constructed fresh per turn at
+  agent.py:602 (`guard = RepeatGuard()`), and the non-tripped
+  short-circuit path returns guard.blocked(...) (agent.py:817).
+  (2) repeat_guard.py is the only in-repo owner of the
+  _seen/_Entry state — zero external private access anywhere
+  (pare/, tests/, bench/, scripts/); entry() is the only
+  external accessor and its only consumer is agent.py:811. (3)
+  repeat_guard.py is fully synchronous (zero async/await) —
+  19th file fully adjudicated, zero findings.
+
+- Audit record: established_context.md wc -l verified 2511
+  before adjudicating (brief requirement; also confirmed in the
+  RETURN); after this append the file ends at line 2593
+  (this block's last line) — the next dispatch's brief must
+  verify that new wc -l. Quote check 31/31, 0 mismatches
+  (scratch /tmp/opencode/pare-audit/
+  quote_check_repeat_guard29.py, whitespace-normalized exact-line
+  or up-to-7-line span containment). Rejects: all 5 rejects
+  files for this file are 0 bytes — nothing to characterize.
+  Subagent RETURN: write DENIED — 15th of the audit (15 denied
+  vs 4 non-denied); "Ruled out: 31 leads" is exact; "p5 verdicts
+  seen: consistent=19 contradicted=0 cannot_tell=2" = the 16th
+  recorded RETURN miscount (raw measured 20/0/2; the report's
+  own consistent-row list carries 20 rows). Slot state:
+  Qwen3.6-35B-A3B-UD-IQ4_NL_XL loaded on egpu (used),
+  Qwen3.8-27B-UD-Q6_K on main, gemma-4-26b-a4b-it-q4_k_m
+  unloaded — 10th recorded slot deviation; proceeded per the
+  dispatch-19 precedent (no impact — reviewer-egpu is pinned to
+  the loaded Qwen3.6). Citation base 5eed579→732b397 (tree
+  code-identical; 0 commits touch pare/ bench/ scripts/ since
+  050751e). Do not re-file any of the 31 leads; zero findings
+  for this file.
+
+pare/commands/mitm.py (dispatch 30, task 1/1 — 30 leads:
+ p2(9)+p4(4)+p5(17); p1 and p3 are `{"none": true}`; report
+ docs/audit/qwen/verified/pare_commands_mitm.1.verified.md,
+ persisted by synthesis after re-adjudication — 16th denied
+ write): zero findings, 29 ruled out + 1 cannot_tell (p5:24
+ — the `up` docstring claim that the daemon prints the
+ mitmweb UI URL on its own line: the external pare-mitm-
+ daemon binary is not in this repo and the test suite mocks
+ `_launch_daemon`, so NOT resolvable in-repo; closed, not a
+ finding). FILE NOW FULLY ADJUDICATED (30 leads in a single
+ task; 20th file).
+
+- Rulings (30 closed: 29 ruled out + 1 cannot_tell; no re-
+  filing): p2 9/9 — p2-A:32 the FileNotFoundError arm
+  re-raises as DaemonNotFound(_NOT_FOUND) (:33) — the
+  install hint (_NOT_FOUND, :12–14) delivered by the :64
+  handler — deliberate error conversion with a helpful
+  message, not a swallow; p2-A:64 the (DaemonNotFound,
+  FileNotFoundError) handler — the FileNotFoundError arm is
+  UNREACHABLE (the only spawn is _launch_daemon :28–33,
+  which converts FNE→DaemonNotFound at :32–33; communicate()
+  :34 does not spawn) — defensive redundancy only, both arms
+  yield the same correct message, no reachable trigger, no
+  consequence, no skipped step — the subagent's proposed F2
+  [Q] ruled out (not the Q1/Q2 gap class — a gap that would
+  skip cleanup or misattribute a failure if a rare trigger
+  fired — and not the speculative-future-drift class this
+  audit declines to file); p2-A:83 the (JSONDecodeError,
+  ValueError) arm yields "mitm capture_health returned
+  no/invalid JSON — is the daemon running? (/mitm up)"
+  (:84–86) — controlled, honest, nothing swallowed or passed
+  (the ValueError alongside its subclass JSONDecodeError is
+  a standard idiom); p2-B:29 the create_subprocess_exec sits
+  INSIDE the try at :28–31 (awaited; result assigned to proc
+  and used at :34–35); p2-B:63 inside the try at :62–66
+  (awaited; rc checked at :67, output relayed at :68);
+  p2-B:34 genuinely un-try'd (subagent HOLDS) — the only
+  realistic raise is CancelledError, which propagates
+  correctly; any other raise propagates out of
+  _launch_daemon, past the :62–66 try (which catches only
+  DaemonNotFound/FileNotFoundError), through
+  CommandRegistry.dispatch (agent_core/
+  commands/registry.py:49 — no guard) and handle_command
+  (pare/agent.py:557–564 — no guard) to the daemon's
+  standard handler error path: logged, no false success, and
+  NO in-file cleanup step to skip (the daemon's lifetime is
+  operator-managed via /mitm down — the :51 description — so
+  an orphaned daemon after a cancelled `up`, reachable only
+  via cancellation, is the daemon's intended lifetime
+  model); not the A1 class (no skipped cancellation /
+  stop_liveness / close_all); p2-B:77 genuinely un-try'd
+  (subagent HOLDS) — upstream the :73–76 unavailable() guard
+  yields the reason and returns before the call when the
+  worker cannot serve it (pare/commands/_frida.py:20–32 —
+  advisory; enforcement stays in RiskAwareToolPool.call_tool,
+  whose refusals — denial / undeliverable / timeout — return
+  error-shaped results, risk_pool.py:518–523, rather than
+  raising) and any residual raise propagates to the
+  framework's standard command error path (registry.py:49 /
+  agent.py:557–564 — no guard, logged, no false success, no
+  cleanup step to skip); downstream isError handled :78–80
+  and the result parsed in the guarded try :81–87; p2-B:82
+  NOT an await at all — a synchronous json.loads inside the
+  guarded try at :81–87 (p2 part-B synchronous-call
+  mislabel, instance #1); p2-C:29 proc kept (assigned) and
+  used at :34–35 (communicate + returncode) — properly
+  tracked, not fire-and-forget. p4 4/4 — p4:29 spawns the
+  external pare-mitm-daemon binary, fully handled (FNE →
+  DaemonNotFound → the :64–66 friendly message; rc surfaced
+  at :67 as the "(exit {rc}) " prefix; full output relayed
+  :68, per the :22–27 docstring's stated design); p4:72 a
+  lazy in-repo import inside run — no external effect (kind
+  "unknown" under-label, instance #11); p4:73 a local call
+  to the in-repo advisory guard (_frida.py:20–32:
+  mgr.unavailable_reason(worker)) — no external effect; its
+  result is consumed at :74–76 (yield reason, return)
+  (instance #12); p4:77 the MCP tool call to the pare-mitm-
+  mcp worker (the worker's command path is the W3-covered
+  workers.yaml:97 91-char entry) — guarded by the :73–76
+  unavailable check, isError :78–80, JSON :81–87; risk
+  gating and operator approvals run inside call_tool itself
+  (risk_pool.py:502–523) — a high/critical tier still
+  prompts the operator (instance #13). p5 17/17 closed — raw
+  consistent=16 (rows 1–4, 6–17) / cannot_tell=1 (row 5 —
+  line 24) / contradicted=0; all 16 consistent verified TRUE
+  by synthesis (full re-read, all 88 lines; every evidence
+  quote re-checked); the single cannot_tell — p5:24 (line
+  24, "The `up` subcommand prints the mitmweb UI URL on its
+  own line") — is NOT resolvable in-repo: whether the
+  external pare-mitm-daemon binary prints the UI URL is the
+  binary's behavior, and the binary is not in this repo
+  (_NOT_FOUND :12–14 points at `pip install -e
+  ~/Projects/pare-mitm-mcp`, out-of-repo); the suite does
+  not verify it either — tests/test_mitm_commands.py:51–61
+  (test_up_invokes_launcher) mocks _launch_daemon to return a
+  canned "mitm daemon up (proxy :8080, ui :8081, control
+  :8788)" and asserts only that "daemon up" is in the
+  relayed text (the mock's "ui :8081" is the test's own
+  string, not the daemon's); the docstring (:22–27)
+  documents external behavior and no in-repo contradiction
+  exists (the W1–W4 class requires a comment affirmatively
+  asserting PRESENT in-repo behavior, falsified by a direct
+  read) — stays cannot_tell; closed; not a finding.
+
+- Established cross-file facts for future dispatches
+  (verified this session; cite, do not re-derive): (1) The
+  standard command exception flow is UNGUARDED:
+  CommandRegistry.dispatch (agent_core/
+  commands/registry.py:49) and pare/agent.py:557–564
+  (handle_command) — a raise out of any command propagates
+  to the daemon's standard handler error path: logged, no
+  false success; commands that need friendly operator-facing
+  messages catch in-file (mitm.py's :62–66 and :81–87 are
+  that pattern). (2) pare/commands/_frida.py's unavailable()
+  (:20–32) is ADVISORY ONLY — it returns
+  mgr.unavailable_reason(worker) (getattr-guarded) and never
+  raises; enforcement stays in RiskAwareToolPool.call_tool,
+  whose refusals (denial / undeliverable / timeout) return
+  error-shaped results (risk_pool.py:518–523) rather than
+  raising — risk gating and operator approvals run inside
+  call_tool (risk_pool.py:502–523). (3) mitm.py:77 is one of
+  only TWO direct hard-coded-worker
+  tool_pool.call_tool sites in the command layer (the other
+  is _frida.py:48). (4) pare/commands/mitm.py is async
+  (awaits at :29/:34/:63/:77) — 20th file fully adjudicated,
+  zero findings.
+
+- Audit record: established_context.md wc -l verified 2593
+  before adjudicating (brief requirement; also confirmed in
+  the RETURN); after this append the file ends at line 2782
+  (this block's last line) — the next dispatch's brief must
+  verify that new wc -l. Quote check 30/30 hits, 0
+  mismatches, 0 offset WARNs (scratch
+  /tmp/opencode/pare-audit/quote_check_mitm30.py,
+  whitespace-normalized exact-line or up-to-7-line span
+  containment). Rejects characterized pre-dispatch: the p5
+  rejects file is 153 not_json field-per-line fragments → 17
+  objects, all EXACT duplicates of kept leads (0 gate
+  failures, 0 appended — canonical recover_fragments.py
+  run, idempotent); p1–p4 rejects 0 bytes. FIRST recorded
+  stale-brief-source-description deviation: the brief's
+  "Source under audit" paragraph described the pre-base
+  function-based version (module functions up()/
+  down()/status()/unavailable()/mitm(args), subprocess.Popen,
+  proc.communicate(timeout=2/5), `except OSError: return`,
+  `except ImportError: return "pare-mitm daemon not installed
+  — pip install pare[mitm]"`) that does not exist at HEAD;
+  the actual file is the class-based `Mitm(Command)` with
+  _launch_daemon (:21–35) / _result_text (:38–42) and
+  asyncio.create_subprocess_exec — the version since
+  eb9a860/e9edf9f/1ed65c7, all pre-audit-base 050751e (tree
+  code-identical since); the stale text was the narrative
+  paragraph only — the 30 leads' own quotes (the canonical
+  input) all matched the actual file (30/30) and the
+  subagent, per the brief's ground rule, read the file in
+  full, flagged the mismatch in its RETURN (its F1 [W][Low]),
+  and adjudicated against the file, not the description. The
+  subagent's five proposed findings re-adjudicated by
+  synthesis: F1 [W][Low] "Dispatch description does not
+  match actual source code" = the dispatch artifact (no code
+  finding — recorded in notes.md, no findings-table entry);
+  F2 [Q][Low] "Dead FileNotFoundError in except clause at
+  mitm.py:64" ruled out (unreachable; defensive redundancy;
+  no trigger/consequence/skipped step — see p2-A:64); F3 [Q]
+  [Low] "Unverifiable claim about external daemon behavior at
+  mitm.py:24" = the p5:24 cannot_tell (not a finding); F4
+  [Q][Low] + F5 [Q][Low] (the p4 "unknown" kind and p2-B:82
+  mislabels) = inventory label artifacts (p4 kind "unknown"
+  instances #11–#13; p2 part-B synchronous-call mislabel
+  instance #1 — recorded in findings.md Inventory quality).
+  Subagent RETURN: write DENIED — 16th of the audit (16
+  denied vs 4 non-denied); "Confirmed: 0 findings"; "Ruled
+  out: 18 leads" (actual 30 closed) = the 17th recorded
+  RETURN miscount (plain count slip — the report's own per-
+  lead rulings cover all 30 — 13 p2/p4 + 17 p5 — no lead
+  changed class); "p5 verdicts seen: consistent=16
+  contradicted=0 cannot_tell=1" — EXACT against raw (no p5
+  miscount); "Unverifiable: p5:24 claim 4 (external daemon
+  behavior)" — exact. Slot state: Qwen3.6-35B-A3B-UD-
+  IQ4_NL_XL loaded on egpu (used), Qwen3.8-27B-UD-Q6_K on
+  main, gemma-4-26b-a4b-it-q4_k_m unloaded — 11th recorded
+  slot deviation; proceeded per the dispatch-19 precedent
+  (no impact — reviewer-egpu is pinned to the loaded
+  Qwen3.6). Citation base 732b397→36065d1 (tree code-
+  identical; 0 commits touch pare/ bench/ scripts/ since
+  050751e). Do not re-file any of the 30 leads; the p5:24
+  cannot_tell stays closed-unresolvable-in-repo; zero
+  findings for this file.
+
+pare/tui/session.py (dispatch 31, task 1/1 — 30 leads:
+ p2(5)+p3(4)+p4(5)+p5(16); p1 is `{"none": true}`; report
+ docs/audit/qwen/verified/pare_tui_session.1.verified.md,
+ persisted by synthesis after re-adjudication — 17th denied
+ write): zero findings, 26 ruled out + 4 p5 cannot_tells
+ resolved consistent cross-file via agent_core/client.py.
+ FILE NOW FULLY ADJUDICATED (30 leads in a single task;
+ 21st file).
+
+- Rulings (30 closed: 26 ruled out + 4 cannot_tells resolved
+  consistent; no re-filing): p2 5/5 — p2-A:129 the
+  CancelledError re-raise keeps the deliberate-stop path
+  (stop()'s :86 cancel) off :133/:135 — the :120–121
+  "deliberate shutdown, not a connection loss" contract;
+  p2-A:131 the read-error arm — logged :132,
+  DaemonDisconnected("error") :133, return :134 — the
+  :33–36 documented design; p2-A:144 the required
+  subscriber isolation (the :138–140 "must not wedge the
+  reader loop" contract) — logs and continues; p2-B:76 NOT
+  an await — an asyncio.create_task site (p2 part-B
+  create_task mislabel, instance #2 — instance #1
+  pare/agent.py:266); p2-C:76 the task kept (assigned to
+  _reader_task) and cancelled+awaited in stop() :84–88.
+  p3 4/4 — :59 zero-I/O ctor plain store (DaemonConnection
+  ctor zero-I/O too, client.py:31–35); :76 unconditional
+  store — the :69 guard read feeds the :70 raise, not the
+  write, and the assignment is one synchronous statement —
+  no lost-update window despite the :75 await; :84 atomic
+  tuple swap (one synchronous expression) — the
+  idempotency pattern; :115 synchronous GIL-atomic append
+  and the reader iterates a list() copy (_dispatch :141).
+  p4 5/5 — :58 no external effect (ctor zero-I/O — the
+  socket opens in connect(), client.py:39–41); :75
+  propagates, no in-file cleanup step; :89 guarded
+  downstream (close() idempotent, client.py:71–80); :110
+  propagates, send side stateless (client.py:51–55
+  write-only); :127 guarded HERE :126–134
+  (failure_handled_here: yes — CancelledError re-raised
+  :129–130, Exception → log+dispatch :131–134, EOF → :135).
+  All five p4 rows carry the inventory's kind "db"/target
+  "computed" over-label (instances #14–#18). p5 16/16
+  closed — raw 12 consistent (rows 4–13, 15, 16 — lines
+  11/12/13/34/36/39/47/65/81/82/107/123) / 4 cannot_tell
+  (rows 1/2/3/14 — lines 4/6/8/105) / 0 contradicted; the
+  4 cannot_tells are the module docstring's
+  DaemonConnection claims, resolved consistent against the
+  installed agent_core/client.py (receive's "Does NOT hold
+  _read_lock" docstring :60–62 + lock-free loop :65–69; the
+  chat/command/command_stream helpers' `async with
+  self._read_lock` :93/:116/:139 with readlines :99/:124/
+  :147; send write-only :51–55); the 12 consistent verified
+  TRUE by synthesis (full re-read, all 147 lines; every
+  evidence quote re-checked; the "only thing in pare.tui"
+  claim by repo-wide grep — session.py the sole code owner,
+  app.py:438/:815 comments only).
+
+- Established cross-file facts for future dispatches
+  (verified this session; cite, do not re-derive): (1)
+  agent_core is an INSTALLED package (1.13.0 in
+  .venv/lib/python3.12/site-packages/), NOT in the repo;
+  (2) receive() client.py:57–69 does NOT hold _read_lock
+  (docstring :60–62); (3) the chat/command/command_stream
+  helpers take the lock :93/:116/:139 with readlines
+  :99/:124/:147; (4) send() :51–55 is write-only —
+  concurrent writer fine, second reader not; (5) ctor
+  :31–35 is zero-I/O, the socket opens in connect()
+  :39–41 with a FRESH lock :44; (6) close() :71–80 is
+  idempotent; (7) pare/tui/session.py is async (awaits
+  :75/:87/:89/:94/:98/:110/:127) — 21st file fully
+  adjudicated, zero findings.
+
+- Audit record: established_context.md wc -l verified 2782
+  before adjudicating (brief requirement; also confirmed in
+  the RETURN); after this append the file ends at line 2896
+  — the next dispatch's brief must verify that new wc -l.
+  Quote check 30/30 hits, 0 mismatches, 3 benign span
+  NOTEs (p5:8/36/123 — exact after normalization; scratch
+  /tmp/opencode/pare-audit/quote_check_session31.py,
+  whitespace-normalized exact-line or up-to-7-line span
+  containment). Rejects 198 not_json fragments → 22
+  objects = 16 EXACT + 6 gate failures (line-split
+  docstring artifact class, dispatches 14/16 — fails at
+  lines 4/49/50/113/121/139; both families' verdicts: (a)
+  raising-subscriber — inner try/except :142–147
+  catches-logs-continues so a raising subscriber never
+  reaches _read_loop's :131–134; (b) sync fan-out — no
+  await between :127 decode and :128 dispatch +
+  single-threaded event loop + list() copy :141 →
+  synchronous in-order fan-out; line 4 = p5:4 family, line
+  121 = p5:36 family — no lost leads, no new leads);
+  p1–p4 rejects 0 bytes. Subagent RETURN: write DENIED —
+  17th of the audit (17 denied vs 4 non-denied);
+  "Confirmed: 1 finding — [W][Low] p5:4/6/8/105
+  'cannot_tell' claims resolved as consistent after
+  following agent_core chain — session.py:4,6,8,105" —
+  re-adjudicated as the cannot_tell-resolution block
+  mislabeled (docstring ACCURATE — no in-repo comment
+  falsified by a direct read — not the W1–W4 class; no
+  findings-table entry); "Ruled out: 29 leads (report has
+  reasons)" (actual 30) = 18th recorded RETURN miscount;
+  "p5 verdicts seen: consistent=16 contradicted=0
+  cannot_tell=0" = ADJUDICATED tally (raw 12/4/0 —
+  disclosed in its own Notes — not a miscount, dispatch-28
+  precedent); "Quote/schema mismatches: none";
+  "Unverifiable: none". Slot state: Qwen3.6-35B-A3B-UD-
+  IQ4_NL_XL on egpu (used), Qwen3.8-27B-UD-Q6_K main,
+  gemma-4-26b-a4b-it-q4_k_m unloaded — 12th recorded slot
+  deviation; proceeded per dispatch-19 precedent. Citation
+  base 36065d1→3c300b2 (tree code-identical; 0 commits
+  touch pare/ bench/ scripts/ since 050751e). Do not
+  re-file any of the 30 leads; the 4 resolved cannot_tells
+  (p5 lines 4/6/8/105) stay closed-consistent; zero
+  findings for this file.
+
+pare/tools/read_vault_doc.py (dispatch 32, task 1/1 — 26
+leads: p2(2)+p4(1)+p5(23); p1 and p3 are `{"none": true}`;
+report docs/audit/qwen/verified/pare_tools_read_vault_doc.
+1.verified.md, persisted by synthesis after re-adjudication
+— 18th denied write): zero findings, all 26 ruled out.
+FILE NOW FULLY ADJUDICATED (26 leads in a single task;
+22nd file).
+
+- Rulings (26 closed, all ruled out; no re-filing): p2 2/2
+  — p2-A:47 the FileNotFoundError arm :47–49 returns a
+  JSON error string (no log/re-raise); p2-A:50 the broad
+  Exception arm :50–52 returns type+message :51–52 — both
+  correct per the Tool base-class contract (agent_core/
+  tools/base.py:28-30: "errors that should reach the LLM
+  are returned as descriptive strings, not raised"); the
+  executor's catch-all (agent_core/tools/executor.py:130-
+  131) is a safety net, not the primary mechanism. p4 1/1
+  — :46 `await ctx.agent.retrieval.get_document(doc_id)` is
+  the file's only external effect: kind "http" GENUINE
+  (RetrievalClient.get_document is an httpx GET,
+  agent_core/retrieval.py:66-68; timeout 30.0 at :30;
+  ValueError :64–65 on path-traversal doc_id; 404→
+  FileNotFoundError :69–70), guarded HERE :45–52
+  (failure_handled_here: yes); `target: "computed"` over-
+  labeled — the "computed" value is the doc_id at :41, the
+  effect is the retrieval-service call — instance #19 of
+  the p4 over-label family. p5 23/23 closed — raw 23
+  consistent / 0 contradicted / 0 cannot_tell, every one
+  verified TRUE by synthesis (full re-read, all 61 lines;
+  every evidence quote re-checked — including the p5:30
+  quote, a true substring of line 30 missing only the
+  line's leading `"`).
+
+- Established cross-file facts for future dispatches
+  (verified this session; cite, do not re-derive): (1)
+  agent_core/tools/base.py:28-30 — the Tool contract:
+  run() "must return a string; errors that should reach
+  the LLM are returned as descriptive strings, not raised.
+  Unhandled exceptions are caught by the executor and
+  converted"; (2) the executor's catch-all is agent_core/
+  tools/executor.py:130-131 (`except Exception as exc:
+  return f"Error in {name}: {exc}"`, CancelledError re-
+  raised :128–129) — a safety net, not the primary error
+  path; (3) RetrievalClient.get_document (agent_core/
+  retrieval.py:57–72) is an httpx GET (:66–68, timeout
+  30.0 at :30), ValueError on a path-traversal doc_id
+  (:64–65), 404→FileNotFoundError (:69–70), and returns a
+  dict with keys id, name, collection, summary, content,
+  metadata (:60); (4) `agent.retrieval = RetrievalClient(
+  ...)` is wired in agent_core/runtime.py:107–109, so a
+  tool's `requires = ("retrieval",)` (read_vault_doc.py:
+  35) is satisfied by the framework; (5) pare/tools/
+  read_vault_doc.py is async (single await :46) — 22nd
+  file fully adjudicated, zero findings.
+
+- Audit record: established_context.md wc -l verified
+  2896 before adjudicating (brief requirement; also
+  confirmed in the RETURN); after this append the file
+  ends at line 2992 — the next dispatch's brief must
+  verify that new wc -l. Quote check 26/26 hits, 0
+  mismatches, 1 benign span NOTE (p5:30 — quote fully
+  contained on line 30, missing the line's leading `"`;
+  exact after normalization; scratch
+  /tmp/opencode/pare-audit/quote_check_read_vault_doc32.
+  py). Rejects: the p5 rejects file is 1881 bytes / 6
+  well-formed quote_mismatch objects — a NEW sub-flavor vs
+  the not_json fragment class: wrap spans (line 6 spans
+  the :5→:6 module-docstring wrap; five line-23 rows span
+  the :22→:23 `description` string wrap) — every quote a
+  true substring once the adjacent string literals are
+  dequoted/joined (verified mechanically); all verdict
+  "consistent"; not a verification gap, no lost leads, no
+  new leads; p1–p4 rejects 0 bytes. Subagent RETURN:
+  write DENIED — 18th of the audit (18 denied vs 4 non-
+  denied); the full report was returned in the RETURN;
+  "Ruled out: 26 leads" EXACT (no RETURN miscount this
+  dispatch — contrast dispatch 31's 18th recorded
+  miscount); "p5 verdict tallies (RAW mechanical tallies
+  over the kept jsonl): consistent=23, contradicted=0,
+  cannot_tell=0" EXACT against raw; "Quote/schema
+  mismatches: none"; "Unverifiable: none". Slot state:
+  Qwen3.6-35B-A3B-UD-IQ4_NL_XL on egpu (used), Qwen3.8-
+  27B-UD-Q6_K main, gemma-4-26b-a4b-it-q4_k_m unloaded —
+  13th recorded slot deviation; the re-check ran via
+  direct llama-server queries (egpu :8084, main :8081)
+  instead of the manager /v1/models (:11434) — the
+  manager token file /etc/llama/manager-token.env is 640
+  root:_llama-mgr, unreadable as `edible` (its not-world-
+  readable state itself satisfies the S drift check);
+  proceeded per dispatch-19 precedent (no impact —
+  reviewer-egpu is pinned to the loaded Qwen3.6).
+  Citation base 3c300b2→65db492 (tree code-identical; 0
+  commits touch pare/ bench/ scripts/ since 050751e). Do
+  not re-file any of the 26 leads; zero findings for this
+  file.
+
+scripts/check_arcticbase_md_escaping.py (dispatch 33, task
+1/1 — 24 leads: p2(2)+p3(5)+p5(17); p1 and p4 are `{"none":
+true}`; +1 recovered p3 rejects fragment adjudicated as a
+25th lead; report docs/audit/qwen/verified/
+scripts_check_arcticbase_md_escaping.1.verified.md,
+persisted by synthesis after re-adjudication — 19th denied
+write): zero findings, all 25 ruled out. FILE NOW FULLY
+ADJUDICATED (24 kept leads + the recovered line-79
+fragment; 23rd file).
+
+- Rulings (25 closed, all ruled out; no re-filing): p2 2/2
+  — p2-A:38 and p2-A:53 both catch ImportError specifically
+  (not bare/broad Exception) and call sys.exit with a
+  descriptive message — correct fail-loud behavior for a
+  check script, the opposite of error swallowing. p3 6/6 —
+  the file is purely sync single-threaded (no asyncio, no
+  threading, no multiprocessing, no file I/O, no network,
+  no awaits): the :72 constructor __init__ assignment, the
+  :76/:79/:83 handle_starttag appends, and the :118/:125
+  main-local `leaks` list writes have no concurrent
+  readers or cross-path reads (p3:79 = the recovered
+  line-79 rejects fragment, cap-truncated, all fields
+  recoverable, quote verified against source line 79,
+  cited "p3:79 (recovered)"). p5 17/17 closed — raw
+  tallies over the kept jsonl consistent=9 /
+  contradicted=0 / cannot_tell=8 (EXACT); all 9
+  consistent verified TRUE by synthesis (full re-read,
+  all 147 lines, every in-file cite); all 8 cannot_tells
+  resolved consistent cross-file by the subagent against
+  the sibling ArcticBase checkout (HEAD bbf9a7e — FIRST
+  dispatch granted it; READ-ONLY, ranged reads only),
+  verified by synthesis's own ranged reads: p5:5/:6/:11
+  via render.py:21-33 `_make_md` (the tasklists fallback
+  `except Exception: pass` at :30-32 — ImportError ⊂
+  Exception, so the script docstring's "swallows the
+  ImportError" is accurate), p5:9/:10 via backend/
+  pyproject.toml:13 `mdit-py-plugins>=0.4` + render.py:
+  27-29 (render.py loads tasklists_plugin), p5:15/:16 via
+  MdViewer.svelte:32 (the iframe has no `sandbox`
+  attribute), p5:7 the forward-looking drift statement
+  true by construction.
+
+- Established cross-file facts for future dispatches
+  (verified this session against the sibling ArcticBase
+  checkout at /mnt/secondary/projects/ArcticBase, HEAD
+  bbf9a7e; cite, do not re-derive): (1) ArcticBase
+  backend/src/arctic_base/api/render.py:21-33 `_make_md`
+  — builds the shared md renderer with tasklists_plugin;
+  the :30-32 fallback is `except Exception: pass` (any
+  import failure — ImportError included — silently falls
+  back to default rendering without the plugin); its
+  structure is an exact mirror of PARE's
+  build_renderer (scripts/check_arcticbase_md_escaping.
+  py:42-60), which is the drift the script checks for.
+  (2) ArcticBase backend/pyproject.toml:13 —
+  `mdit-py-plugins>=0.4` is a DECLARED backend dependency
+  (so the plugin is expected present in a correct
+  install). (3) ArcticBase frontend/src/lib/themed/
+  MdViewer.svelte:32 — the preview iframe carries NO
+  `sandbox` attribute; rendered markdown executes scripts
+  in the page context (render.py:97-137 serves it). (4)
+  ArcticBase is a CONSUMED dependency of PARE (URL-based
+  client), not modified by PARE; the p5 claims about it
+  are true statements about ArcticBase, not PARE
+  findings. (5) scripts/check_arcticbase_md_escaping.py
+  is sync single-threaded (no awaits/threads/IO beyond
+  print) — 23rd file fully adjudicated, zero findings.
+
+- Audit record: established_context.md wc -l verified
+  2992 before adjudicating (brief requirement; also
+  confirmed in the RETURN); after this append the file
+  ends at line 3107 — the next dispatch's brief must
+  verify that new wc -l. Quote check 24/24 hits, 0
+  mismatches, 2 benign span NOTEs (p5:12/p5:13 — quote on
+  line 68 omits one `"` of the `"""` triple-quote
+  delimiter; fully contained on line 68; scratch
+  /tmp/opencode/pare-audit/quote_check_arcticbase33.py).
+  Known off_by_one: p5 lead 2 evidence_line 146 —
+  evidence_quote "raise SystemExit(main())" sits on line
+  147 (line 146 is `if __name__`). Rejects: the p5
+  rejects file (153 not_json field-per-line fragments)
+  reassembles 1:1 full-tuple-identical with the 17 kept
+  leads — a degenerate-format run recovered 2026-11-15
+  (this pass is one of the 29 zero-byte p5 passes); no
+  gap, no lost leads, no new leads. The p3 rejects file
+  (1 fragment, cap-truncated, all fields recoverable) =
+  the audit's only true lost lead — the line-79
+  handle_starttag append — recovered into the brief as
+  the 25th lead and adjudicated; p1/p2/p4 rejects 0
+  bytes. Subagent RETURN: write DENIED — 19th of the
+  audit (19 denied vs 4 non-denied); the full report was
+  returned in the RETURN; "Ruled out: 25 leads" EXACT (no
+  RETURN miscount this dispatch); "p5 verdicts seen (raw
+  tallies over kept jsonl): consistent=9, contradicted=0,
+  cannot_tell_from_this_file=8" EXACT against the kept
+  jsonl; "Quote/schema mismatches: none";
+  "Unverifiable: none"; synthesis spot-checks (p2-A:38,
+  p2-A:53, p5:5, p5:9, p5:15, p5:16, p3:79 recovered) all
+  hold — no subagent ruling was flipped. Slot state:
+  Qwen3.6-35B-A3B-UD-IQ4_NL_XL on egpu (used), Qwen3.8-
+  27B-UD-Q6_K main, gemma-4-26b-a4b-it-q4_k_m unloaded —
+  14th recorded slot deviation; the re-check ran via
+  direct llama-server queries (egpu :8084, main :8081)
+  instead of the manager /v1/models (:11434) — the
+  manager token file /etc/llama/manager-token.env is 640
+  root:_llama-mgr, unreadable as `edible` (its not-world-
+  readable state itself satisfies the S drift check);
+  proceeded per dispatch-19 precedent (no impact —
+  reviewer-egpu is pinned to the loaded Qwen3.6).
+  Citation base 65db492→2ea5d9c (tree code-identical; 0
+  commits touch pare/ bench/ scripts/ since 050751e;
+  2ea5d9c is the docs-only dispatch-32 closeout). Do not
+  re-file any of the 24 kept leads or the recovered line-
+  79 lead; zero findings for this file.
+
+pare/tui/prefs.py (dispatch 34, task 1/1 — 22 leads:
+p2(8)+p3(1)+p4(9)+p5(4); p1 is `{"none": true}` (15
+bytes, verified pre-dispatch); report
+docs/audit/qwen/verified/pare_tui_prefs.1.verified.md,
+persisted by synthesis after re-adjudication — 20th
+denied write): zero findings, all 22 ruled out. FILE
+NOW FULLY ADJUDICATED (24th file).
+
+- Rulings (22 closed, all ruled out; no re-filing):
+  p2 8/8 — p2-A:35 FileNotFoundError silently returns
+  None (missing file is documented design for a
+  preferences config); p2-A:37 OSError/
+  UnicodeDecodeError caught with logger.warning then
+  None (documented "unreadable" fallback); p2-A:42
+  json.JSONDecodeError caught with logger.warning then
+  None (documented "corrupt" fallback); p2-A:81
+  BaseException in save_theme's inner block cleans up
+  the temp file then re-raises (no error hiding);
+  p2-A:84 the OSError swallow on os.unlink(tmp) is
+  minor cleanup only (the outer BaseException
+  re-raises, so the save failure still propagates);
+  p2-A:87 OSError caught with logger.warning and
+  return False (matches the docstring "Returns False,
+  with a warning, on any failure."). p2-B:1 and
+  p2-C:1 are mislabeled leads — both quote the line-1
+  module docstring; the file contains no async code at
+  all (grep for await/async def/create_task/asyncio =
+  0, confirmed by full re-read). p3 1/1 — p3:72
+  `data["theme"] = theme` operates on a local dict
+  (`data = _read(path) or {}`); no concurrent
+  readers, no awaits, purely synchronous save. p4 9/9
+  — p4:25 `kind: "env_read"` over-label (`env` is a
+  Mapping[str, str] parameter, not os.environ; local
+  dict lookup — instance #20 of the p4 over-label
+  family, #19 was dispatch 32's read_vault_doc
+  p4:46); p4:34 read_text guarded by try/except
+  :33–:39 (failure returns None with warning); p4:74
+  mkdir inside outer try/except OSError :73–:89
+  (failure returns False with warning); p4:75 mkstemp
+  inside the outer try/except OSError; p4:77 os.fdopen
+  inside both the outer OSError and inner BaseException
+  handlers; p4:78 json.dump, p4:79 fh.write, p4:80
+  os.replace all inside the inner BaseException handler
+  (failure triggers cleanup and re-raise); p4:83
+  os.unlink is the cleanup handler itself (its own
+  OSError swallowed — minor cleanup only). p5 4/4 —
+  raw tallies over kept jsonl consistent=4 /
+  contradicted=0 / cannot_tell=0 (EXACT), all 4
+  consistent verified TRUE by synthesis's full 90-line
+  re-read: p5:3 load_theme extracts only "theme" while
+  save_theme preserves other keys; p5:32 _read warns
+  at :38 and :43 for unreadable/corrupt; p5:68 :71
+  reads existing data, :72 sets only "theme", the full
+  dict is written; p5:70 consistent in substance —
+  every reachable failure path returns False with a
+  warning; the inner `except BaseException` re-raises
+  non-OSError, but `data` is {} or json.loads output
+  so it is always JSON-serializable and json.dump
+  cannot raise TypeError (the only escape is
+  unreachable — not a W finding: the in-repo comment
+  is not falsified by a direct read).
+
+- Audit record: established_context.md wc -l verified
+  3107 before adjudicating (brief requirement; also
+  confirmed in the RETURN); after this append the file
+  ends at line 3224 — the next dispatch's brief must
+  verify that new wc -l. Quote check 22/22 hits, 0
+  mismatches, 0 NOTEs (+ 4/4 p5 evidence hits; scratch
+  /tmp/opencode/pare-audit/quote_check_prefs34.py).
+  Rejects: the p4 rejects file (4798 bytes / 81
+  not_json field-per-line fragments) reassembles 1:1
+  stream-order-identical (except the gate-stamped
+  `file` field) with the 9 kept leads — a
+  degenerate-format run recovered 2026-11-15; no gap,
+  no lost leads, no new leads. The p5 rejects file
+  (6549 bytes / 90 not_json fragments) reassembles to
+  10 objects: the 4 kept leads (1:1 except `file`)
+  plus 6 wrap-span extras — p5:5 (spans :3→:6), p5:6
+  (spans :5→:6), p5:23 (spans :23→:24), p5:31 (spans
+  :31→:32), p5:55 (spans :55→:56), p5:69 (spans
+  :68→:69) — each quote a true substring once the
+  adjacent string literals are dequoted/joined
+  (verified mechanically), all verdict "consistent";
+  not a verification gap, no lost leads, no new leads;
+  left untouched for the step-8 manual p5-rejects
+  review (dispatch-32 precedent). p1/p2/p3 rejects 0
+  bytes. Subagent RETURN: write DENIED — 20th of the
+  audit (20 denied vs 4 non-denied); the full report
+  was returned in the RETURN; "Ruled out: 21 leads" /
+  "All 21 leads are ruled out" = 19th recorded RETURN
+  miscount (the body covers all 22 — the 4 p5
+  consistent claims were parked in the subagent's
+  Notes and moved into Ruled-out per house style);
+  "p5 verdicts seen (raw tallies over kept jsonl):
+  consistent=4, contradicted=0, cannot_tell=0" EXACT
+  against the kept jsonl; "Quote/schema mismatches:
+  none"; "Unverifiable: none"; synthesis spot-checks
+  (p2-A:35, p2-A:81, p2-A:84, p2-A:87, p2-B:1,
+  p2-C:1, p3:72, p4:25, p4:77, p5:32, p5:68, p5:70)
+  all hold — no subagent ruling was flipped. Slot
+  state: Qwen3.6-35B-A3B-UD-IQ4_NL_XL on egpu (used),
+  Qwen3.8-27B-UD-Q6_K main, gemma-4-26b-a4b-it-q4_k_m
+  unloaded — 15th recorded slot deviation; the
+  re-check ran via direct llama-server queries (egpu
+  :8084, main :8081) instead of the manager
+  /v1/models (:11434) — the manager token file
+  /etc/llama/manager-token.env is 640 root:_llama-mgr,
+  unreadable as `edible` (its not-world-readable state
+  itself satisfies the S drift check); proceeded per
+  dispatch-19 precedent (no impact — reviewer-egpu is
+  pinned to the loaded Qwen3.6). Citation base
+  2ea5d9c→53a63f8 (tree code-identical; 0 commits
+  touch pare/ bench/ scripts/ since 050751e; 53a63f8
+  is the docs-only dispatch-33 closeout). Do not
+  re-file any of the 22 leads; zero findings for this
+  file.
+
+pare/tui/sources/fake_console.py (dispatch 35,
+task 1/1 — 22 leads: p3(17)+p5(5); p1/p2/p4 are
+`{"none": true}` (15 bytes each), verified pre-
+dispatch; report
+docs/audit/qwen/verified/
+pare_tui_sources_fake_console.1.verified.md,
+persisted by synthesis after re-adjudication —
+21st denied write): zero findings, all 22 ruled
+out. FILE NOW FULLY ADJUDICATED (25th file).
+
+- Rulings (22 closed, all ruled out; no re-filing):
+  p3 17/17 — the file is a purely synchronous
+  in-memory double (sync-only TUI; the
+  transcript.py / repeat_guard.py / prefs.py
+  precedent): the 8 `__init__` constructor
+  assignments (p3:33 `self._session = session`,
+  p3:34 `self._buf = bytearray()`, p3:35
+  `self._oldest_retained = 0`, p3:36
+  `self._gaps: list[dict] = []`, p3:37
+  `self._alive = True`, p3:38 `self._fail_read:
+  Exception | None = None`, p3:39 `self._fail_send:
+  Exception | None = None`, p3:40 `self.sent:
+  list[bytes] = []`) are construction-time only,
+  single-threaded, no awaits; p3:44
+  `self._buf.extend(data)` in purely synchronous
+  `feed` (no lock, no awaits between read and
+  write); p3:52 `self._oldest_retained = min(head,
+  self._oldest_retained + n)` is a read-modify-
+  write on one line in synchronous `drop` (no
+  awaits between the read and the write); p3:56
+  `self._gaps.append({...})` single append in
+  synchronous `gap`; p3:64 `self._alive = False` in
+  synchronous `die`; p3:67 `self._fail_read = exc`
+  in synchronous `fail_next_read`; p3:70
+  `self._fail_send = exc` in synchronous
+  `fail_next_send`; p3:81 `exc, self._fail_send =
+  self._fail_send, None` — one-shot flag read and
+  cleared in a single tuple assignment in `send`
+  (no awaits between the read and the clear);
+  p3:83 `self.sent.append(bytes(data))` — single
+  append in `send`, no awaits; p3:87
+  `exc, self._fail_read = self._fail_read, None` —
+  one-shot flag read and cleared in a single tuple
+  assignment in `read` (no awaits between the read
+  and the clear). All four `async def` bodies
+  (attach/status/send/read, :73/:76/:79/:85) are
+  fully synchronous — grep await|asyncio|Lock|
+  thread|Thread = 0 over the file, so no await
+  sits between any read and its dependent write.
+  p5 5/5 — raw tallies over kept jsonl
+  consistent=4 / contradicted=0 / cannot_tell=1
+  (EXACT): p5:19 consistent, TRUE — `gap` builds
+  exactly the documented dict shape (at_cursor /
+  duration_s / reason / in_progress, :56–:61);
+  p5:20 consistent, TRUE — :98 filters to gaps
+  whose at_cursor falls in the read's byte window
+  (`start <= g["at_cursor"] <= next_cursor`); the
+  inclusive end next_cursor is the read's terminal
+  cursor — the interval it traversed — matching
+  the docstring, so not a contradiction, no W
+  finding; p5:47 consistent, TRUE — `drop`
+  advances oldest_retained by n (:51–:52),
+  evicting from the front of the buffer; p5:49
+  consistent, TRUE — :52 clamps with min(head,
+  ...) so oldest_retained can never run ahead of
+  head; p5:50 cannot_tell — rationale comment; the
+  cross-file referent
+  (pare_hardware_mcp/ringbuffer.py:173-182, cited
+  in-tree at :12-13; no lead cites :12-13) is
+  absent from the repo, the venv, and the
+  ArcticBase checkout (confirmatory find returned
+  nothing); the :52 clamp implements the stated
+  constraint, so the in-repo comment is not
+  falsified by a direct read — no W finding.
+
+- Audit record: established_context.md wc -l
+  verified 3224 before adjudicating (brief
+  requirement; also confirmed in the RETURN);
+  after this append the file ends at line 3365 —
+  the next dispatch's brief must verify that new
+  wc -l. Quote check 22/22 hits, 0 mismatches, 0
+  NOTEs (+ 4/4 p5 evidence hits; scratch
+  /tmp/opencode/pare-audit/
+  quote_check_fake_console35.py). Rejects: the p5
+  rejects file (7913 bytes / 108 `not_json`
+  line-fragments) reassembles to 12 objects = the
+  5 kept leads (1:1 except `file`) + 7 extras —
+  six `dropped`-bullet sub-claims (rejects line
+  attribution :16 ×3 and :17 ×3, over source
+  docstring :15–:18 — pure function of (cursor,
+  oldest_retained); recomputed on every read; does
+  not drain to zero after being reported; the
+  counted bytes are excluded from data; they fell
+  off the front of the ring buffer; they were
+  never returned) + one class-docstring claim
+  (rejects line :30, the class docstring at
+  :29–:30 — read() reports the scripting
+  conditions the way console_read would; its raw
+  quote line carries an unescaped `"""`, the only
+  object that does not strictly re-parse); 11
+  consistent + 1 cannot_tell (the :50 rationale
+  duplicate); not a verification gap, no lost
+  leads, no new leads; left untouched for the
+  step-8 manual p5-rejects review (dispatch-32
+  precedent). p1/p2/p3/p4 rejects 0 bytes.
+  Subagent RETURN: write DENIED — 21st of the
+  audit (21 denied vs 4 non-denied); the full
+  report was returned in the RETURN; "Ruled out:
+  17 leads" = 20th recorded RETURN miscount (the
+  body covers all 22 — the 5 p5 entries were
+  parked in the subagent's Notes and moved into
+  Ruled-out per house style); "p5 verdicts seen
+  (raw tallies over kept jsonl): consistent=4,
+  contradicted=0, cannot_tell=1" EXACT against
+  the kept jsonl; "Quote/schema mismatches: none";
+  "Unverifiable: none"; synthesis spot-checks
+  (p3:44, p3:52, p3:81, p3:87, p5:19, p5:20,
+  p5:47, p5:49, p5:50) all hold — no subagent
+  ruling was flipped; synthesis full re-read of
+  all 108 lines (every p3 write line
+  :33–:40/:44/:52/:56/:64/:67/:70/:81/:83/:87 and
+  all 5 p5 leads). Slot state:
+  Qwen3.6-35B-A3B-UD-IQ4_NL_XL on egpu (used),
+  Qwen3.8-27B-UD-Q6_K main,
+  gemma-4-26b-a4b-it-q4_k_m unloaded — 16th
+  recorded slot deviation; the re-check ran via
+  direct llama-server queries (egpu :8084, main
+  :8081) instead of the manager /v1/models
+  (:11434) — the manager token file
+  /etc/llama/manager-token.env is 640
+  root:_llama-mgr, unreadable as `edible` (its
+  not-world-readable state itself satisfies the S
+  drift check); proceeded per dispatch-19
+  precedent (no impact — reviewer-egpu is pinned
+  to the loaded Qwen3.6). Citation base
+  53a63f8→d417ea4 (tree code-identical; 0 commits
+  touch pare/ bench/ scripts/ since 050751e;
+  d417ea4 is the docs-only dispatch-34 closeout).
+  Do not re-file any of the 22 leads; zero
+  findings for this file.
+
+pare/tools/static_analyze.py (dispatch 36,
+task 1/1 — 21 leads: p2(1)+p4(2)+p5(18); p1/p3
+are `{"none": true}` (15 bytes each), verified
+pre-dispatch; report
+docs/audit/qwen/verified/
+pare_tools_static_analyze.1.verified.md,
+persisted by synthesis after re-adjudication —
+22nd denied write): zero findings, all 21 ruled
+out. FILE NOW FULLY ADJUDICATED (26th file).
+
+- Rulings (21 closed, all ruled out; no
+  re-filing):
+  p2:48 `except RuntimeError as exc:` — the
+  guard covers the two docstring-declared
+  RuntimeError paths (job state="failed" →
+  RuntimeError _http.py:81-83; poll deadline →
+  RuntimeError _http.py:85-88; the Raises block
+  is _http.py:66-67). The other exceptions —
+  httpx.HTTPStatusError from `raise_for_status`
+  (_http.py:48/:54), httpx transport errors
+  (ConnectError/TimeoutException from
+  submit_job :42-49 / get_status :51-55),
+  JSONDecodeError from `resp.json()` — escape
+  the guard, but that escape is the documented
+  "caught by the executor" path, not a defect:
+  the Tool base-class contract
+  (agent_core/tools/base.py:28-30) requires
+  run() to return a string, errors to be
+  "returned as descriptive strings, not raised",
+  and states "Unhandled exceptions are caught by
+  the executor and converted"; the executor's
+  catch-all (agent_core/tools/executor.py:130-
+  131, `except Exception as exc: return f"Error
+  in {name}: {exc}"`) converts any escape to an
+  in-band string surfaced to the LLM and the
+  operator — no crash, no silent loss, no data
+  loss. agent.py:774-780's comment names exactly
+  this pattern (a ConnectError surfacing as the
+  raw tool result — "the single line they need
+  to distinguish a dead host from a quiet
+  host"). The read_vault_doc.py precedent
+  (dispatch 32) ruled out the same mechanism
+  ("the executor's catch-all (executor.py:130-
+  131) is a safety net, not the primary
+  mechanism"). Q2 (bench/status_server.py)
+  considered and distinguished: Q2's escape
+  terminated at an unguarded do_GET with NO HTTP
+  response — silent to the kiosk; this escape is
+  caught and surfaced. Reachability is opt-in
+  only: the tool's `requires`
+  ("apk_re_agents_client", :41) is None by
+  default (enable_apk_re_agents: bool = False,
+  config.py:37; the live daemon env carries only
+  PARE_ARCTICBASE_URL + PARE_MANAGER_TOKEN);
+  Q/Low considered and not filed — no operator-
+  visible failure.
+  p4:45 `client = ctx.agent.apk_re_agents-
+  client` — plain attribute read; `requires` is
+  validated at registration (ToolExecutor.build,
+  executor.py:65-73) so the attribute always
+  exists; when it is None (the default) the
+  failure lands on :47 (AttributeError), which
+  is likewise caught and converted by the
+  executor's catch-all → surfaced.
+  p4:47 `result = await client.run_to_
+  completion(apk_path=apk_path)` — the external
+  effect is the HTTP POST /jobs + poll loop
+  (run_to_completion _http.py:57-89 via
+  submit_job :42-49 / get_status :51-55); the
+  RuntimeError path is handled in-line at
+  :48-49, the httpx path is caught + converted
+  at the executor → both failure paths
+  surfaced.
+  p5 18/18 — raw tallies over kept jsonl
+  consistent=12 / contradicted=0 / cannot_tell=6
+  (EXACT): the 12 consistent all verified TRUE
+  by synthesis's full re-read (all 58 lines):
+  p5:1 (the /jobs wrapper — the tool's sole
+  effect is :47), p5:3 (submits the APK —
+  submit_job POSTs `{base}/jobs`,
+  _http.py:44-47), p5:4 (polls until
+  completion — run_to_completion's while-loop
+  _http.py:71-89), p5:6 (a reference, not raw
+  content — :57 appends the path string),
+  p5:7 (reading findings is a separate
+  operation — :55-58 return only paths),
+  p5:18 (returns findings refs on completion —
+  :55-58), p5:23(a) (waits for the job to
+  complete — blocks to a terminal state),
+  p5:23(b) (a summary of findings paths per
+  analyser — :55-57), p5:49 (RuntimeError →
+  "static_analyze failed: {exc}" — :49),
+  p5:52 (empty results → no-findings completion
+  string — :50-54), p5:55 (non-empty results →
+  findings summary — :55), p5:56 (findings
+  listed sorted by analyser name —
+  `sorted(result.results.items())` :56). The 6
+  cannot_tells: 5 resolved TRUE cross-file via
+  the read-only grant to /mnt/secondary/
+  apk-re-agents (HEAD 794844b — first use of
+  this checkout in the audit) against the real
+  pipeline file src/apk_re/coordinator/
+  pipeline.py: p5:5 (findings remain on the
+  shared volume — :60/:61 job_dir under
+  shared_volume/findings + :96-:97/:103/:119
+  per-analyser findings_file written under it),
+  p5:24 (manifest_analyzer — in AGENT_NAMES
+  :26-30 and a stage at :50), p5:25
+  (string_extractor/network_mapper/code_
+  analyzer/api_extractor — all in AGENT_NAMES
+  :26-30 and stages :50-:55), p5:27 (path must
+  be reachable by the shared volume — :135
+  shared-volume→/work translate), p5:36
+  (apk_path is on the shared volume — same :135
+  + :96). One stands: p5:26 ("Use this as the
+  first step on a new APK") — a usage
+  recommendation in the description, not a
+  code-verifiable factual claim; no
+  contradiction, no W finding.
+
+- Audit record: established_context.md wc -l
+  verified 3365 before adjudicating (brief
+  requirement; also confirmed in the RETURN);
+  after this append the file ends at line
+  3565 — the next dispatch's brief
+  must verify that new wc -l. Quote check
+  21/21 hits, 0 mismatches, 0 NOTEs (+ 12/12
+  p5 evidence hits; scratch
+  /tmp/opencode/pare-audit/
+  quote_check_static_analyze36.py). Rejects:
+  the p5 rejects file (12065 bytes / 171
+  `not_json` line-fragments) reassembles to 19
+  objects = the 18 kept leads (1:1 stream-
+  order-identical, no `file` field) + 1 extra
+  (rejects line 22, the description claim "
+  submits an APK file to the pipeline", verdict
+  consistent, evidence :47 hits, but its quote
+  carries a spurious `"""` prefix → gate-fail;
+  subsumed by the kept p5:23 lead); not a
+  verification gap, no lost leads, no new
+  leads; left untouched for the step-8 manual
+  p5-rejects review (dispatch-32 precedent);
+  p1/p2/p3/p4 rejects 0 bytes (scratch
+  /tmp/opencode/pare-audit/
+  rejects_check_static_analyze36.py). Subagent
+  RETURN: write DENIED — 22nd of the audit (22
+  denied vs 4 non-denied); 0 confirmed; the
+  full report was returned in the RETURN; "
+  Ruled out: 9 leads" = 21st recorded RETURN
+  miscount (the body covers all 21 — the 12
+  consistent p5 entries were parked in the
+  subagent's Notes and moved into Ruled-out per
+  house style); "p5 verdicts seen (raw tallies
+  over kept jsonl): consistent=12,
+  contradicted=0, cannot_tell=6" EXACT against
+  the kept jsonl; the 6 cannot_tells were the
+  subagent's ordinal p5:5/p5:10/p5:11/p5:12/
+  p5:13/p5:14 = kept-jsonl source lines
+  5/24/25/26/27/36; wc -l 3365 confirmed in the
+  RETURN. Synthesis re-adjudicated all 21 leads
+  with its own full reads (58-line source;
+  _http.py in full; executor/base/daemon
+  dispatch chain; the granted checkout) — no
+  subagent ruling was flipped. Cross-file
+  citation verification: the subagent cited the
+  grant file as `pipeline.py` at the
+  /mnt/secondary/apk-re-agents root; the real
+  path is src/apk_re/coordinator/pipeline.py
+  (located by ls + grep AGENT_NAMES — no
+  pipeline.py at the top level). The
+  subagent's :60 (job_dir findings) and :135
+  (/work replace) line cites are accurate; its
+  AGENT_NAMES cite ":36" is imprecise (the real
+  list is :26-:30; line 36 is `else:` in
+  __init__) — the content claim is correct,
+  only the line number is off; no lead changed
+  class. Grant: read-only /mnt/secondary/
+  apk-re-agents (HEAD 794844b), ranged reads
+  only, used solely to resolve the 6
+  cannot_tell p5 claims; no writes, no out-of-
+  scope reads. Slot state: Qwen3.6-35B-
+  A3B-UD-IQ4_NL_XL on egpu (used),
+  Qwen3.8-27B-UD-Q6_K on main, gemma-4-26b-
+  a4b-it-q4_k_m unloaded — 17th recorded slot
+  deviation; the re-check ran via direct
+  llama-server queries (egpu :8084, main :8081)
+  instead of the manager /v1/models (:11434) —
+  the manager token file
+  /etc/llama/manager-token.env is 640
+  root:_llama-mgr, unreadable as `edible` (its
+  not-world-readable state itself satisfies the
+  S drift check); proceeded per the dispatch-19
+  precedent (no impact — reviewer-egpu is
+  pinned to the loaded Qwen3.6). Citation base
+  d417ea4→cdb9721 (tree code-identical; 0
+  commits touch pare/ bench/ scripts/ since
+  050751e; cdb9721 is the docs-only
+  dispatch-35 closeout). Do not re-file any of
+  the 21 leads; zero findings for this file.
+
+pare/tools/_http.py (dispatch 37, task 1/1 — 21
+leads: 20 kept p1(5)+p4(3)+p5(12) + 1 recovered
+pre-dispatch from the p1 rejects file; p2/p3 are
+`{"none": true}` (15 bytes each), verified
+pre-dispatch; report
+docs/audit/qwen/verified/pare_tools__http.1.verified.md,
+persisted by synthesis after re-adjudication —
+23rd denied write): zero findings, all 21 ruled
+out. FILE NOW FULLY ADJUDICATED (27th file).
+
+- Rulings (21 closed, all ruled out; no
+  re-filing):
+  p1:37 `httpx.AsyncClient(timeout=timeout_s)`
+  SETS a 30.0 s per-request bound (:35 default);
+  p1:61/:62 are parameter defaults
+  (poll_interval_s 5.0, timeout_s 1800.0);
+  p1:70 is arithmetic (deadline = now + timeout);
+  p1:84 is the deadline test itself. None is a
+  wait. p1-rec:89 `await asyncio.sleep(
+  poll_interval_s)` is bounded and its enclosing
+  `while True` (:71) is bounded by the deadline
+  raise at :85.
+  p4:37 is zero-I/O construction (no connection
+  until a request). p4:44 (POST {base}/jobs) and
+  p4:53 (GET /jobs/{job_id}) are real effects and
+  are LOUD, not guarded: raise_for_status()
+  (:48/:54) RAISES, transport errors propagate,
+  and both escape to the executor catch-all
+  (agent_core executor.py:130-131) and surface to
+  the operator — the dispatch-36 mechanism, reused
+  here, not re-derived.
+  p5 11 consistent all TRUE (:3/:4/:5/:6/:8/:33/
+  :43/:52/:64/:67 ×2); p5:26 (JobResult docstring)
+  stands cannot_tell_from_this_file — the claim is
+  about the type's meaning to callers.
+
+- REUSABLE FACTS for later dispatches:
+  - The apk_re_agents HTTP client
+    (ApkReAgentsClient) is constructed ONCE per
+    daemon process at pare/agent.py:171-172, and
+    _http.py's `close()` (:39-40) has NO caller in
+    pare/. One unclosed httpx connection pool per
+    process, released at process exit, behind
+    `enable_apk_re_agents: bool = False`
+    (pare/config.py:37). Recorded as an
+    observation, below the finding bar — do not
+    re-file it as a leak; if a later dispatch finds
+    a per-CALL construction site, that IS new.
+  - p1 kind over-label is now a RECORDED CLASS,
+    the counterpart of the standing p4 one: in this
+    file 5 of 5 p1 leads cite non-waits (parameter
+    defaults, arithmetic, a conditional, a
+    bound-setting line). Judge the quote.
+  - REFLOWED-QUOTE REJECTS: a lead whose quote is a
+    docstring SENTENCE the source wraps across
+    lines fails the single-line citation gate and
+    lands in rejects, even though the claim is
+    real. Measured across the remaining tail, this
+    is not marginal: pare/tui/widgets/approval.py
+    keeps 1 of 11 claims and pare/tui/sources/
+    base.py 1 of 10. docs/audit/qwen/reflow.py maps
+    each such reject back to the minimal source
+    span whose whitespace-normalized join contains
+    the quote, so it can be dispatched as
+    p5-rec:<start>-<end> instead of deferred to the
+    step-8 manual review. Dispatches 38+ include
+    them in the brief.
+
+pare/tools/publish_finding.py (dispatch 38, task
+1/1 — 19 leads: 17 kept p2(2)+p4(6)+p5(9) + 2
+recovered pre-dispatch from the p5 rejects via
+docs/audit/qwen/reflow.py; p1/p3 are
+`{"none": true}` (15 bytes each); report
+docs/audit/qwen/verified/pare_tools_publish_finding.1.verified.md,
+persisted by synthesis after re-adjudication —
+24th denied write): zero findings, all 19 ruled
+out. FILE NOW FULLY ADJUDICATED (28th file).
+
+- Rulings (19 closed, all ruled out; no
+  re-filing):
+  p2:70 and p2:82 both CONVERT rather than
+  swallow: each returns the `_err` shape
+  (`{"status": "error", "reason": ...}`, :97),
+  and :82 names the failure class via
+  `type(exc).__name__` (:86). p4:65/:68/:69 are
+  local computation and the marker-file read
+  (every failure mode caught at :70); p4:78 is
+  zero-network construction; p4:80/:81 are the
+  only real external effects and both sit inside
+  the :82 handler. p5 9/9 consistent and TRUE
+  (:59/:61/:70/:82/:89/:90/:91/:92/:93), 0
+  cannot_tell. p5-rec:38-39 and p5-rec:83-85 both
+  consistent and TRUE.
+
+- REUSABLE FACTS for later dispatches (verified
+  this dispatch, cite rather than re-derive):
+  - ProjectSlugError (pare/project_slug.py:45) has
+    exactly two subclasses, NoProjectError (:49)
+    and InvalidStoredSlugError (:53). A handler
+    catching ProjectSlugError catches the whole
+    slug layer; the marker READ can still raise
+    OSError / UnicodeDecodeError, which is why
+    publish_finding.py:70 catches all three.
+  - ArcticBaseError (pare/arcticbase.py:45) has
+    exactly FIVE subclasses: NotConfigured (:49),
+    Unreachable (:53), PublishFailed (:57),
+    ContentTooLarge (:61), UnpublishableKind
+    (:65). Transport errors are wrapped into
+    Unreachable at arcticbase.py:100
+    (`raise Unreachable(...) from e`). So
+    `except ArcticBaseError` covers the publish
+    layer. NOTE: the ":83-85 five candidates"
+    comment in publish_finding.py is TRUE against
+    this list — five subclasses, five candidates.
+    Dispatch 38's RETURN enumerated only four
+    (omitting ContentTooLarge) while adjudicating
+    that very comment; the ruling was unaffected,
+    but do not inherit the four-item list.
+  - A finding that fails to publish is REPORTED,
+    not retried and not spooled: there is no
+    queue and no second attempt, and the markdown
+    exists only in the conversation that produced
+    it. This is the documented posture
+    (pare/config.py:44-48 — an unconfigured
+    workbench publishes nothing rather than
+    defaulting to localhost), NOT a defect. Do not
+    file it as data loss; if a later dispatch
+    finds a caller that treats a `status: error`
+    return as success, THAT is a finding.
+
+pare/commands/_frida.py (dispatch 39, task 1/1 —
+17 leads: 16 kept p2(1)+p5(15) + 1 recovered
+pre-dispatch from the p5 rejects via reflow.py;
+p1/p3/p4 are `{"none": true}` (15 bytes each);
+report
+docs/audit/qwen/verified/pare_commands__frida.1.verified.md,
+persisted by synthesis after re-adjudication —
+25th denied write): zero findings, all 17 ruled
+out AFTER THE THIRD SYNTHESIS-SIDE FLIP. FILE NOW
+FULLY ADJUDICATED (29th file).
+
+- The flip, because the mechanism generalises:
+  the subagent filed [W][Low] against the
+  `unavailable` docstring (:23). The lead's
+  `claim` field NARROWS its own quote — quote
+  "Advisory only — enforcement stays in
+  RiskAwareToolPool.call_tool", claim
+  "enforcement OF THE UNAVAILABILITY STATUS stays
+  in ..." — and the subagent adjudicated the
+  paraphrase. Adjudicate the QUOTE. The sentence
+  is also inherited VERBATIM from the helper
+  `unavailable()` wraps (agent_core
+  WorkerManager.unavailable_reason: "Advisory only
+  — enforcement stays at
+  RiskAwareToolPool.call_tool"), and it is true:
+  `unavailable()` enforces nothing; the pool
+  gates, prompts and hard-fails. Do not re-file.
+
+- REUSABLE FACTS verified this dispatch (cite,
+  do not re-derive):
+  - ONE dispatch entry point for every caller:
+    RiskAwareToolPool.call_tool (risk_pool.py:454)
+    branches on tier and `produces`, never on who
+    called it — so "identically to an
+    agent-initiated call" is true for the
+    operator fast-path commands.
+  - Unknown WORKER (spec is None) →
+    resolve_declared_tier returns
+    ("high", "unknown_worker") (risk.py:63-64).
+    Distinct from an unadvertised TOOL, which
+    resolves to the worker's risk_default FLOOR,
+    not to high (risk_pool.py:456-462). Keep the
+    two apart.
+  - A specless worker that gets dispatched fails
+    at client_pool._ensure_connected:
+    `if worker not in self._specs: raise KeyError(
+    f"no worker named {worker!r} in this pool")`.
+    `_execute_and_audit` catches it with
+    `except Exception` and audits the outcome, so
+    the operator sees a failed audited call, not a
+    traceback.
+  - capture=False semantics, BOTH halves verified:
+    the capture layer writes the record
+    unconditionally before any substitution
+    decision (capture/layer.py:62-66), and the
+    pool passes `substitute=capture`
+    (risk_pool.py:539), so
+    `if not substitute or body_bytes <= budget:
+    return result` (layer.py:69-70) means the
+    caller always sees the real payload. Errors
+    are never stubbed either way
+    (layer.py:67-68). So capture=False disables
+    SUBSTITUTION, never STORAGE.
+
+pare/tui/widgets/statusbar.py (dispatch 40, task
+1/1 — 20 leads: 16 kept p3(4)+p5(12) + 3 recovered
+via reflow.py + 1 hand-transcribed; p1/p2/p4 are
+`{"none": true}` (15 bytes each); report
+docs/audit/qwen/verified/pare_tui_widgets_statusbar.1.verified.md,
+persisted by synthesis after re-adjudication —
+26th denied write): zero findings, all 20 ruled
+out. FILE NOW FULLY ADJUDICATED (30th file).
+
+- Rulings (20 closed, all ruled out; no
+  re-filing): p3:53/:54 are `__init__`
+  assignments; p3:67 writes `_daemon_state` only
+  AFTER validating against `_DAEMON_LABELS` and
+  raising ValueError otherwise (:61-67), so a
+  rejected value leaves the prior state intact;
+  p3:76 delegates to that setter. The file has
+  ZERO awaits, ZERO async defs and ZERO try
+  blocks, so no p3 lead here can be a
+  lost-update. p5 12/12 consistent and TRUE;
+  p5-rec:10/:36/:100 and p5-hand:92 all
+  consistent and TRUE.
+
+- REUSABLE FACTS for later dispatches:
+  - `Pane` owns `cursor`, `healthy` and
+    `last_error` (pare/tui/panes/base.py:79-81).
+    StatusBar's `_pane_summary` (:96-105) only
+    READS them — no TUI widget duplicates pane
+    state. Cite this rather than re-deriving it.
+  - THE TUI TESTS ASSERT DIFFERENCE, NOT EXACT
+    STRINGS, BY DESIGN: `assert failed != healthy`
+    (tests/test_tui_app_integration.py:85),
+    `up_text != down_text` / `!= failed_text` /
+    `down_text != failed_text` (:99-101),
+    `fake_text != live_text` (:281), per the
+    "assert the difference" rule quoted at
+    statusbar.py:9-10. This is the CORRECT
+    pattern — a relationship assertion survives a
+    legitimate label change where a magic string
+    breaks on it. Do NOT file "the status-line
+    tests do not pin the rendered output" as a
+    coverage gap in a later dispatch or in step 4.
+  - REASSEMBLER BUG, FIXED 2026-11-24 (3c2a76e):
+    one malformed object in a rejects stream used
+    to poison the buffer and swallow every object
+    after it (observed here: an 859-char tail
+    hiding two valid leads, because the model
+    quoted a docstring line including its closing
+    triple quote). reflow.reassemble() now uses
+    raw_decode and resyncs. CONSEQUENCE FOR
+    EARLIER DISPATCHES: any "the rejects
+    reassemble to exactly the kept set" statement
+    made before this date was made with the old
+    reader. docs/audit/qwen/sweep_rejects.py
+    measures the whole inventory — run it; the
+    extras are concentrated in files closed before
+    dispatch 38 and belong to the step-8 manual
+    p5-rejects review.
+
+pare/commands/snapshot.py (dispatch 41, task 1/1 —
+20 leads: 14 kept p5 + 6 HAND-TRANSCRIBED p4;
+report docs/audit/qwen/verified/
+pare_commands_snapshot.1.verified.md, persisted by
+synthesis — 27th denied write): **Q4 [Q][Medium]
+FILED BY SYNTHESIS** (see Confirmed findings above),
+19 ruled out. FILE NOW FULLY ADJUDICATED (31st file).
+
+- Rulings: p5 10/10 consistent TRUE; all 4
+  cannot_tell RESOLVED TRUE. The 6 hand-transcribed
+  p4 leads are read-only store calls, guarded at
+  :42/:49/:51/:62. Q4 is at :64 and no lead pointed
+  at it.
+
+- REUSABLE FACTS for later dispatches:
+  - CAPTURE BODIES ARE NOT NECESSARILY JSON.
+    agent_core/capture/layer.py:55 `stringify_result`
+    merely concatenates the MCP result's text blocks;
+    layer.py:56-59 guards its own parse and stores
+    `body=text` (:64) raw. store.get returns it
+    unchanged (capture/store.py:211-223). Any code
+    that does json.loads on a capture body needs a
+    guard — that omission IS Q4.
+  - The capture write happens at layer.py:62-66
+    BEFORE any substitution decision (:67 isError,
+    :69 budget, :71-74 stub), and errors are stored
+    but never stubbed (:67-68). Cite this for any
+    "captures are written at the wire layer" or
+    "complete view" claim.
+  - AN EMPTY p4 PASS FILE IS NOT EVIDENCE OF NO I/O.
+    p4 under-detects calls on an indirectly-bound
+    receiver (dispatch 41: six store calls missed
+    because of `getattr(ctx.agent, "capture_store",
+    None)` at :25). Before accepting `{"none": true}`
+    for p4, grep the file for calls on a local object.
+
+pare/tui/sanitize.py (dispatch 42, task 1/1 — 10 kept
+p5 leads; report docs/audit/qwen/verified/
+pare_tui_sanitize.1.verified.md, persisted by
+synthesis — 28th denied write): **X1 [X][High], X2
+[X][Low], X3 [X][Low] FILED** (see Confirmed findings
+above), all 10 p5 leads ruled out. FILE NOW FULLY
+ADJUDICATED (32nd file).
+
+- Rulings: p5 10/10 TRUE. p5:3 ("output must not
+  contain terminal escape sequences") deliberately NOT
+  flipped — the returned STRING carries no escape; X1
+  is that the renderer manufactures one from markup
+  the string still carries. Letter holds, intent does
+  not. p5:4's range prose was checked character by
+  character against :15 and is exact. p5:10 resolved
+  consistent: the CLIP STRUCTURE mirrors
+  agent_core/adapters/cli.py:35-45 exactly; the
+  character class differs in BOTH directions (PARE
+  keeps \n/\t, adds C1; the CLI strips all C0, omits
+  C1 — so PARE is stricter on C1, which contains CSI
+  at \x9b, and looser on \n, which is X2).
+
+- REUSABLE FACTS for later dispatches:
+  - A SANITISER CANNOT DEFEND A SINK THAT PARSES ITS
+    OUTPUT. `clip_args`/`for_display` filter BYTES;
+    Rich markup is a LANGUAGE the renderer parses, so
+    `[conceal]` makes the renderer emit SGR 8 even
+    though no ESC survived sanitisation. Whenever a
+    later dispatch sees sanitised text reaching a Rich
+    or Textual sink, CHECK THE SINK'S markup FLAG.
+  - `markup=False` occurs EXACTLY ONCE in pare/ —
+    pare/tui/app.py:403. Every other `Static(`/
+    `RichLog(` takes the default markup=True. This is
+    a CROSS-FILE property that no per-file dispatch
+    surfaces: a file is safe or unsafe because of a
+    keyword in a different file. Step 8 should sweep
+    for it directly.
+  - The approval modal's widgets: tiers Static at
+    approval.py:91-94, arguments Static at :99
+    (clip_args output), justification Input at :100.
+    The tiers line is NOT attacker-controlled; the
+    args line is.
+  - tests/test_tui_approval.py:291-310 asserts
+    `rendered == clip_args(args)`. That is true by
+    construction and proves only delegation, never
+    that clip_args' output is safe to render. Do not
+    cite it as coverage.
+
+pare/__main__.py (dispatch 48, task 1/1 — 1 lead: p4:9; report
+docs/audit/qwen/verified/pare___main__.1.verified.md). CLOSED WITH ZERO
+FINDINGS. 13 lines of wiring; `main()` (:8) calls
+`run_daemon(PareAgent(), config_cls=PAREConfig)` (:9):
+
+- p4:9 RULED OUT on substance. The effect is real, so p4 was right to fire,
+  but `kind: "subprocess"` is wrong for what :9 does and
+  `target: "unknown"` is underspecified. `run_daemon`
+  (agent_core/runtime.py:74-123) spawns nothing: load_config (:86-88),
+  `agent.config = config` (:89), eleven managers (:90-115), `agent.setup()`
+  (:117), `_attach_registries` (:119), `asyncio.run(daemon.serve())`
+  (:122-123). The real principal effect is in `Daemon.serve`
+  (agent_core/daemon.py:49-82): mkdir (:52), `asyncio.start_unix_server(...,
+  start_serving=False)` (:62-67), `astartup()` (:69), `serve_forever()`
+  (:78-79) — binding and serving a long-lived UNIX socket.
+- `failure_handled_here: "no"` is ACCURATE, not a gap. Boot is deliberately
+  fail-fast (runtime.py:37), astartup exceptions are caught and the daemon
+  serves degraded (daemon.py:70-75), and the installed unit respawns a boot
+  crash (`Restart=always` :35, `RestartSec=5` :36).
+- The `subprocess` label is the right shape TWO HOPS too late: astartup
+  reaches `worker_manager.load_autoload()` (pare/agent.py:246) and
+  workers.yaml autoloads two stdio workers — `static` (:78-83) and `mitm`
+  (:96-101), both `transport: stdio`, `autoload: true`.
+
+- REUSABLE FACTS for later dispatches:
+  - p4 HAS A FOURTH ERROR CLASS: SCOPE OMISSION. The pass's include-list
+    (docs/audit/qwen/prompts/p4_external_effects.md:4-7) and its kind enum
+    (:11 `file_read|file_write|fs_query|subprocess|http|db|env_read|
+    system_info`) BOTH omit socket operations entirely. p4 was never
+    instructed to report a socket bind, so no p4 silence about IPC is
+    evidence of absence. The three prior classes: under-detection when the
+    receiver is not literally named at the call site (d41, d43),
+    over-detection of URL/path-shaped DATA as effects (d45), and now this.
+  - p4 LABELLING ERRORS ARE INVENTORY CONTEXT, NEVER PRODUCT FINDINGS. The
+    d48 subagent filed this one as `F1 [D][Low]`; synthesis accepted the
+    substance and REFUTED the classification. D-class is config/docs drift in
+    the product (D1 is pare/config.py's model-name rot). d41/d43/d45 all
+    recorded p4 label defects with no finding ID; a brief must not invite one
+    by calling an instrument defect "a finding".
+  - CONSTRUCTION BEFORE CONFIGURATION IS SAFE and documented. `PareAgent.
+    __init__` is :113-148 (NOT :113-122, which synthesis had been carrying
+    wrongly). `super().__init__()` (:114) sets only `last_usage`
+    (agent_core/agent.py:97-100). The comment at :115-119 states why the
+    bare `asyncio.Queue(maxsize=256)` (:120-121) is loop-free-safe. First
+    config use is in `setup()` — `WorkerRegistry.load(self.config.
+    workers_yaml_path)` (pare/agent.py:175) — after runtime.py:89 assigns it.
+    Base-class contract: agent_core/agent.py:65-67.
+  - ALL THREE DAEMON LAUNCH PATHS converge on pare/__main__.py:8 `main()`:
+    the `pare-daemon` console script (pyproject.toml:19, installed shim
+    .venv/bin/pare-daemon), the systemd unit
+    (~/.config/systemd/user/pare-daemon.service:25 `ExecStart=... python -m
+    pare`, sole drop-in manager-token.conf carries no ExecStart override,
+    identical to deploy/systemd/pare-daemon.service:25), and the TUI's
+    opt-in auto-spawn, which Popens the same `pare-daemon` script.
+    pare/cli.py:main is a socket CLIENT; pare/tui/app.py has no run_daemon.
+  - OUT-OF-SCOPE CROSS-REPO NOTE (not a PARE finding):
+    agent_core/daemon.py:71-72 justifies its astartup catch by naming
+    "systemd's Restart=on-failure", but PARE's installed and repo units both
+    set `Restart=always`. The conclusion is unaffected and conservative;
+    the named policy is simply not the one in use. Belongs to the agent_core
+    follow-up list.
+
+- CORRECTION, SUPERSEDES THE DISPATCH-47 "INVENTORY DEFECT" ENTRY ABOVE
+  (measured 2026-11-25, dispatch 48). That entry said 42 reflow-recoverable
+  leads across 7 closed files, and diagnosed the cause as mkbrief's recovery
+  "only entering the briefs from DISPATCH 40 onward". BOTH ARE WRONG, and the
+  real figure is far larger:
+
+  - THE CAUSE. Rejects split into two classes. `not_json` rows are
+    field-per-line fragments of pretty-printed JSON; `reflow.reassemble()`
+    rebuilds them into objects, and those DID enter briefs from d38/d40 on.
+    `quote_mismatch` rows ARE the wrapped-quote class — already-complete lead
+    objects carrying line/quote/claim/verdict/about, which failed ONLY the
+    citation gate's single-line substring match and need no reassembly at all,
+    just `reflow.locate`. `reassemble()` returns them in its `other` tuple
+    element, and mkbrief's recovery loop iterated `objs` alone. So NOT ONE
+    `quote_mismatch` lead ever entered ANY brief in ANY dispatch — not from
+    d38, not from d40, never. FIXED 2026-11-25 in mkbrief.py; verified
+    additive (app.py 254->350 leads, agent.py 340->445, cli.py unchanged at
+    2+2 because its recovery was already-working not_json).
+
+  - WHY IT SURVIVED FIVE DISPATCHES. sweep_rejects.py, which findings.md named
+    as the authority ("run it rather than citing a count from here"), gated
+    every printed row on `if extras or unparse:`. A pass file whose rejects are
+    PURELY quote_mismatch was therefore never printed, and the script's own
+    `quote_mismatch` column was unreachable dead code that could only ever
+    report 0. Thirteen pass files were invisible, including the two largest
+    holders of the class. The conclusion was measured with a ruler that could
+    not see what it was measuring. FIXED 2026-11-25.
+
+  - THE NUMBERS. Run `.venv/bin/python docs/audit/qwen/sweep_rejects.py` —
+    do not cite from here. At the time of writing: 247 quote_mismatch rows,
+    222 deduped-against-kept AND locatable, across 11 source files. The
+    concentration is NOT in files closed before d38: it is pare/agent.py (105)
+    and pare/tui/app.py (96) = 201 of the 222, BOTH CLOSED. pare/tui/app.py
+    was closed with ZERO FINDINGS (dispatches 6-9), and X6 and W6 were later
+    both proven live in it.
+
+  - REQUIRED WORK, revised. The recovery sub-audit is NOT one dispatch; at this
+    synthesis's observed per-dispatch rates it is on the order of ten to
+    fifteen, and agent.py and app.py each need re-opening as multi-task files.
+    Do not close the audit without it.
+
+- REUSABLE FACT (instrument integrity, dispatch 48): A COUNT MUST NEVER BE
+  TRUSTED FROM THE TOOL THAT HAS AN INTEREST IN IT, and a fact-gathering step
+  must be more robust than its subject. Two independent measurements agreeing
+  is the evidence; either tool's output alone is not. This is the user's own
+  standing rule, and this synthesis violated it twice on the same fact — first
+  by gating reconstructed objects with `check_object` (a single-line matcher)
+  during d43 and declaring an all-clear, then by citing sweep_rejects.py during
+  d47 while that script could not see the class. Before recording any audit-
+  completeness number, measure it a second way.
+
+- COUNTING THE FINDINGS — derive it, never carry it. Synthesis spent several
+  dispatches narrating "24 findings (4 High, 3 Medium, 17 Low)", which is both
+  wrong and internally inconsistent (4+3+17=24 only if there are three
+  Mediums; there are two). The true severities: Medium is Q4 and Q6 ONLY —
+  Q7 and D1 were both REDUCED from the subagent's Medium to Low by synthesis,
+  and the stale tally had kept one of those Mediums. No file in the audit
+  carries a total, by design. Derive it:
+      grep -c '^- [A-Z][0-9] \[' <this file's confirmed-findings section>
+      grep -o '^- [A-Z][0-9] \[[A-Z]\]\[[A-Za-z]*\]' <same> | sort -u
+  and for the register:
+      grep -c '^| [AOQDSWXI][0-9] |' docs/audit/findings.md
+  The two registers were verified to hold the SAME id set on 2026-11-25
+  (dispatch 48 reconciliation). A findings total written into prose is the
+  rotting-literal class this audit files as D1 — do not reintroduce it.
+
+pare/protocol.py (dispatch 49, task 1/1 — 4 leads: 1 kept p5:17 + 3 recovered
+quote_mismatch; report docs/audit/qwen/verified/pare_protocol.1.verified.md).
+W7 filed; 3 ruled out:
+
+- p5:17 RULED OUT — the docstring's first half ("the TUI cannot open the
+  capture store itself") is ACCURATE. No TUI code path opens a store; the only
+  `capture_store` string in pare/tui/ is a docstring mention at app.py:106,
+  and the TUI logs via `await self._daemon_session.send(msg)`
+  (panes/uart.py:467). The flock half of the same sentence is W7.
+- p5-rec:22-23 (2 leads) RULED OUT — the "cursor_start == cursor_end for
+  'sent'" convention holds by construction and nothing needs to enforce it.
+  The sole producer passes the same value twice —
+  `await self._log_activity("sent", data, self.cursor, self.cursor)`
+  (panes/uart.py:393); "observed" passes possibly-differing values (:439).
+  The ONLY consumer formats them into a summary string,
+  `f"[{msg.cursor_start}:{msg.cursor_end}]"` (pare/agent.py:505), and a
+  repo-wide grep confirms that is the only read — no code computes a range,
+  slice or count from them, so a violating producer would cause no functional
+  break, only a misleading non-zero range on a "sent" record. Benign
+  documented convention.
+- TEST-SUITE COUNTER-EXAMPLE worth remembering: tests/test_tui_protocol.py:9-12
+  constructs a `kind="sent"` message with `cursor_start=10, cursor_end=12` —
+  VIOLATING the documented invariant — and asserts only round-trip equality.
+  The producer side IS pinned, at tests/test_tui_uart_write.py:66
+  (`sent[0].cursor_start == sent[0].cursor_end`). A documented invariant that
+  the repo's own tests violate in one place and pin in another is evidence the
+  invariant lives in the producer, not in the message.
+
+- OPEN QUESTION for step 7, NOT a finding, reachability UNVERIFIED: the
+  XDG-fallback store path takes no lock (capture_store.py:67-69 gates
+  `_take_lock` on `is_project`), so two daemons resolving the same
+  `captures/{channel_id}.db` (agent_core/capture/project.py:19) would share an
+  unlocked store. Both would need the same channel id, a non-project cwd, and
+  separate socket paths via PARE_SOCKET_PATH. Whether sqlite's own locking
+  makes this benign was NOT measured. pare/capture_store.py is CLOSED
+  (dispatch 23), so this is recorded for the step-7 walk, and it is beyond
+  what the lead pointed at.
+
+pare/tui/sources/base.py (dispatch 50, task 1/1 — 10 leads: 1 kept p5:55 + 9
+recovered quote_mismatch; report
+docs/audit/qwen/verified/pare_tui_sources_base.1.verified.md). W8 and Q8
+filed, BOTH from brief questions; ALL 10 LEADS RULED OUT:
+
+- The file is 94 lines and almost entirely docstring — a @dataclass
+  (ConsoleSlice :36-64) and a @runtime_checkable Protocol (ConsoleSource
+  :67-94), with no executable logic. Every lead is a doc-vs-code claim and
+  most point OUT of the file.
+- p5:55 (kept) — `alive` description accurate; worker sends
+  `alive=sess.alive`.
+- p5-rec:20-23 — the `session`-not-carried justification HOLDS: the pane owns
+  it (`self.session: str | None = None` panes/base.py:78, set from
+  `self.session = await self.attach()` :108, supplied to
+  `await self.source.send(self.session, data)` :218).
+- p5-rec:23-25 — `data_b64` -> `data: bytes` decode happens in the source as
+  documented (mcp_console.py:214 `base64.b64decode(payload["data_b64"])`).
+- p5-rec:40-42, 44-46, 48-50, 52-53 — the `dropped` / `capture_gaps` /
+  `remaining` / `limit_applied` descriptions are each accurate against the
+  worker. `remaining` is genuinely relied on at uart.py:280.
+- p5-rec:69-71 — the no-MCP-assumption claim holds: pare/tui/panes/base.py
+  names no MCP and no concrete source, and tests/test_tui_pane_dock.py
+  exercises the boundary against stub sources that construct ConsoleSlice
+  directly (:63, :95, :136).
+- p5-rec:74-76, 80-83 — `attach()` returning None for "no live session" and
+  `read()` raising on source failure (pane owns the error render and backoff)
+  are both accurate. Both were cannot_tell and resolved TRUE cross-file.
+- FIELD-FOR-FIELD IS TRUE AS STATED. Worker `_ok` passes 8 kwargs (session,
+  data_b64, next_cursor, dropped, remaining, limit_applied, alive,
+  capture_gaps); ConsoleSlice declares 7. The two departures are the two the
+  docstring documents and justifies. The remaining six keep exact names.
+
+
+## Dispatch 51 — pare/tui/widgets/approval.py (11 leads, all ruled out)
+
+- p5:3 — `self.dismiss(...)` at `approval.py:140`; the callback is scheduled via
+  `call_next` (`textual/screen.py:143`); nothing awaits the decision. Non-blocking
+  claim holds.
+- rec:5-7 — poller progress while the modal is open; runtime test at
+  `tests/test_tui_approval.py:104-158`; no synchronous wait in the mount path.
+- rec:7-13 — `push_screen` is a sync `def` returning `AwaitMount`
+  (`textual/app.py:2895`, `:2967`); the mount is scheduled, not awaited
+  (`textual/app.py:2815`). Mechanism claim accurate against installed Textual 8.2.8.
+- rec:15-16 — `pare/tui/app.py:827-828` routes to the `:901-910` mount; `:912-931`
+  sends the response.
+- rec:33-35 — decision-set claim holds against the gate at `risk_pool.py:513-521`;
+  only its `:409-414` cite is wrong → W9.
+- rec:35-38 — both success buttons sit behind `if not self.is_critical:`
+  (`approval.py:105-109`); only its `:481-482` cite is wrong → W9.
+- rec:38-42 — the silent server-side conversion is real (`risk_pool.py:586-587`) and
+  unreachable from this modal because the buttons are withheld.
+- rec:42-45 — justification enforced client-side (`approval.py:125-126`) AND
+  server-side (`risk_pool.py:586-587`); CLI mirror at `cli.py:73`.
+- rec:95-98 — `clip_args(request.arguments)` at `:99`; no raw `str()` in the widget.
+  The markup-sink question about that same `Static` is settled X1, not re-filed.
+- rec:134-136 — Escape binding at `:73` → `action_deny_unanswered` →
+  `_resolve(approved=False, ...)` at `:133-137`.
+- rec:135-136 — no path leaves the daemon waiting. Five routes walked, including a
+  compose exception (`textual/message_pump.py:606-607` → `textual/app.py:3283`
+  `_fatal_error()` → socket close → `daemon.py:144-147` cancels `owned_tasks` →
+  `risk_pool.py:583-584` `finally: self._registry.discard(...)`). Unsent decisions
+  auto-deny at `DEFAULT_APPROVAL_TIMEOUT_SECONDS = 120.0` (`tool_approval.py:17`,
+  `:60`); late responses are a swallowed KeyError (`tool_approval.py:70`,
+  `daemon.py:193-196`). Bounded at 120 s. NOT A-class.
