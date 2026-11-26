@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **47** — 5 High, 6 Medium, 36 Low
+Findings: **51** — 5 High, 7 Medium, 39 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -48,6 +48,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **S3** [Medium] `context/S3.md` — THE DAEMON'S CONTROL PLANE HAS NO ACCESS CONTROL OF ITS OWN, AND THE ONLY BARRIER ON THE DEFAU…
 - **S1** [Low] `context/S1.md` — The manager token reaches the daemon ONLY through a host-only drop-in that is not in the repo …
 - **S4** [Low] `context/S4.md` — THE POLKIT RULE'S SAFETY PREMISE IS A HUMAN-VIGILANCE REQUIREMENT WITH FOUR UNSYNCHRONISED COP…
+- **S5** [Low] `context/S5.md` — THE AUDIT LOG — THE TAMPER-EVIDENCE TRAIL — IS GROUP-WRITABLE AND WORLD-READABLE, WHILE THE SA…
 
 ## W — docs vs code
 
@@ -66,6 +67,8 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **W13** [Low] `context/W13.md` — THE MITM COMMENT ENUMERATES TWELVE TOOLS AGAINST THE "ELEVEN" IN ITS OWN SENTENCE, AND IT WAS …
 - **W14** [Low] `context/W14.md` — THREE OF MITM'S FOUR OPERATOR PINS SIT UNDER THE HARDWARE "FORWARD-DECLARED" HEADING, WHOSE CO…
 - **W15** [Low] `context/W15.md` — THE OPERATOR'S INSTALL COMMAND — IN LIVE CONFIG AND IN THE ERROR MESSAGE THAT PRINTS AT THE MO…
+- **W16** [Low] `context/W16.md` — THE AUDIT LOG MODULE'S DOCSTRING DESCRIBES A LAYOUT PARE HAS NEVER HAD, AND IT IS THE FIRST PL…
+- **W17** [Low] `context/W17.md` — AN AUDIT FIELD'S DOCSTRING PROMISES REDACTION THAT EXISTS NOWHERE IN EITHER REPO.
 
 ## X — security
 
@@ -74,6 +77,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **X5** [High] `context/X5.md` — Device-supplied strings reach the operator's terminal with raw escape bytes intact.
 - **X6** [High] `context/X6.md` — The CLASS behind X5, found by the step-8 cross-file sweep.
 - **X7** [High] `context/X7.md` — THE RETRIEVAL LINE IS AN UNQUOTED SHELL COMMAND BUILT FROM A WORKER-CONTROLLED PATH, AND THE D…
+- **X8** [Medium] `context/X8.md` — SPEC 4.10.1's INJECTION BOUNDARY WAS SPECIFIED, THE PRIMITIVE WAS BUILT, THE SIBLING AGENT USE…
 - **X2** [Low] `context/X2.md` — _UNSAFE (sanitize.py:15) preserves \n and \t, and clip_args reuses it, so a newline in an argu…
 - **X3** [Low] `context/X3.md` — U+202A–U+202E and U+2066–U+2069 are above the regex's \x9f ceiling and survive BOTH clip_args …
 
@@ -104,8 +108,10 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/21-a-not-json-rejects-file-is-sometimes-a-verbatim-duplicate.md` — a `not_json` rejects file is sometimes a verbatim duplicate
 - `context/rules/22-a-reviewer-that-cannot-measure-will-predict-and-a-prediction.md` — a reviewer that cannot measure will predict, and a prediction that contradicts its own conclusion is the tell
 - `context/rules/23-a-conditional-exposure-needs-its-condition-measured-not-assu.md` — a conditional exposure needs its condition measured, not assumed absent
+- `context/rules/24-a-prohibition-in-the-questions-does-not-bind-the-findings-bl.md` — a prohibition in the questions does not bind the findings block
+- `context/rules/25-a-stub-value-is-a-thread-read-what-the-field-was-for.md` — a stub value is a thread; read what the field was FOR
 
 ## Verified reports (per-file rulings; open on demand)
 
-62 reports in `docs/audit/qwen/verified/`. Open one only to
+63 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.

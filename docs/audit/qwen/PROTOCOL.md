@@ -111,6 +111,17 @@ git -C /mnt/secondary/projects/PARE status --short   # before staging, always
 # stage EXPLICIT paths -- never `git add -A`
 ```
 
+**`context/` is wholly generated — never hand-write into it.** `mkctx.py:85` is
+`shutil.rmtree(OUT)` before it regenerates, so any file you create under
+`context/` is destroyed on the next run without a word. A reusable method rule is
+added by appending a `### REUSABLE — <title>` block to `established_context.md`;
+`mkctx.py:72-75` collects those and `:130-132` numbers them in document order, so
+appending at EOF gives the next number. Observed: rules 24 and 25 were written
+directly as files, and the only evidence was mkctx's own summary line saying
+`rules: 23 files` after two had been added — git showed nothing, because nothing
+new survived to be untracked. **Read that summary line every time; it is the
+receipt.**
+
 Four untracked files at repo root (`mutants-task-3-and-1.yaml`,
 `mutations-task-5.yaml`, `test-write.txt`,
 `docs/superpowers/plans/2026-10-06-artifact-wiring-p4.md`) are known-inert leftovers

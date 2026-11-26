@@ -1169,6 +1169,108 @@ RULE: a filter defined by the thing it excludes must be tested against a case it
 supposed to KEEP, not only against the output looking plausible. All three printed a
 clean, believable number. Two were caught only because another measurement disagreed.
 
+## Step 7c-iii — the audit log (2026-11-26)
+
+Reviewer `reviewer-egpu`, 328-line RETURN, exit 0, **390s**, read-receipt
+`INDEX.md wc -l = 111` CORRECT. **Four findings returned; four filed — but not the
+same four.** One confirmed as written (F4→W16), one confirmed with its census
+extended across both repos (F2→W17), one re-filed with measurements that
+contradicted its own numbers (F3→S5), and one that was the *symptom* of something
+larger, which synthesis followed to **X8 [Medium]** — the biggest single result of
+the 7c group.
+
+**THE RULING THAT MATTERS MOST: a stub value is a thread, not a finding.** The
+reviewer filed `session_guid="pending"` as a [Medium] audit defect — "audit trails
+cannot be grouped by session." True, and that framing stops one level too early.
+The field's own docstring (`agent_core/workers/types.py:376-378`) says it carries
+"The daemon-session boundary GUID … (§4.10.1)". Reading §4.10.1
+(`specs/2026-05-12-pare-v1-design.md:253-268`) shows it is not an audit feature at
+all: it is the prompt-injection boundary — every worker tool result wrapped in
+`<untrusted-content id="{guid}">`, with four system-prompt rules. So `"pending"` is
+not a missing audit value; **it is the one visible trace in shipped code that a
+specified security control was never wired in.** Generalised: when a field holds a
+placeholder, read what the field was FOR before filing the placeholder. The
+placeholder is rarely the defect.
+
+**The X8 census, so it is not re-derived.** `agent_core/boundary.py` exports
+`generate_guid` (`:19-21`), `SANITIZATION_SYSTEM_PROMPT` (`:24-32`) and
+`wrap_untrusted` (`:35-42`); its docstring `:13-14` calls itself "the canonical
+location for the primitive." **PAL uses all three** —
+`/mnt/secondary/PAL/pal/summarizer.py:12` imports them, `:65` wraps, `:68` installs
+the prompt. **PARE imports none**: `grep -rn boundary --include=*.py pare/ scripts/
+bench/` returns only unrelated prose uses of the word. `pare/prompts/system.md` is
+183 lines and contains none of `untrusted`, `injection`, `as data`, `never as
+instruct`, `boundary`, `guid`. Worker results enter context at
+`pare/agent.py:787` and `:818` via `conv.add_tool_result`, unwrapped.
+`agent_core/utils/sanitizer.py` (whose `:93` strips the guid so injected text
+cannot forge the closing tag) is also unused by PARE. Exactly three `session_guid`
+lines exist in installed agent_core — the declaration and two hardcoded
+`"pending"` writes (`risk_pool.py:384`, `:720`) — and none in `pare/` or `tests/`.
+
+**RULE 19 WAS APPLIED TO X8 AND DOES NOT COVER IT — the distinction is worth
+keeping.** The design spec's §1 does state a calibration: "Malware analysis is
+**not** a target use case for v1; the defenses are calibrated for 'the LLM might
+misinterpret messy decompiled output' rather than 'an attacker is actively trying
+to exfiltrate via prompt injection.'" That is a real, reasoned threat-model
+decision and almost certainly why nobody noticed. **But a risk the spec declines
+to defend is not the same object as a control the spec specifies.** §4.10.1 is a
+deliverable, listed at `:250` as defence 4 of 4, whose primitive was then built and
+adopted by the sibling consumer. Specified-and-not-built is a gap; accepted-and-
+documented is a ruling. Filed Medium, not High, with the reasoning written into the
+row so it can be disputed: the corpus is store-reviewed apps, the consequence is a
+steerable model rather than a direct deception primitive, and a steered model
+reaching a high/critical tool still lands on an operator prompt
+(`risk_pool.py:513`) where the available deception is already filed as X1/X4.
+
+**SECOND DISPATCH RUNNING IN WHICH A SHELL-LESS REVIEWER PREDICTED A FILE MODE,
+and this time the brief had explicitly forbidden it.** 7c-i's brief asked for a
+measurement and got a prediction; `rules/22` and PROTOCOL.md were updated to stop
+that. This brief said, in bold, "Do not predict such a value… say that measuring it
+belongs to synthesis," and Q2's format line repeated it. The reviewer complied in
+Q2 — correctly naming the umask as the decider and marking it a machine
+measurement — **and then predicted anyway in F3's body**, "typically umask 0o022,
+yielding 0o755 … and 0o644". Measured: umask is `0o2`, the modes are `0775` and
+`0664`. The instruction held in the section that asked for it and leaked in the
+findings section. **Ruling: a prohibition placed in the questions does not bind the
+findings block — restate it there, or expect the guess to reappear where the model
+is arguing rather than reporting.**
+
+And the direction of the error matters more than the value: F3 concluded
+"accessible to any user on the system," naming only READ. The measured `0664`/`0775`
+is **group-writable** — on the tamper-evidence trail, which is the half that
+actually matters and the half a predicted `0644` cannot show. A wrong measurement
+does not merely weaken a finding; it can hide the finding's real severity.
+
+**Verified and ruled out, not filed:**
+- `AuditLog`'s "append-only JSONL with daily rotation" (`audit.py:20`) — accurate;
+  rotation is a new file per UTC day (`_today_utc`, `:14-16`), not truncation.
+- The `args` field receiving a verbatim `copy.deepcopy(arguments)`
+  (`risk_pool.py:456`, re-taken `:501`) — correct behaviour for an audit log; the
+  defect is the docstring claiming redaction (W17), not the copying.
+- `QUICKSTART.md:124-125` — the one accurate operator-facing statement of the audit
+  path and `PARE_AUDIT_DIR`. Cited in W16 as the correct wording that already
+  exists.
+- No test pins any of it: `tests/test_register_tools.py:36` only redirects
+  `cfg.audit_dir`; `tests/test_frida_wire_tier_e2e.py:55,74` mocks `AuditLog` so
+  disk is never touched. Confirmed by reading both.
+
+**Facts for later steps.** `pare/config.py:39-41` defaults `audit_dir` to
+`~/.local/share/pare/audit`, overridable by `PARE_AUDIT_DIR`. MEASURED:
+`~/.local/share/pare/` contains exactly one entry, `audit/` — no `projects/`
+directory exists. Exactly one `AuditLog` per daemon (`pare/agent.py:210` inside the
+single `PareAgent` from `pare/__main__.py:9`); the only other constructions are
+`scripts/smoke_networked_frida.py:61` and `scripts/live_worker_lifecycle.py:71`,
+both one-offs into tmp dirs. `AuditEntry` has 16 fields; `recipe_id` and
+`parent_call_id` are declared and never set by any caller.
+
+**X8 is not on this step's surface and that is recorded deliberately.** 7c-iii was
+scoped to the audit log, and the brief said so. X8 belongs to the X walk and is
+filed there, with "FOUND ADJACENT TO THE SURFACE" in its body — the third time this
+audit's best result came from following a thread off the surface it was scoped to
+(W11/W12 from 7b-i, the `html: False` verification from 7c-ii, X8 here). Scoping a
+brief tightly is what makes the thread visible; it is not a reason to drop it.
+
+
 ## Ruled-out rulings (append as dispatches complete)
 
 pare/agent.py (dispatch 1, task 1/5 — 84 leads: p1:1-3, p2:1-32, p3:1-49;
@@ -5687,3 +5789,53 @@ is CONFIRMED on substance, one sub-claim REFUTED, **S4 [Low]** filed.
   exists and has the grant, kiosk actually running, `NoNewPrivileges`/
   `ProtectSystem` enforced at runtime, group membership). Measured at filing:
   `ping -c1 100.97.133.126` → 100% packet loss, so none of it was settled here.
+
+### REUSABLE — a prohibition in the questions does not bind the findings block
+
+Step 7c-i's brief asked a shell-less reviewer to measure a file mode; it predicted,
+and the prediction was the one wrong thing in the report. PROTOCOL.md and rule 22
+were updated to stop that.
+
+Step 7c-iii's brief then said, in bold near the top, "Do not predict such a value —
+say that measuring it belongs to synthesis," and Q2's return-format line repeated
+it. **The reviewer complied in Q2 and predicted anyway in its findings section**:
+Q2 correctly named the umask as the decider and marked the result a machine
+measurement, while F3's body asserted "typically umask 0o022, yielding 0o755 … and
+0o644". Measured: umask `0o2`, modes `0775` and `0664`.
+
+The rule: an instruction lands in the section that asks for it. A model reporting
+answers obeys; the same model *arguing a finding* reaches for whatever makes the
+argument complete, and an unmeasured value is the easiest thing to supply. So
+restate the prohibition **inside the findings-block instruction**, not only in the
+preamble and the questions — e.g. "a finding may not contain a value you did not
+read from a file; name the line that decides it instead."
+
+And weigh the direction of such a guess, not just its accuracy. F3's predicted
+`0644` supported "readable by any user"; the measured `0664` is group-**writable**,
+on the tamper-evidence trail. The wrong number did not merely weaken the finding —
+it concealed the half that mattered.
+
+### REUSABLE — a stub value is a thread; read what the field was FOR
+
+The 7c-iii reviewer filed `session_guid="pending"` (hardcoded at
+`risk_pool.py:384` and `:720`) as a [Medium] audit defect: trails cannot be grouped
+by session. True — and one level short.
+
+The field's docstring (`types.py:376-378`) names its source: "The daemon-session
+boundary GUID … (§4.10.1)". §4.10.1
+(`specs/2026-05-12-pare-v1-design.md:253-268`) is not an audit feature at all. It
+is the prompt-injection boundary: every worker tool result wrapped in
+`<untrusted-content id="{guid}">`, with four system-prompt rules. The primitive was
+built (`agent_core/boundary.py`), the sibling agent uses it
+(`PAL/pal/summarizer.py:12,65,68`), and PARE calls none of it. So `"pending"` was
+never a missing audit value — it was **the one visible trace in shipped code that a
+specified security control had not been wired in** (filed X8 [Medium]).
+
+The rule: when a field holds a placeholder — `"pending"`, `None`, `0`, `TODO` — do
+not file the placeholder. Find what the field was for, usually via its own docstring
+or the spec section it cites, and ask whether the thing that would have populated it
+exists. The placeholder is the symptom; the absent producer is the finding.
+
+Corollary worth keeping: a declared-and-never-written field is a cheap grep
+(`recipe_id` and `parent_call_id` in `AuditEntry` are two more, both
+benign-reserved) and a good entry point into unbuilt design.
