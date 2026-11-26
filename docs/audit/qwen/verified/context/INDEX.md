@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **58** — 5 High, 8 Medium, 45 Low
+Findings: **59** — 5 High, 8 Medium, 46 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -79,6 +79,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **W19** [Low] `context/W19.md` — THE HEARTBEAT PUBLISHES ONE active_slug FOR A DAEMON EXPLICITLY DESIGNED TO SERVE SEVERAL PROJ…
 - **W20** [Low] `context/W20.md` — THE KIOSK INSTALL STEP POINTS AT A DIRECTORY NAMED AFTER THE HOST INSTEAD OF THE CHECKOUT, IN …
 - **W21** [Low] `context/W21.md` — THE SPEC'S AUDIT-ENTRY FIELD LIST IS PART UNBUILT AND PART SELF-CONTRADICTORY: ONE FIELD NAMES…
+- **W22** [Low] `context/W22.md` — A COMMENT CALLS A STATE "NOT REACHABLE TODAY" AND THE MECHANISM IT CITES DOES NOT ESTABLISH TH…
 
 ## X — security
 
