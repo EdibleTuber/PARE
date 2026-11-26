@@ -3274,3 +3274,13 @@ inference-server audit. This file is the handoff state for a fresh session.
   venv's agent_core moved 1.10→1.13 on 2026-11-07, after the last TUI
   test change (2026-10-27). NOT fixed (out of scope) — open item for a
   later round / wave 2.
+
+  **CORRECTED 2026-11-26 — THE CAUSE ABOVE IS WRONG.** agent_core is
+  irrelevant. 62 of the 65 failures were ONE environmental cause: the test
+  suite resolves the UART pane's endpoint from the real `workers.yaml:116`
+  and blocks on the unreachable bench Pi. `env PARE_WORKERS_YAML_PATH=/dev/null
+  .venv/bin/python -m pytest -q` gives **3 failed / 660 passed / 7 skipped in
+  71.84s**. Filed as Q9; full working in `findings.md`'s Tests section and
+  `qwen/verified/step4_test_baseline.1.verified.md`. Proof that the dependency
+  bump is not implicated: a bare Textual 8.2.8 app enters `run_test()` in 0.01s
+  in this same venv.

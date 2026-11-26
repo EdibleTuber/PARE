@@ -3159,7 +3159,7 @@ stopped — cite the commands there):
 
 ## Not yet covered
 
-- Step 2: 10 of 52 dispatches remaining (checklist below; `pare/agent.py`
+- Step 2: **COMPLETE, 52 of 52** (checklist below; `pare/agent.py`
   complete — A1 its only finding; `pare/tui/app.py` complete — zero
   findings; `pare/tui/panes/uart.py` complete — A2 its only finding;
   `pare/tui/daemon_lifecycle.py` complete — zero findings;
@@ -3204,18 +3204,27 @@ stopped — cite the commands there):
 - Step 3 ordering walks: agent.py round loop × RiskAwareToolPool approval
   flow; worker load/unload → tool registration → prompt prefix; capture
   store manager open/lock + walk-up; TUI daemon auto-spawn vs connect.
-- Step 4: test suite (see Tests).
+- Step 4: **DONE 2026-11-26** — suite effectively green; see Tests. Q9, Q10.
+  Residual: branch coverage and the four `*_live` files (see Q11).
 - Step 5 drift checks: repo `deploy/systemd/pare-daemon.service` vs
   installed user unit (byte-compare; is the host-only drop-in documented?);
   token-file permissions (S); live daemon env vs unit + code; agent_core
   pin vs venv; workers.yaml pins vs worker contracts; bench units (on the
   Pi, 100.97.133.126 — NOT host-checkable).
-- Step 6: docs vs code (README, WORKERS, ARCHITECTURE, QUICKSTART, DEPLOY,
-  docs/*-quickstart, bench/*.md, deploy/arcticbase/README, .env.example vs
-  pare/config.py, workers.yaml header comment).
-- Step 7: X surface walk (UART write pane, mitm mutation tiers, artifact
-  sentinel + artifact_root lexical validation, polkit poweroff, capture
-  store $HOME boundary, audit-log dir permissions).
+- Step 6: docs vs code.
+  - **6a DONE** — README, ARCHITECTURE, WORKERS (W10; three reviewer findings refuted).
+  - **6b DONE** — QUICKSTART, DEPLOY, deploy/arcticbase/README (D5, D7, D8; D6 refuted; Q11).
+  - 6c PENDING — `docs/*-quickstart.md` (~810 lines).
+  - 6d PENDING — `bench/*.md`.
+  - `.env.example` vs `pare/config.py` and the workers.yaml header: covered by
+    D2/D3/D4/S1/S2 (dispatch 52) — do not re-open.
+- Step 7: X surface walk.
+  - **7a DONE** — artifact sentinel + artifact_root lexical validation (**X7 [High]**,
+    plus the X6-SCOPE correction).
+  - **7b-i DONE** — UART write pane: CLEAN, confirmed (W11, W12 came out of it).
+  - 7b-ii PENDING — mitm mutation tiers.
+  - 7c PENDING — polkit poweroff, capture store `$HOME` boundary, audit-log dir
+    permissions.
 - apk_re_agents X/W check (confirm the commented block still matches
   reality).
 - Step 8: final numbering + dedup pass + commit.
