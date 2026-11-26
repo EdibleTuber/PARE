@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **45** — 5 High, 5 Medium, 35 Low
+Findings: **46** — 5 High, 6 Medium, 35 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -45,6 +45,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 ## S — startup, deploy and host
 
 - **S2** [Medium] `context/S2.md` — THE DOCUMENTED .env PATH IS DEAD — nothing reads .env.
+- **S3** [Medium] `context/S3.md` — THE DAEMON'S CONTROL PLANE HAS NO ACCESS CONTROL OF ITS OWN, AND THE ONLY BARRIER ON THE DEFAU…
 - **S1** [Low] `context/S1.md` — The manager token reaches the daemon ONLY through a host-only drop-in that is not in the repo …
 
 ## W — docs vs code
@@ -100,8 +101,10 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/19-a-documented-accepted-risk-is-not-a-finding-even-a-severe-on.md` — a documented accepted risk is not a finding, even a severe one
 - `context/rules/20-my-own-filters-keep-hiding-the-class-they-are-meant-to-measu.md` — my own filters keep hiding the class they are meant to measure
 - `context/rules/21-a-not-json-rejects-file-is-sometimes-a-verbatim-duplicate.md` — a `not_json` rejects file is sometimes a verbatim duplicate
+- `context/rules/22-a-reviewer-that-cannot-measure-will-predict-and-a-prediction.md` — a reviewer that cannot measure will predict, and a prediction that contradicts its own conclusion is the tell
+- `context/rules/23-a-conditional-exposure-needs-its-condition-measured-not-assu.md` — a conditional exposure needs its condition measured, not assumed absent
 
 ## Verified reports (per-file rulings; open on demand)
 
-60 reports in `docs/audit/qwen/verified/`. Open one only to
+61 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.

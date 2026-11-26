@@ -5499,3 +5499,99 @@ exit 0, 421s; read-receipt `INDEX.md` `wc -l = 104` CORRECT; report
   `established_context.md:3749`) as the reason a claim was "not resolvable
   in-repo". `/home/edible/Projects` does not exist. A path quoted to explain
   why something is out of scope is still a claim about the world — `ls` it.
+
+## Step 7c-i — the daemon's local trust boundary (2026-11-26)
+
+Reviewer `reviewer-egpu` / `local/Qwen3.6-35B-A3B-UD-IQ4_NL_XL`, 425-line RETURN,
+exit 0, 436s; read-receipt `INDEX.md` `wc -l = 107` CORRECT; report
+`docs/audit/qwen/verified/step7ci_daemon_trust_boundary.1.verified.md`.
+Outcome: three reviewer rows collapsed to **S3 [Medium]**; the capture store's
+`$HOME` ceiling confirmed CLEAN.
+
+- **THE REVIEWER HAD NO SHELL.** Every `stat`/`umask` it attempted returned
+  `Permission denied: shell`. `PROTOCOL.md` documents the reviewer slots as
+  carrying `edit: "*": deny`; it does not say the shell is denied too, and it is.
+  **This is a brief-design constraint, not a reviewer failure:** the 7c-i brief
+  asked it to "run the read-only command that settles it" for machine state,
+  which it could not do, so it predicted instead. **Never ask a reviewer for a
+  measurement. Ask it for the code path, and measure the machine yourself.**
+  PROTOCOL's "Writing a brief" section should carry this.
+- **MEASURED, so no later dispatch has to re-derive it:**
+  - `connect(2)` on an AF_UNIX socket requires **WRITE** permission on the
+    inode. Five-case local experiment: `0400` → `PermissionError` errno 13;
+    `0600`/`0755`/`0775` → CONNECTED; `0000` → EACCES. Therefore a `0755`
+    socket is connectable by owner only, and a `0775` one by owner + primary
+    group — "other" has `r-x` and cannot connect. Any reasoning about unix
+    socket exposure that uses read permission is wrong.
+  - Audited host, at filing: `srwxrwxr-x 775 edible:edible /run/user/1000/pare.sock`
+    inside `drwx------ 700 edible:edible /run/user/1000`; `getent group edible`
+    → `edible:x:1000:` (empty). Daemon umask measured `0o2`.
+  - Replaying `agent_core/daemon.py:52` and `:62-67` verbatim against a `0755`
+    parent produces socket `0775` in an auto-created dir `0775`. So moving the
+    socket out of `$XDG_RUNTIME_DIR` removes BOTH barriers at once.
+  - `PARE_SOCKET_PATH=/tmp/zzz/pare.sock` → `cfg.socket_path =
+    /tmp/zzz/pare.sock` through `load_config(PAREConfig, 'pare')`. The env var
+    is real and unconstrained. (Note for a later dispatch: the class is
+    `PAREConfig`, not `PareConfig` — the reviewer and synthesis both guessed
+    wrong first.)
+  - `daemon.py:53-54` `if socket_path.exists(): socket_path.unlink()` deletes a
+    `0600` regular file at that path. Measured.
+- **The capture store's `$HOME` ceiling is CLEAN, and the reviewer's walk of it
+  was correct.** `agent_core/capture/project.py:14-16` checks `d == home or
+  d == d.parent` BEFORE the marker test, so: a marker in a subdirectory of
+  `$HOME` is found; a marker exactly at `$HOME` is ignored; a marker at `/` is
+  never reached (the root check fires first). Outside `$HOME` the walk runs to
+  `/`, so `/tmp/x/.pare/` IS admitted — which matters only to whoever controls
+  `cwd`, and `cwd` is the client's, which lands it in S3's territory rather
+  than the capture store's. The ceiling does what it says.
+- **SAME-USER REACH IS NOT A FINDING, and this ruling should hold for the rest
+  of the audit.** A process already running as the operator can read
+  `~/.config/llama/token.env` (`0600`), rewrite `workers.yaml`, and replace the
+  venv. There is no privilege boundary between it and the daemon, and none can
+  be built from a secret that process can also read. Any future row whose
+  mechanism is "another process of the same user could ..." needs a privilege
+  difference named, or it is not a finding.
+- **Classification ruling: S, not X.** Every X row in this register is
+  "untrusted data reaches a sink". S3 is host/deploy posture on a control
+  plane, which is where S1 put the token handling. Recorded so the step-8
+  dedup pass does not reclassify it.
+- **Severity ruling: Medium, not High.** Nil on the default path; needs a
+  non-default `PARE_SOCKET_PATH` AND a second account in the daemon user's
+  primary group; the audited host's group is empty. Said explicitly because the
+  finding reads alarming and an inflated High would have been easy.
+
+### REUSABLE — a reviewer that cannot measure will predict, and a prediction that contradicts its own conclusion is the tell
+
+Step 7c-i's F1 asserted the socket "default[s] to `0666 & ~umask`. On a typical
+system (umask 022), the socket is created as mode 0644 — world-readable and
+world-writable", and concluded from it that any local process can connect.
+
+Three errors stacked in one sentence, and the third is the useful one:
+
+1. The measured mode is `0775`, not `0644` (the daemon's umask is `0o2`).
+2. `0644` is not world-writable.
+3. **A `0644` socket is connectable by NOBODY but the owner**, because
+   `connect(2)` needs write permission. The number the reviewer invented would
+   have disproved the finding it was invented to support.
+
+So when a report states a figure it had no way to obtain, do not just re-measure
+it — **carry the figure forward into the claim it supports and see whether it
+survives.** A prediction that refutes its own conclusion marks a chain assembled
+from plausibility rather than from the mechanism, and the rest of that row needs
+re-deriving, not correcting. Here the substance (no chmod, no `UMask=`, no
+`SO_PEERCRED`) was all true; only the consequence was fabricated, which is the
+hardest version to catch.
+
+### REUSABLE — a conditional exposure needs its condition measured, not assumed absent
+
+S3's exposure is real only when `PARE_SOCKET_PATH` moves the socket out of
+`$XDG_RUNTIME_DIR`. Two measurements decided the severity, and neither was
+guessable: the runtime dir is `0700` (so the default path is nil), and
+`getent group edible` is empty (so even the group reach is theoretical on this
+host). Without them the row is either an inflated High or an unfiled Low.
+
+The rule: when a finding's severity turns on a precondition — a directory mode,
+a group's membership, whether a service is reachable, whether a package is
+installed — measure the precondition and PUT THE MEASUREMENT IN THE ROW. A
+severity that rests on an unstated assumption about the host rots the moment the
+host changes, and the next reader cannot tell which way.

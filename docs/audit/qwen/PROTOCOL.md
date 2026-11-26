@@ -38,6 +38,13 @@ The two slots: `reviewer-egpu` = `local/Qwen3.6-35B-A3B-UD-IQ4_NL_XL` (MoE, :808
 by design, so the report arrives in the RETURN — that is the integrity gate, not a
 malfunction.
 
+**They have no shell either.** Every `stat`/`umask`/`getent` a reviewer attempts
+returns `Permission denied: shell` (observed, step 7c-i). So **never ask a reviewer
+for a measurement** — ask it for the code path, and measure the machine yourself.
+Step 7c-i's brief asked it to "run the read-only command that settles it" for a file
+mode; it predicted instead, and the prediction was the one thing in its report that
+was wrong.
+
 ## Writing a brief
 
 Context goes in **by finding**, never as the whole register:
@@ -60,7 +67,11 @@ Rules paid for in refuted findings:
 - **Say that a clean result stated precisely beats a speculative finding.** Step 7b-i
   did exactly that and was right.
 - **Scope to one surface.** Two surfaces, seven files and four repos in one brief is
-  too much.
+  too much. A step line in `findings.md` that names three things (7c did) is three
+  briefs, not one — split it and record the split.
+- **Never ask for a measurement** (see the slots above). A question whose answer is a
+  file mode, a group's membership, or whether a service is up belongs to synthesis.
+  Ask the reviewer which line decides it; then go and measure it.
 - Ask for the claims checked and found CORRECT, not only the defects — you need the
   coverage.
 
