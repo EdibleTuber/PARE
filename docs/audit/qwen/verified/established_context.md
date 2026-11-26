@@ -5399,3 +5399,103 @@ the recovery was done wrong.
   A dated spec or plan citing the code as it stood is a historical record. Only live
   files — config read at runtime, and code — are in the W8/W9/W11 class. Recorded so a
   later dispatch does not file fifty-odd W-class rows off one grep.
+
+## Step 7b-ii — mitm risk tiers: clean, confirmed, measured (2026-11-26)
+
+Reviewer `reviewer-egpu` / `local/Qwen3.6-35B-A3B-UD-IQ4_NL_XL`, 199-line RETURN,
+exit 0, 421s; read-receipt `INDEX.md` `wc -l = 104` CORRECT; report
+`docs/audit/qwen/verified/step7bii_mitm_risk_tiers.1.verified.md`.
+
+- **MEASURED, the whole tier table.** Against `WorkerRegistry.load(workers.yaml)`
+  + `RiskGate(overrides=reg.risk_overrides())` + `resolve_declared_tier`, all
+  eleven mitm tools under three worker behaviours (advertises the contract /
+  advertises nothing / advertises `low` for everything): the four dangerous
+  tools hold in all three — `mitm_inject_request` → `critical`,
+  `mitm_add_blocking_rule` / `mitm_add_modification_rule` / `mitm_replay_flow`
+  → `high`. The other seven stay `low` in all three. Reusable: this is the
+  cheap discriminating experiment for any "could a tampered worker downgrade
+  X" question on this codebase — build the real gate from the real
+  workers.yaml and feed it None and "low". Do not reason it out.
+- **`risk_default: low` CONTRIBUTES NOTHING, by arithmetic, and that is not a
+  finding.** The floor ratchet is `if _TIER_ORDER[floor_high] >
+  _TIER_ORDER[declared]` (`risk_pool.py:345-350`) and `low` is rank 0
+  (`risk_pool.py:44`), so it is unsatisfiable for every declared tier. mitm has
+  NO counterpart to the hardware floor ratchet that step 7b-i confirmed
+  (`risk_default: high`, `workers.yaml:133`). The protection is entirely the
+  `risk_overrides` pins, and that is the DOCUMENTED design, not an oversight:
+  spec `2026-09-04-dynamic-worker-loading-design.md:829-844` (§8.8) named this
+  exposure in its purest form ("a mitm reload against a build that advertises
+  nothing drops request injection from critical to low and it auto-executes")
+  and `054d970` added the four pins in response. Rule 19 applies.
+- **`mitm_delete_rule` / `mitm_clear_rules` unpinned at `low` is a recorded
+  operator decision**, not a finding: `2026-09-05-dynamic-workers-build-record.md`
+  "Open decisions deliberately left to the operator" states it with the
+  reasoning (they mutate interception state, not target state) and says
+  pinning them is a one-line change. Both `workers.yaml:91` and
+  `docs/mitm-quickstart.md:42-48` say so plainly — re-verified accurate.
+- **A third protective layer, verified, that neither the floor nor the pins
+  provide:** `_tier_highwater[(worker, tool)]` (`risk_pool.py:178`) is fed
+  from `list_tools` (`:419-421`) and is NOT cleared when `_tool_tiers` is
+  (`:278-281`, "`_tier_highwater` is deliberately NOT cleared"), so a tool once
+  discovered at `critical` cannot be reloaded down to `low` within the
+  process. It is per-process, so it is lost on a daemon restart and the pins
+  remain the only durable layer.
+- **mitm is `kind: internal` by default** (`agent_core/workers/types.py:84`),
+  which matters: had it been `external_mcp`, `resolve_declared_tier` returns
+  `(floor, "floor")` at `risk.py:67-68` and per-tool wire tiers are not
+  honored at all — every mitm tool would resolve `low` and the pins would be
+  the ONLY gate. Worth knowing before anyone adds `kind:` to this entry.
+- **`tier_source` reads `"floor"` for a pin-carried tier.** In cases (b) and
+  (c) the audit row's `tier_source` is `"floor"` even though the tier came from
+  the pin — the pin's trace is in `gate_override` ("name pattern
+  'mitm_inject_request' forces critical", `risk.py:147-150`), passed to
+  `_emit`/`_execute_and_audit`. NOT a finding; the provenance is recorded, just
+  in the other field. Record it so a later dispatch reading `tier_source` in
+  isolation does not mistake it for a floor claim.
+- **No model route to `/mitm up`'s subprocess spawn.** `pare/commands/mitm.py`
+  `_launch_daemon` (`:29-31`) spawns `pare-mitm-daemon` outside the gate, but
+  `Command`s are not model-callable: the model's tool list is
+  `ToolExecutor.schemas()` (`agent_core/tools/executor.py:133-146`, called at
+  `pare/agent.py:597`), which holds worker tools plus the declarative tools
+  registered at `pare/agent.py:220-236` (`StaticAnalyze`, `PublishFinding`);
+  commands arrive as `CommandMessage` from the client (`agent_core/daemon.py:123`).
+  The reviewer established only that `/mitm up` "does NOT reach any mitm tool",
+  which leaves the question open; this closes it. The one gated call on the
+  operator path is `mitm.py:77` `call_tool("mitm", "capture_health", {})`.
+- **`/mitm` output reaching the terminal is already X6.** `_launch_daemon`'s
+  relayed output (`mitm.py:68`) carries the mitmweb UI URL and its auth token
+  and is not sanitised, but that is the filed X6 class (`pare/tui/app.py:736`
+  `_write_entry`, both sinks) and `findings.md:985` already lists
+  `mitm.py:68/:79/:88` among its upstream sites. Not re-filed.
+- **Reviewer slip worth not inheriting:** its Q1 arithmetic cites tier ranks
+  "9≤9" and "12≤12"; `_TIER_ORDER` is `{"low": 0, "medium": 1, "high": 2,
+  "critical": 3}` (`risk_pool.py:44`). Invented numbers, right conclusion — the
+  verdicts in its table match the measurement exactly. Its `risk.py:77` cite
+  for the no-tier return is off by one (`:77` computes `source`, `:78`
+  returns).
+- **A REFUTED `MATCHES`, and the lesson generalises.** The reviewer validated
+  `workers.yaml:87` "five reads plus list_rules are wire tier low" as MATCHES
+  and listed FIVE tools as the evidence, `list_rules` among them — evidence for
+  a five-tool claim against a sentence that names six. **Treat a MATCHES whose
+  evidence list has a different cardinality from the claim as unadjudicated.**
+  Filed as W13. This is the same failure mode as a clean finding: the reviewer
+  did the read and then did not compare the count it had just produced.
+- **A new mechanism in the rotting-literal class: WRONG WHEN WRITTEN.** W8, W9
+  and W11 are all "exact when written, then the cited file moved underneath
+  it". W13 was false on the day of its commit — and that commit's own subject
+  is "correct the mitm worker's tool count and risk profile". So
+  `rules/01-name-the-commit-that-broke-a-rotting-literal` has a sibling case:
+  sometimes no commit broke it, and the diff to name is the one that wrote it.
+  Check the cited artifact's state AT the literal's commit date, not only now.
+- **A second new mechanism, W15: a migration that fixed the machine-read paths
+  and skipped the human-read ones IN THE SAME FILE.** `af2e082` rewrote
+  `workers.yaml`'s three `command:` paths off `/home/edible/Projects/` and left
+  `~/Projects/...` at `:75` and `:94`. Reusable heuristic: after any path
+  migration, grep for the old root in COMMENTS and STRINGS, not just in the
+  keys a loader reads.
+- **AND THE AUDIT'S OWN BLIND SPOT, recorded because it recurs:** dispatch 30
+  declared `pare/commands/mitm.py` complete at zero findings while quoting
+  `pip install -e ~/Projects/pare-mitm-mcp` twice (`findings.md:2231`,
+  `established_context.md:3749`) as the reason a claim was "not resolvable
+  in-repo". `/home/edible/Projects` does not exist. A path quoted to explain
+  why something is out of scope is still a claim about the world — `ls` it.

@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **42** — 5 High, 5 Medium, 32 Low
+Findings: **45** — 5 High, 5 Medium, 35 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -61,6 +61,9 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **W10** [Low] `context/W10.md` — README.md:41 heads a section "Two guards, because prose alone won't hold the model to it" and …
 - **W11** [Low] `context/W11.md` — LIVE CONFIG CARRIES STALE risk_pool.py CITATIONS, AND W9's CENSUS COULD NOT SEE THEM.
 - **W12** [Low] `context/W12.md` — The hardware design spec asserts a pin that does not exist.
+- **W13** [Low] `context/W13.md` — THE MITM COMMENT ENUMERATES TWELVE TOOLS AGAINST THE "ELEVEN" IN ITS OWN SENTENCE, AND IT WAS …
+- **W14** [Low] `context/W14.md` — THREE OF MITM'S FOUR OPERATOR PINS SIT UNDER THE HARDWARE "FORWARD-DECLARED" HEADING, WHOSE CO…
+- **W15** [Low] `context/W15.md` — THE OPERATOR'S INSTALL COMMAND — IN LIVE CONFIG AND IN THE ERROR MESSAGE THAT PRINTS AT THE MO…
 
 ## X — security
 
@@ -100,5 +103,5 @@ Read one only if your brief names it or its title bears on your task.
 
 ## Verified reports (per-file rulings; open on demand)
 
-58 reports in `docs/audit/qwen/verified/`. Open one only to
+60 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
