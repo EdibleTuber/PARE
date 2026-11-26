@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **57** — 5 High, 8 Medium, 44 Low
+Findings: **58** — 5 High, 8 Medium, 45 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -78,6 +78,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **W18** [Low] `context/W18.md` — THE SYSTEM PROMPT TELLS THE MODEL TO CALL SEVEN TOOLS BY NAMES THAT DO NOT EXIST, ELEVEN TIMES…
 - **W19** [Low] `context/W19.md` — THE HEARTBEAT PUBLISHES ONE active_slug FOR A DAEMON EXPLICITLY DESIGNED TO SERVE SEVERAL PROJ…
 - **W20** [Low] `context/W20.md` — THE KIOSK INSTALL STEP POINTS AT A DIRECTORY NAMED AFTER THE HOST INSTEAD OF THE CHECKOUT, IN …
+- **W21** [Low] `context/W21.md` — THE SPEC'S AUDIT-ENTRY FIELD LIST IS PART UNBUILT AND PART SELF-CONTRADICTORY: ONE FIELD NAMES…
 
 ## X — security
 
@@ -128,8 +129,9 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/32-follow-the-adversary-a-comment-names.md` — follow the adversary a comment names
 - `context/rules/33-hand-it-to-synthesis-must-name-what-is-still-the-reviewer-s-.md` — "hand it to synthesis" must name what is still the reviewer's job
 - `context/rules/34-a-document-written-because-it-could-not-be-tested-is-a-lead-.md` — a document written because it could not be tested is a lead, not a caveat
+- `context/rules/35-read-a-spec-s-exclusion-list-before-filing-a-mechanism-as-mi.md` — read a spec's exclusion list before filing a mechanism as missing
 
 ## Verified reports (per-file rulings; open on demand)
 
-69 reports in `docs/audit/qwen/verified/`. Open one only to
+70 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
