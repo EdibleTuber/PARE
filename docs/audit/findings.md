@@ -900,7 +900,9 @@ the 4 "nowhere" evidence rows, hand-checked genuine (notes.md step 1).
 
 ## O — ordering
 
-(none yet — step 2 in progress; the step-3 ordering walks are pending)
+| # | Finding | Where | Severity |
+|---|---|---|---|
+| O1 | **THE REPEAT GUARD'S TWO HARD-BLOCK TRIGGERS BECOME UNREACHABLE FOR ANY ARTIFACT-PRODUCING TOOL, BECAUSE A LIBRARY MUTATES THE ARGUMENT DICT THE GUARD KEYS ON, IN PLACE, BETWEEN THE GUARD'S TWO CALLS.** `pare/repeat_guard.py:33-39` keys every entry by `_signature(name, arguments)` = `f"{name}\x00{json.dumps(arguments, sort_keys=True, default=str)}"` — **the full argument dict is part of the key.** PARE calls the guard twice around one dispatch, with the same object: `pare/agent.py:757` `if guard.should_run(tc.name, tc.arguments)` BEFORE, and `pare/agent.py:782` `result = guard.record(tc.name, tc.arguments, result)` AFTER. In between, for a tool whose `produces` is `artifact`, `agent_core/workers/risk_pool.py:499-500` writes into that very dict: `arguments[RESERVED_SLUG_ARG] = slug` and `arguments[RESERVED_DRIVE_ID_ARG] = spec.artifact_drive_id` (literals `"project_slug"` and `"expected_drive_id"`, `agent_core/workers/artifacts.py:42,56`). It is the caller's dict — `pare/agent.py:760` passes `tc.arguments` to `tool_executor.run`, `executor.py:122-127` passes it through, and `risk_pool.py:454` binds it as the `arguments` parameter with no copy; the `copy.deepcopy` at `:456` and `:501` protects the operator prompt and the audit row (both receive `snapshot`), **not** the caller's object. **THE CONSEQUENCE, walked:** `should_run` computes signature S1 from the pre-injection dict and finds `self._seen[S1]` absent, so it returns True (`repeat_guard.py:72-75`); `record` then computes S2 from the post-injection dict and stores the entry under S2 (`:80-83`). S1 is never written. So on every subsequent identical call `should_run` looks up S1 again, finds nothing, and returns True — **both hard-block triggers, `hard_after` (`:75` `entry.count < self.hard_after`) and `call_ceiling` (`entry.total < self.call_ceiling`), can never fire for that tool.** `tripped` (`:109-110`) returns False for the same reason, so the once-per-turn operator handback never escalates, and `entry` (`:122-123`) returns None to the handback question builder. The soft no-progress note DOES still work, because `record` is self-consistent on S2 — which is the detail that makes this hard to notice: the guard looks alive. **REACHABILITY — LIVE TODAY, MEASURED.** Exactly one tool declares it: `console_capture` (`pare-hardware-mcp/src/pare_hardware_mcp/contract.py:107` + `produces=PRODUCES_ARTIFACT` at `:130`, HEAD `34dcda3`), whose input schema at `:128-129` already declares both reserved args. All three artifact pre-gate refusals pass: `risk_pool.py:472` wants `artifact_root` (`workers.yaml:136`), `:477` wants `artifact_drive_id` (`:141`), and `:483` wants `artifact_host` — **which `workers.yaml` does not declare and the loader supplies anyway.** MEASURED against the real loader: `WorkerRegistry.load("workers.yaml").get("hardware").artifact_host == '100.97.133.126'`, defaulted from `endpoint` (`http://100.97.133.126:9102/mcp`) because the transport is `streamable_http`; `tests/test_workers_yaml_hardware_artifact_fields.py:82-91` pins exactly that defaulting and documents it as deliberate. So `:483` does not refuse, and the only remaining gates are the project slug at `:488`/`:493`. **CORRECTION TO THIS ROW'S FIRST FILING, recorded rather than silently fixed:** it was first filed "LATENT — no live exposure" on the strength of `grep -n artifact_host workers.yaml` returning only the comment at `:39`. That grep was accurate about the YAML text and wrong about the object the gate reads: the config file is not the loaded spec. The error is the "verify state, not just code" failure in miniature — the row asserted a runtime precondition from a config file. **MEASURED CONSEQUENCE, with a control:** driving the real `RepeatGuard` with `should_run` on the pre-injection dict and `record` on the post-injection dict, **eight identical calls never once returned False**; the identical loop without the injection blocks at call 4. The guard's `call_ceiling` is 5 and `hard_after` is 3 (`repeat_guard.py:28-30`), so both triggers are provably unreachable while the soft note still fires. FIX SHAPE (stop the clock rather than reorder the calls): have the guard key on a signature captured once per dispatch and reused for both calls, so the key cannot depend on when it is taken — e.g. compute `sig` at `agent.py:757` and pass it to `record`/`tripped`/`entry`, or deep-copy at the call site. Reordering alone would not hold: any future in-place mutation inside `call_tool` would re-open it, and `risk_pool.py:605-614`'s own comment already warns against relying on "the path happens to contain no await that yields." A test would need an artifact tool with `artifact_host` set, calling the same tool past `call_ceiling` and asserting `should_run` goes False. **FOUND BY SYNTHESIS while pre-reading the 3a surface, not by the dispatch.** Step 3a. | `pare/repeat_guard.py:33-39` + `pare/agent.py:757,782` (vs `agent_core/workers/risk_pool.py:499-500`) | Medium |
 
 ## Q — QoL and stability
 
@@ -3210,9 +3212,26 @@ stopped — cite the commands there):
 - p5 rejects review (manual class): `p5_claims__pare_agent` (103
   quote_mismatch rows) and `p5_claims__pare_tui_app` (96) — multi-line
   docstring quotes the single-line gate rejected; may hold real leads.
-- Step 3 ordering walks: agent.py round loop × RiskAwareToolPool approval
-  flow; worker load/unload → tool registration → prompt prefix; capture
-  store manager open/lock + walk-up; TUI daemon auto-spawn vs connect.
+- Step 3 ordering walks. **SPLIT into four briefs**, one per walk, per the
+  protocol's one-surface rule (step 7c named three things in one line and was
+  three briefs; recorded so the next session does not re-merge them):
+    - **3a DONE** — `agent.py` round loop × `RiskAwareToolPool` approval flow.
+      The reviewer returned four items, none of them a finding, and its clean
+      result is CONFIRMED on the question asked: the operator prompt and the
+      audit row both get a `deepcopy` (`risk_pool.py:456`, re-taken at `:501`
+      after the artifact injection), the worker gets the caller's dict at
+      `:622`, and all three hold the same values. **O1 [Medium]** is a FOURTH
+      consumer the brief never named: `RepeatGuard` keys on `tc.arguments`
+      before (`agent.py:757`) and after (`:782`) the dispatch, while
+      `risk_pool.py:499-500` mutates it in between, so both hard-block triggers
+      become unreachable — measured, 8 identical calls never blocked where the
+      control blocks at 4. Also confirmed: `manager.py:152-165` raises on a
+      mis-wired pool, and `risk_pool.py:605-620` re-checks the worker
+      generation after the approval wait. See `rules/26` — the brief's
+      three-destination enumeration is what hid O1 from the reviewer.
+    - 3b PENDING — worker load/unload → tool registration → prompt prefix.
+    - 3c PENDING — capture store manager open/lock + walk-up.
+    - 3d PENDING — TUI daemon auto-spawn vs connect.
 - Step 4: **DONE 2026-11-26** — suite effectively green; see Tests. Q9, Q10.
   Residual: branch coverage and the four `*_live` files (see Q11).
 - Step 5 drift checks: repo `deploy/systemd/pare-daemon.service` vs

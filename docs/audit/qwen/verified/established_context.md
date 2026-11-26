@@ -5839,3 +5839,89 @@ exists. The placeholder is the symptom; the absent producer is the finding.
 Corollary worth keeping: a declared-and-never-written field is a cheap grep
 (`recipe_id` and `parent_call_id` in `AuditEntry` are two more, both
 benign-reserved) and a good entry point into unbuilt design.
+
+## Step 3a — the round loop × the approval flow (2026-11-26)
+
+Reviewer `reviewer-egpu`, 382-line RETURN, 645s, read-receipt 117 CORRECT. **Four
+items, none of them a finding**: F1/F3/F4 are confirmations whose bodies state the
+code is correct, F2 is a coverage gap. The clean result is CONFIRMED on the question
+asked. **O1 [Medium]** filed for a consumer the question did not cover.
+
+**THE LESSON OF THIS DISPATCH IS ABOUT MY BRIEF, NOT THE REVIEWER.** Q2 asked it to
+trace the arguments object to *three* named destinations — prompt, audit row, worker.
+It traced all three correctly and found them consistent, because they are: the
+`copy.deepcopy` at `risk_pool.py:456` is re-taken at `:501` after the artifact
+injection, so the operator sees the injected values. **The defect is in a fourth
+consumer: PARE's `RepeatGuard`, which keys on `tc.arguments` at `agent.py:757`
+before the dispatch and `:782` after it, while `risk_pool.py:499-500` mutates that
+dict in between.** Enumerating three destinations told the reviewer there were
+three. A census question — "name every consumer of this object, including outside
+this package" — was available and would have reached the guard. See `rules/26`.
+
+This is also the clearest **offloading** lever found so far: O1 was work a reviewer
+could have done, and synthesis did it instead, by pre-reading the same surface the
+dispatch was adjudicating. Pre-reading a live dispatch's surface duplicates it;
+measurements and closeout for the PREVIOUS dispatch do not.
+
+**Confirmed by re-reading (do not re-derive):**
+- `call_tool` is the single chokepoint. `tool_factory.py:70` is the only hop from a
+  synthesized tool into the pool and passes `args` through **with no copy** — the
+  mechanism O1 depends on. `manager.py:152-165` **raises TypeError** when the pool
+  lacks `emit_lifecycle`; its comment records that a bare `MCPClientPool` once gave
+  "a fully working worker fleet with NO risk gate, NO approval and NO audit, whose
+  only symptom was one logger.warning per load." A hard refusal, not a warning.
+- `risk_pool.py:605-620` re-checks the worker generation *after* the approval wait,
+  and its comment explains that the earlier `:597` check "holds only because the path
+  from there to `self._inner.call_tool` happens to contain no await that yields."
+  Complementary, not redundant. An unusually good comment: it names the hazard, says
+  why the existing guard was accidental, and removes the reliance structurally.
+- Tool calls are **strictly sequential within a round** (`agent.py:703` iterates,
+  `:759` awaits each to completion), so tc1's approval resolves before tc2 begins.
+  This bounds O1: the mutation cannot race another call from the same handler.
+- Everything the resuming code needs is captured before the wait; only the operator's
+  `decision` (`:582`) and `self.generation(worker)` (`:597`, `:605`) are read fresh.
+
+**Facts measured here.** `WorkerRegistry.load("workers.yaml").get("hardware")` has
+`artifact_root='/mnt/bench-store'`, `artifact_drive_id='b2657680-…'`,
+**`artifact_host='100.97.133.126'` (defaulted from `endpoint`, NOT in the YAML)**,
+`transport='streamable_http'`, `risk_default='high'`. The registry API is
+`reg.get(name)` / `reg.all()` / `reg.risk_overrides()` — there is no `.spec()` or
+`.specs()`; guessing those cost two calls. `RepeatGuard` thresholds:
+`_SOFT_AFTER=1`, `_HARD_AFTER=3`, `_CALL_CEILING=5` (`repeat_guard.py:28-30`).
+`RESERVED_SLUG_ARG="project_slug"`, `RESERVED_DRIVE_ID_ARG="expected_drive_id"`
+(`artifacts.py:42,56`). The only tool with `produces=artifact` anywhere is
+`console_capture` (`pare-hardware-mcp/contract.py:107,130` at `34dcda3`).
+
+**O1's first filing was wrong and the row says so.** Filed "LATENT — no live
+exposure" from `grep -n artifact_host workers.yaml` returning only a comment:
+accurate about the YAML, wrong about the object the gate reads.
+`tests/test_workers_yaml_hardware_artifact_fields.py:82-91` pins the defaulting and
+documents it as deliberate — two greps away. "Verify state, not just code" in
+miniature: a runtime precondition asserted from a config file. Ruling: **before
+filing a reachability claim that rests on config, load the config and read the
+resolved object.**
+
+**Left for a dedicated walk**, not taken from this report: the reviewer's Q4 claim
+that a tc1 handback settles tc2's id and ends the turn (`agent.py:701-702`,
+`_settle_and_handback`). Belongs to 3b/3d.
+
+### REUSABLE — enumerating destinations caps the search at your enumeration
+
+Step 3a's brief asked a reviewer to trace one object "to each of these three
+destinations" and name every line that copies or mutates it. It did exactly that,
+correctly, and reported the three consistent — which they are. The defect was in a
+**fourth** consumer, in a different package, that the enumeration excluded by
+implication. Synthesis found it by reading the caller; the reviewer never looked
+there, because it had been told how many places to look.
+
+The rule: a question that lists the places to check converts a census into a
+checklist. Where the point is coverage — every consumer, every call site, every
+construction, every writer of a field — **ask for the census and say the count is
+unknown to you**: "list every consumer of this object anywhere in the repo or its
+installed dependencies, including ones outside this package; state how many you
+found." Keep enumerations for when the list genuinely IS the scope, and say so.
+
+Corollary, learned the same way: when a brief asks for a trace of a mutable object,
+ask explicitly **who else holds a reference to it**. The three destinations in step
+3a were all deep copies; the only consumer holding the live object was the one not
+asked about.

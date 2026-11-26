@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **51** — 5 High, 7 Medium, 39 Low
+Findings: **52** — 5 High, 8 Medium, 39 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -17,6 +17,10 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **A1** [Low] `context/A1.md` — ashutdown has no except between its try and finally: the await self._drain_pane_activity_queue…
 - **A2** [Low] `context/A2.md` — submit's finally-await is unguarded: the write attempt's except (:390) captures the send failu…
 - **A3** [Low] `context/A3.md` — start() hangs forever and silently when the client factory raises: _own() runs client = self._…
+
+## O — ordering
+
+- **O1** [Medium] `context/O1.md` — THE REPEAT GUARD'S TWO HARD-BLOCK TRIGGERS BECOME UNREACHABLE FOR ANY ARTIFACT-PRODUCING TOOL,…
 
 ## Q — QoL and stability
 
@@ -110,8 +114,9 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/23-a-conditional-exposure-needs-its-condition-measured-not-assu.md` — a conditional exposure needs its condition measured, not assumed absent
 - `context/rules/24-a-prohibition-in-the-questions-does-not-bind-the-findings-bl.md` — a prohibition in the questions does not bind the findings block
 - `context/rules/25-a-stub-value-is-a-thread-read-what-the-field-was-for.md` — a stub value is a thread; read what the field was FOR
+- `context/rules/26-enumerating-destinations-caps-the-search-at-your-enumeration.md` — enumerating destinations caps the search at your enumeration
 
 ## Verified reports (per-file rulings; open on demand)
 
-63 reports in `docs/audit/qwen/verified/`. Open one only to
+64 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
