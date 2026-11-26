@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **52** — 5 High, 8 Medium, 39 Low
+Findings: **53** — 5 High, 8 Medium, 40 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -73,6 +73,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **W15** [Low] `context/W15.md` — THE OPERATOR'S INSTALL COMMAND — IN LIVE CONFIG AND IN THE ERROR MESSAGE THAT PRINTS AT THE MO…
 - **W16** [Low] `context/W16.md` — THE AUDIT LOG MODULE'S DOCSTRING DESCRIBES A LAYOUT PARE HAS NEVER HAD, AND IT IS THE FIRST PL…
 - **W17** [Low] `context/W17.md` — AN AUDIT FIELD'S DOCSTRING PROMISES REDACTION THAT EXISTS NOWHERE IN EITHER REPO.
+- **W18** [Low] `context/W18.md` — THE SYSTEM PROMPT TELLS THE MODEL TO CALL SEVEN TOOLS BY NAMES THAT DO NOT EXIST, ELEVEN TIMES…
 
 ## X — security
 
@@ -118,5 +119,5 @@ Read one only if your brief names it or its title bears on your task.
 
 ## Verified reports (per-file rulings; open on demand)
 
-64 reports in `docs/audit/qwen/verified/`. Open one only to
+65 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.

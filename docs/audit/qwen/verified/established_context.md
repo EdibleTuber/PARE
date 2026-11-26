@@ -5925,3 +5925,82 @@ Corollary, learned the same way: when a brief asks for a trace of a mutable obje
 ask explicitly **who else holds a reference to it**. The three destinations in step
 3a were all deep copies; the only consumer holding the live object was the one not
 asked about.
+
+## Step 3b — worker load/unload → tool registration → prompt (2026-11-26)
+
+Reviewer `reviewer-egpu`, 305-line RETURN, 841s, read-receipt 122 CORRECT. One
+finding returned, **ruled out**; the registration surface is **clean and
+confirmed**; **W18 [Low]** filed for something its Q5 reasoning stepped over.
+
+**THE CENSUS QUESTIONS WORKED — `rules/26` paid off on its first use.** Q3 and Q4
+were phrased "a census, and I do not know the count … state how many you found,
+and say what you searched for." Both came back with a count (7 and 5), a methodology
+line listing the search terms, and a live-versus-captured column I did not ask for
+by name. That is a better instrument than the three-destination enumeration of 3a,
+and it is what surfaced the dead `render_tools_catalog` unprompted. Keep writing
+coverage questions this way.
+
+**Registration ordering, CONFIRMED by re-reading:**
+- Load: `agent.py:246` → `load_autoload` (`manager.py:609`) → `load` (`:331`,
+  under `self._locks[name]`) → `_load_body` (`:377`): `add_spec` (`:380`),
+  `connect` (`:398`), `list_tools` (`:420`), `make_tool_class` per tool
+  (`:430-435`), **`self._executor.add_all(classes)` (`:437`) — the tool becomes
+  callable here**, `self._loaded[name] = names` (`:447`).
+- Unload: `unload` (`:530`) → `_unload_locked` (`:534`):
+  **`self._executor.remove_worker(name)` (`:545`) — stops being callable here**,
+  `remove_spec` (`:546`, bumps generation and evicts approvals), then
+  `disconnect` (`:552`).
+- **Both directions change the tool set BEFORE the model is told**, because the
+  model is only ever told at the next turn's `schemas()` (`agent.py:597`, `:846`).
+  There is no window in which the model is offered a tool it cannot call.
+- The reason there cannot be one: `executor.py:133-146` `schemas()` reads
+  `self._tools` **at call time** — a live read, not a captured value. The reviewer's
+  Q3 census found 7 sites touching the offered set and only ONE captured value
+  (`inference.py:242-243`, which receives the list from its caller). Verified.
+
+**W18 — the prompt names tools that do not exist.** `tool_factory.py:52`
+`prefixed = f"{worker.name}_{tool_name}"`, `:61` `_DynamicTool.name = prefixed`, so
+the model sees `frida_execute_script`. `pare/prompts/system.md` names frida's seven
+tools **unprefixed at eleven sites** (`:69,90,93,94,103,109,111,112,114,115,116`)
+including as an instructed workflow at `:114-115`, while naming all eight
+`hardware_*` tools correctly in the same file. **The inconsistency within one file
+is the tell.** MEASURED: the prefix convention is never stated in the prompt (one
+grep hit, `:135`, about `/`-prefixed slash commands). Low, because the schemas are
+authoritative, `:149-152` tells the model to read the live list, and frida is
+`autoload: false`.
+
+**Two rulings worth keeping.**
+
+1. **`render_tools_catalog()` is dead code and NOT a finding — it is a documented
+   decline.** `builder.py:72-80` would emit the live, correctly-prefixed names
+   (`:79` uses `f['name']`), and nothing calls it in PARE, PAL or agent_core
+   (census). But `PAL/pal/prompts/system.py:7-8` states the reason: "PAL keeps its
+   hand-curated tool catalog here (grouped by purpose) rather than using framework's
+   `render_tools_catalog` (alphabetical/registration-order)." Rule 19 applies. **The
+   near-miss worth noticing: I had already drafted this as the X6/X8 shape — "the
+   mechanism exists, the sibling uses it, PARE does not" — on the strength of a
+   single grep line that turned out to be a docstring, not a call.** Reading the
+   docstring reversed the direction completely: PAL does not use it either, and says
+   why. A grep hit naming a function is not evidence that the function is called.
+2. **The fix being test-safe is why W18 survived.**
+   `tests/test_system_prompt.py:80` asserts `"execute_script" in p` and `:106`
+   asserts `"read_hook_events" in f` — substring assertions that pass equally
+   against the prefixed spelling. They neither require the wrong name nor detect it.
+   A test that cannot fail for the thing it appears to cover is the quiet form of
+   the vacuous-assertion class.
+
+**Facts for later steps.** PARE's declarative tool set is exactly three:
+`publish_finding`, `read_vault_doc`, `static_analyze` (`pare/tools/*.py`
+`ClassVar[str]`), and `register_tools` (`agent.py:220-236`) returns `StaticAnalyze`
+only when `enable_apk_re_agents` and `PublishFinding` only when `arcticbase_url` is
+set — a tool whose backend is unconfigured is absent rather than present-and-failing,
+with the reasoning at `:232-234`. System-prompt contributors are 5
+(`agent.py:394-400`: `system.md` base, then `render_profile`, `render_wisdom`,
+`render_scratchpad`, `render_commands_catalog`), each self-suppressing by returning
+"" when empty.
+
+**Unresolved and NOT claimed:** `search_vault`, `search_capture` and `read_capture`
+appear in `system.md` and are neither frida tools nor in PARE's declarative set.
+`search_vault` is referenced in `agent_core/tools/_framework.py` and `_shell.py`.
+Whether the prompt names these three correctly is open — W18's census boundary says
+so explicitly rather than implying coverage.
