@@ -1,0 +1,191 @@
+[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead docs/audit/qwen/verified/context/INDEX.md 
+[0m→ [0mRead docs/audit/qwen/verified/context/seeds.md 
+[0m→ [0mRead docs/audit/qwen/verified/context/X7.md 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now let me read the source code under review and the dependencies.
+[0m→ [0mRead pare/agent.py [90m[offset=864, limit=60][0m
+[0m→ [0mRead pare/agent.py [90m[offset=810, limit=60][0m
+[0m→ [0mRead .venv/lib/python3.12/site-packages/agent_core/workers/risk_pool.py 
+[0m→ [0mRead .venv/lib/python3.12/site-packages/agent_core/workers/artifacts.py 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now let me read the test file and the arcticbase module for completeness:
+[0m✱ [0mGlob "tests/test_publish_artifact_descriptor*" [90m1 match[0m
+[0m✱ [0mGrep "class ArcticBaseClient|class ArcticBaseError" [90min pare · 2 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead tests/test_publish_artifact_descriptor.py 
+[0m→ [0mRead pare/arcticbase.py 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "from pare.arcticbase import|import.*ArcticBaseClient|ArcticBaseError" [90min pare/agent.py · 2 matches[0m
+[0m→ [0mRead pare/agent.py [90m[limit=70, offset=1][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now let me write the full report. First, let me check the returns directory exists:
+[0m✗ [0mls -la /mnt/secondary/projects/PARE/docs/audit/qwen/returns/ 2>/dev/null || echo "Directory does not exist" failed
+[91m[1mError: [0mPermission denied: shell
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite docs/audit/qwen/returns/task6_publish_artifact_descriptor.md failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+I cannot write files (no write tool available). I will output the full report as my final message.
+
+INDEX.md wc -l = 147
+Report written: no (write tool unavailable; report below)
+
+Confirmed:
+[Low][Doc] R5 field count discrepancy — pare/agent.py:871-872
+
+Verdicts:
+R1: CONSISTENT — risk_pool.py:679-688 sets ctx.artifact_descriptor after validation
+R2: CONSISTENT — no clearing of artifact_descriptor found in agent_core (risk_pool.py, artifacts.py)
+R3: CONSISTENT — no publish_descriptor/ensure_workbench calls in agent_core
+R4: CONSISTENT — clearing at pare/agent.py:899 prevents double-publish
+R5: CONTRADICTED — published object has 10 fields, docstring says 9 (pare/agent.py:871-872 vs 908)
+R6: CONSISTENT — plain scp line at pare/agent.py:907
+R7: CONSISTENT — only descriptor['host'] used at pare/agent.py:907
+R8: CONSISTENT — daemon substitutes spec.artifact_host at risk_pool.py:686
+R9: CONSISTENT — code uses descriptor host, not tool-result body host
+R10: CONSISTENT — descriptor is a reference dict, not file bytes
+R11: CONSISTENT — only descriptor dict is published
+R12: CONSISTENT — all paths return None or str (pare/agent.py:888,894,904-905,918,919)
+R13: CONSISTENT — all exceptions caught or prevented by data shape
+R14: CONSISTENT — exceptions caught at pare/agent.py:914, reported in round_failures
+
+Leads adjudicated: 14 of 14
+
+Q1 — what makes it exactly one: pare/agent.py:899 ctx.artifact_descriptor = None + holds on every path? yes (every path after L899; paths before L899 are no-ops — feature off at L888 or non-dict at L894)
+
+Q2 — can it raise:
+  pare/agent.py:900 ctx.project_slug | prevented by HandlerContext always having project_slug | guarantee lives in agent_core
+  pare/agent.py:907 descriptor['host'] | prevented by daemon always including ARTIFACT_DESCRIPTOR_FIELDS | guarantee lives in agent_core
+  pare/agent.py:907 descriptor['path'] | prevented by daemon always including ARTIFACT_DESCRIPTOR_FIELDS | guarantee lives in agent_core
+  pare/agent.py:909 descriptor["produced_by"] | prevented by daemon always adding produced_by | guarantee lives in agent_core
+  arcticbase.py:213 json.dumps(content) | prevented by content always being dict of strings | guarantee lives in this method (pare/agent.py:906-908)
+  never raises earned: yes
+
+Q3 — authoritative field count: 7 at agent_core/workers/artifacts.py:27-28; published object contains: 10 (8 descriptor + retrieval + produced_at_project); reconciliation: docstring says 8+1=9, omits produced_at_project (line 908). The test at tests/test_publish_artifact_descriptor.py:251-255 correctly expects 10 fields ("eight fields plus the retrieval line ... and produced_at_project").
+
+NEEDS MEASUREMENT: none
+
+---
+
+Full report follows.
+
+## Step 1 — Rules from the brief (docstring claims R1–R14)
+
+Each rule cited to the docstring line it comes from:
+
+| # | Rule | Docstring locus |
+|---|------|----------------|
+| R1 | Pool sets ctx.artifact_descriptor after validated artifact tool result | L867-868 |
+| R2 | agent_core never clears it | L869 |
+| R3 | agent_core never publishes it | L869 |
+| R4 | This method is the gate that makes a descriptor exactly one workbench object | L870 |
+| R5 | Content is descriptor's eight fields as-is plus a retrieval command | L871-872 |
+| R6 | Retrieval command is a plain scp line, no legacy flags, no alternate transfer commands | L872-873 |
+| R7 | Retrieval command names ONLY the descriptor's host | L873 |
+| R8 | That host field is spec.artifact_host by construction (daemon-substituted) | L874 |
+| R9 | Host read out of tool-result body is whatever the worker happened to print | L875-876 |
+| R10 | Bytes stay on the machine that produced them | L876 |
+| R11 | Only this reference travels | L877 |
+| R12 | Returns None on success or when feature is off, else failure text (§10 five-candidates voice) | L879-880 |
+| R13 | This never raises | L881 |
+| R14 | A dead workbench is a reported fact, not a way to lose the operator's turn | L882 |
+
+## Step 2 — Code against rules
+
+**R1 CONSISTENT** — `agent_core/workers/risk_pool.py:679-688` sets `ctx.artifact_descriptor` inside `if descriptor is not None:`, which only executes after `validate_descriptor` succeeds (line 676).
+
+**R2 CONSISTENT** — No assignment to `ctx.artifact_descriptor = None` found in `risk_pool.py` or `artifacts.py`. The only clearing is at `pare/agent.py:899`.
+
+**R3 CONSISTENT** — No calls to `publish_descriptor` or `ensure_workbench` in agent_core. Publishing happens only at `pare/agent.py:913`.
+
+**R4 CONSISTENT** — The clearing at `pare/agent.py:899` (`ctx.artifact_descriptor = None`) happens BEFORE the slug check (L901), content construction (L906), and try block (L910). A second tool result finds the field already `None` and returns at L894.
+
+**R5 CONTRADICTED** — Docstring (L871-872): "eight fields as-is plus a retrieval command" = 9 fields. Actual published content has 10:
+
+```
+content = dict(descriptor)            # 7 wire + 1 produced_by = 8
+content["retrieval"] = ...             # +1 = 9
+content["produced_at_project"] = slug  # +1 = 10
+```
+
+The docstring omits `produced_at_project` (line 908). The test's own docstring at `tests/test_publish_artifact_descriptor.py:229` correctly says "eight fields plus the retrieval line ... and produced_at_project" (10 fields).
+
+**R6 CONSISTENT** — Line 907: `f"scp {descriptor['host']}:{descriptor['path']} ."` — plain scp, no `-O`, no alternate commands.
+
+**R7 CONSISTENT** — Line 907 uses only `descriptor['host']` and `descriptor['path']`.
+
+**R8 CONSISTENT** — `risk_pool.py:686`: `desc[f] = spec.artifact_host if f == "host" else descriptor[f]`. The descriptor's host is always `spec.artifact_host`.
+
+**R9 CONSISTENT** — Code at L907 uses `descriptor['host']`, not the tool-result body's host. The tool body may contain a different host (e.g., `TOOL_BODY` has `"host": "body-side.example"` vs descriptor's `"host": "bench.example"`).
+
+**R10 CONSISTENT** — Descriptor is a dict of strings (host, path, size, sha256, etc.), not file bytes.
+
+**R11 CONSISTENT** — `client.publish_descriptor(slug, title, content)` publishes the descriptor dict as JSON. No file bytes sent.
+
+**R12 CONSISTENT** — All return paths: L888 (`None`, feature off), L894 (`None`, no descriptor), L904-905 (failure text, no slug), L918 (failure text, exception), L919 (`None`, success). Format matches `"{TypeName}: {message}"`.
+
+**R13 CONSISTENT** — Every statement traced:
+- L884 `getattr(...)` — uses default, never raises
+- L889 `ctx.artifact_descriptor` — known object
+- L890 `isinstance(...)` — safe
+- L899 `= None` — safe
+- L900 `ctx.project_slug` — `HandlerContext` always has this (test L326: `ctx.project_slug stays None`)
+- L906 `dict(descriptor)` — confirmed dict at L890
+- L907 `descriptor['host']`, `descriptor['path']` — always present (daemon adds all fields at risk_pool.py:684-687)
+- L909 `descriptor["produced_by"]` — always present (risk_pool.py:687)
+- L911 `ArcticBaseClient(...)` — `__init__` (arcticbase.py:70-74) only string ops
+- L912 `ensure_workbench` — raises ArcticBaseError/OSError (caught L914)
+- L913 `publish_descriptor` — calls `json.dumps` (arcticbase.py:213), could raise TypeError, but content is always dict of strings
+
+The `json.dumps` gap at arcticbase.py:213 is prevented by data shape (all values are strings from validated descriptor + slug + f-string).
+
+**R14 CONSISTENT** — Exceptions caught at L914, returned as failure text. Caller at L825-826 collects in `round_failures`, reports after all tool results. Turn continues.
+
+## Step 3 — Blind spots
+
+| Test | What it verifies | Rule(s) |
+|------|-----------------|---------|
+| `test_a_landed_descriptor_is_published_exactly_once` | Basic publish, slug, title, content shape, descriptor cleared | R4, R5, R12 |
+| `test_the_descriptor_is_consumed_not_copied` | Two tool calls, one descriptor, cleared after first | R4 |
+| `test_an_unset_workbench_url_constructs_no_client_and_says_nothing` | Feature off → no client | R12 |
+| `test_publish_without_a_project_slug_is_reported_not_raised` | No slug → failure text | R12, R13 |
+| `test_a_failed_ensure_is_reported_into_the_chat` | ArcticBaseError caught | R13, R14 |
+| `test_an_oserror_from_the_publish_is_caught_too` | OSError caught | R13 |
+| `test_a_multi_call_round_keeps_the_notice_after_all_results` | Notice after all results | R12 |
+| `test_a_handback_still_reports_a_failed_publish` | Handback flushes round_failures | R12 |
+
+Blind spots:
+- **R5 (field count):** No test asserts the exact docstring claim. The test at L251-255 pins 10 fields, which validates the code but not the docstring's claim of 9.
+- **R13 (never raises):** No test probes the `json.dumps` gap. The test fakes the client entirely, so `json.dumps` is never executed.
+- **Vacuous retrieval pin:** `tests/test_publish_artifact_descriptor.py:68` pins `EXPECTED_RETRIEVAL` against benign path `/mnt/bench-store/dump.bin`. A metacharacter path (X7 vector) would pass the same pin both before and after a fix.
+
+## Step 4 — Compare
+
+### Found by both
+- R5 field count discrepancy (earlier review noted the docstring; this review quantified at 10 vs 9)
+- R13 "never raises" claim (earlier review noted try/except; this review traced every exception path)
+
+### Found only by this review
+- R4 mechanism detail: clearing at L899 is BEFORE the slug check (L901), not after. The docstring attributes "exactly one" to agent_core not clearing, but the actual mechanism is the clearing at L899. The docstring's reasoning is misleading though the conclusion is correct.
+- R13 data-shape guarantee: `json.dumps` gap at arcticbase.py:213 is prevented by content always being dict of strings. Guarantee lives in this method, not agent_core.
+
+### Disagreements with earlier review
+- Earlier review claimed R5 was consistent. This review finds R5 CONTRADICTED: docstring says 9 fields, actual content has 10. The test's own docstring (L229) correctly says 10 fields.
+
+## Step 5 — Findings for triage
+
+### F1
+**Severity:** Low
+**Category:** Doc — code drift
+**File:** `pare/agent.py:871-872`
+**Quote:** "The content is the descriptor's eight fields as-is plus a retrieval command"
+**What a reader would wrongly conclude:** The published workbench object contains 9 fields (8 descriptor + retrieval). In fact it contains 10 fields — the 8 descriptor fields plus `retrieval` AND `produced_at_project` (line 908). The docstring omits `produced_at_project`. The test's own docstring at `tests/test_publish_artifact_descriptor.py:229` correctly enumerates 10 fields ("eight fields plus the retrieval line ... and produced_at_project"), confirming the code is right and the method docstring is incomplete. This is a documentation inaccuracy, not a code defect.
+
+### X7 site
+`pare/agent.py:907` — the unquoted retrieval line. Out of scope per dispatch instructions.
+
+---
+
+**Summary:** 1 finding (F1, Low, doc drift on field count). 13 of 14 docstring claims are consistent with code. R5 is contradicted (9 vs 10 fields). "Never raises" (R13) is earned by the try/except catching all client exceptions plus data-shape guarantees preventing the remaining theoretical gaps. The "exactly one" guarantee (R4) is earned by the clearing at L899, which happens before all downstream paths.

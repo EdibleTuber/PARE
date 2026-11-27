@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **62** — 5 High, 9 Medium, 48 Low
+Findings: **63** — 5 High, 9 Medium, 49 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -83,6 +83,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **W22** [Low] `context/W22.md` — A COMMENT CALLS A STATE "NOT REACHABLE TODAY" AND THE MECHANISM IT CITES DOES NOT ESTABLISH TH…
 - **W23** [Low] `context/W23.md` — A DOCSTRING NAMES "RECORDS VANISH WITH NO COUNTER BUMP AND NO MESSAGE" AS THE BUG IT FIXED, AN…
 - **W25** [Low] `context/W25.md` — handle_command'S DOCSTRING ENUMERATES TWO OF THE TWELVE COMMANDS IT SERVES, AND THE TEN IT OMI…
+- **W26** [Low] `context/W26.md` — THE PUBLISH DOCSTRING ENUMERATES THE WORKBENCH OBJECT'S CONTENTS AND OMITS ONE FIELD; THE TEST…
 
 ## X — security
 
@@ -140,8 +141,9 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/39-a-branch-the-consumer-cannot-reach-is-not-a-finding-and-the-.md` — a branch the consumer cannot reach is not a finding, and the test suite is where you check
 - `context/rules/40-a-registry-assembled-from-two-sources-will-be-miscounted-if-.md` — a registry assembled from two sources will be miscounted if you read one
 - `context/rules/41-no-guard-at-the-route-and-the-route-cannot-be-entered-are-di.md` — "no guard at the route" and "the route cannot be entered" are different claims
+- `context/rules/42-verifying-the-hard-half-of-a-claim-is-not-verifying-the-clai.md` — verifying the hard half of a claim is not verifying the claim
 
 ## Verified reports (per-file rulings; open on demand)
 
-75 reports in `docs/audit/qwen/verified/`. Open one only to
+76 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
