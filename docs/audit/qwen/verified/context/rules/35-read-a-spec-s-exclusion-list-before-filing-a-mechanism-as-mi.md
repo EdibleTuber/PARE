@@ -45,10 +45,64 @@ audit log entirely**: `ToolExecutor.run` (`agent_core/tools/executor.py:122-131`
 is `await tool.run(arguments, ctx)` with no pool, while worker tools are gated
 inside `_DynamicTool.run` -> `RiskAwareToolPool.call_tool`. So no `AuditEntry`
 is ever written for `static_analyze`, `publish_finding` or `read_vault_doc`.
-**OPEN LEAD, deliberately not filed here because it is outside this surface:**
+**OPEN LEAD — CLOSED 2026-11-27, NO NEW FINDING. The spec DOES account for
+it, and the gap is in the spec rather than in the implementation.**
 `publish_finding` MUTATES an external system (ArcticBase) and is therefore an
 ungated, unaudited write — whether the ArcticBase artifacts spec documents that
-was NOT checked. Worth a step of its own. `AuditEntry` has 16 fields; the four
+was NOT checked. Worth a step of its own.
+
+**The check, finally run.** Four measurements settle it:
+
+1. **The bypass is real and is W24's, already filed.** `ToolExecutor.run`
+   (`agent_core/tools/executor.py:122-127`) is a lookup then
+   `return await tool.run(arguments, ctx)` — no pool, no gate, no audit. A
+   WORKER tool reaches the gate only because the factory-generated `run` calls
+   it: `agent_core/workers/tool_factory.py:70`
+   `result = await pool.call_tool(worker.name, tool_name, args, ctx=ctx)`. A
+   declarative tool's `run` is PARE's own code. `register_tools`
+   (`pare/agent.py:220-236`) says so in its first line: "Declarative tools
+   only."
+2. **§4.9's audit-entry schema CANNOT be populated for a declarative tool, so
+   it never specified one.** `specs/2026-05-12-pare-v1-design.md:233-241`
+   requires `request_id` ("the MCP request ID"),
+   `worker_contract_version`, `mcp_protocol_version`, `worker`,
+   `declared_tier`, `effective_tier`, `override_reason`,
+   `taint_propagation`. A declarative tool has no MCP request, no worker and
+   **no tier at all** — verified: neither `agent_core/tools/base.py` nor
+   `pare/tools/publish_finding.py` declares any risk or approval attribute.
+   "Per-tool" in §4.9 therefore means "per worker-tool" by construction.
+3. **§4.10's trust boundary is scoped to worker output, not to tools.**
+   `:245`: "**Worker outputs** are treated as untrusted-but-not-adversarial
+   content ... Five enforcement points". Nothing there reaches a declarative
+   tool.
+4. **The artifacts spec names this exact state and ACCEPTS it.**
+   `specs/2026-09-06-arcticbase-artifacts-design.md:399-400`: "**Two audit
+   logs, unreconciled.** ArcticBase's `audit.jsonl` and PARE's dispatch rows
+   are separate records, and nothing joins them. **Acceptable while one person
+   operates both.**" It is carried as a known issue at `:614` (§7) and the
+   retention table at `:479` scopes PARE's rows to "one row per dispatch" of
+   the pool. Rule 19 applies squarely: a documented accepted risk is not a
+   finding.
+
+**So the implementation does what the specs describe, and no finding is filed.**
+What the specs did not anticipate is a DECLARATIVE tool performing an external
+mutating write — §4.9's schema presumes every audited dispatch is an MCP worker
+dispatch, and `publish_finding` is neither audited nor expected to be. That is
+a spec gap, not an implementation defect, and it is recorded here rather than
+filed because every consequence of it is either documented and accepted (4) or
+argued the other way by W24 itself (gating a publish tool would be perverse,
+since publishing is its whole purpose).
+
+**AND IT CORRECTS ONE CLAUSE OF W24, which is why this closure matters.** W24's
+body reads "its external writes produce no `AuditEntry` at all ... There is no
+gate to stop it and **no trail of what it published**." The first half is
+right. The last clause is too strong: the artifacts spec states ArcticBase
+keeps its own `audit.jsonl`, so a trail plausibly exists on the far side of the
+write — PARE simply cannot join it. **Not verified from this repo**, because
+ArcticBase is a separate system and only its client (`pare/arcticbase.py`)
+lives here; the claim rests on the spec's own sentence. W24's finding is
+unchanged — the defect is the docstring's false description of the chain — and
+its row now says "no trail in PARE's audit log" with this caveat attached. `AuditEntry` has 16 fields; the four
 specified-and-absent ones are `mcp_protocol_version`, `findings_ref`,
 `session_id`, `session_epoch` (`args_redacted` is W17; `taint_propagation` is
 W21). `_http.py` builds URLs from configuration only — the model's `apk_path`
