@@ -148,8 +148,9 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/43-a-line-number-is-a-measurement-one-taken-from-a-note-gets-sh.md` — a line number is a measurement; one taken from a note gets shipped to every reviewer
 - `context/rules/44-run-the-canonical-instrument-a-mirror-of-it-inherits-your-as.md` — run the canonical instrument; a mirror of it inherits your assumptions
 - `context/rules/45-a-reviewer-s-decomposed-sub-answers-beat-its-verdict-line-in.md` — a reviewer's decomposed sub-answers beat its verdict line, in BOTH directions
+- `context/rules/46-citation-rot-is-predicted-by-the-churn-of-the-cited-region-n.md` — citation rot is predicted by the CHURN of the cited region, not the age of the citation
 
 ## Verified reports (per-file rulings; open on demand)
 
-78 reports in `docs/audit/qwen/verified/`. Open one only to
+79 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.

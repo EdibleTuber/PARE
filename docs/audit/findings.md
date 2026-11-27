@@ -1031,6 +1031,54 @@ edit moves a lead's line numbers out from under it).
     contradicted its own total, which is the tell.) The sweep's
     222 total and its "11 source files" both reproduce EXACTLY; a p5-only
     enumeration gives 219 across 10 and is wrong.
+- **`pare/tui/app.py` RECOVERY SUB-AUDIT — OPENED 2026-11-27. 95 locatable
+  leads (+1 unlocatable), grouped into SIX tasks BY RISK rather than by size,
+  and the groups partition the 95 exactly (verified by summing them).**
+  - **A3 approvals (15) — DONE. ZERO NEW FINDINGS.** `:901-931`
+    (`handle_tool_approval_request`, `_send_approval_response`). Run FIRST
+    despite being neither the largest nor the first in the file, because it is
+    the operator's security boundary. **None of the 15 claims is about identity
+    or abandonment** — they are all about non-blocking behaviour and exception
+    safety — so the brief withheld synthesis's work and asked for an
+    enumeration of every way the modal can go away. The dispatch produced the
+    complete table and the right answer: **no path leaves the daemon waiting**,
+    guaranteed by `pare/tui/widgets/approval.py:133-137` whose own docstring
+    names the hazard ("Closing the modal without an explicit decision (Escape)
+    must deny, never leave the daemon waiting on a decision that never comes").
+    Synthesis's specific worry — `_send_approval_response` is annotated
+    `response: ToolApprovalResponseMessage` while a `push_screen` callback
+    receives whatever `dismiss()` passes, so a bare `dismiss()` would hand it
+    `None` — does not arise: `_resolve` (`approval.py:139-147`) is the single
+    funnel and every exit goes through it. **Identity is safe by construction**:
+    `approval.py:142` `proposal_id=self.request.proposal_id`, one modal per
+    request, so two approvals cannot cross. **F3 REFUTED** — it answered
+    "guarded identically: no" because the chat path writes its `you>` echo
+    before the try, but the claim is about the GUARD and both are `try` /
+    `except Exception as exc` / `logger.exception` / `_write_transcript`; the
+    echo is a separate documented feature (`:804-805`). **F1/F2 are W9 sites**
+    and the reviewer labelled them so while filing them anyway; the stale
+    citations are real and already filed, and the control they point at is
+    **intact and STRONGER than the docstring quotes** — `risk_pool.py:586-587`
+    rejects a whitespace-only justification, which the quoted code does not.
+    **Recorded, not filed:** the failure line `[approval response not sent:
+    {exc}]` does not name the decision, so a later transcript read cannot tell
+    an approve from a deny — below the bar, since the only reader is the
+    operator who just decided. The reviewer also resolved two leads synthesis
+    had left as framework internals, citing `textual/app.py:3263-3283` for
+    `_handle_exception` → `panic`/`_fatal_error` → `self.exit()`. Rule 46.
+    Report: `subaudit_a3_approvals.1.verified.md`.
+  - **A1 spawn/daemon lifecycle** (24) span 72-703 — `_daemon_command`,
+    `resolve_spawn_cwd`, `_systemd_unit_enabled`, `_record_spawn`,
+    `_detect_or_spawn_daemon`, `_reap_owned_daemon`. **Next, and the riskiest
+    remaining**: process spawning, systemd interaction and daemon reaping.
+  - **A4 signals/session** (10) span 476-530 — `_install_sighup_handler`,
+    `_set_pane_daemon_session`.
+  - **A2 `_build_uart_pane`** (27) span 415-454 — the largest group; 21 of its
+    27 arrived `cannot_tell_from_this_file`.
+  - **A5 message/IO** (14) span 217-880 — `_sync_live_reply`, `_submit_line`,
+    `_on_daemon_message`, `_write_transcript`, `is_sendable`, `parse_input`,
+    `watch_theme`.
+  - **A6 init** (5) span 350-354 — `PareTUI.__init__`.
 - **The SEVEN SMALL FILES recovery sweep — DONE 2026-11-27. 20 of 20
   adjudicated; W28 [Low] and W29 [Low] filed; W27's fix shape improved.**
   `pare/tui/panes/uart.py` 5, `pare/arcticbase.py` 4, `pare/protocol.py` 3,
