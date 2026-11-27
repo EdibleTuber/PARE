@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **64** — 5 High, 10 Medium, 49 Low
+Findings: **66** — 5 High, 10 Medium, 51 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -85,6 +85,8 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **W23** [Low] `context/W23.md` — A DOCSTRING NAMES "RECORDS VANISH WITH NO COUNTER BUMP AND NO MESSAGE" AS THE BUG IT FIXED, AN…
 - **W25** [Low] `context/W25.md` — handle_command'S DOCSTRING ENUMERATES TWO OF THE TWELVE COMMANDS IT SERVES, AND THE TEN IT OMI…
 - **W26** [Low] `context/W26.md` — THE PUBLISH DOCSTRING ENUMERATES THE WORKBENCH OBJECT'S CONTENTS AND OMITS ONE FIELD; THE TEST…
+- **W28** [Low] `context/W28.md` — THE PANE-ACTIVITY MESSAGE EXPLAINS ITS OWN EXISTENCE WITH A LOCK THAT IS NOT ON THE THING IT N…
+- **W29** [Low] `context/W29.md` — "THE SLUG AND THE CAPTURE STORE ALWAYS RESOLVE TO THE SAME PROJECT" IS TRUE OF THE TWO WALKS A…
 
 ## X — security
 
@@ -145,8 +147,9 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/42-verifying-the-hard-half-of-a-claim-is-not-verifying-the-clai.md` — verifying the hard half of a claim is not verifying the claim
 - `context/rules/43-a-line-number-is-a-measurement-one-taken-from-a-note-gets-sh.md` — a line number is a measurement; one taken from a note gets shipped to every reviewer
 - `context/rules/44-run-the-canonical-instrument-a-mirror-of-it-inherits-your-as.md` — run the canonical instrument; a mirror of it inherits your assumptions
+- `context/rules/45-a-reviewer-s-decomposed-sub-answers-beat-its-verdict-line-in.md` — a reviewer's decomposed sub-answers beat its verdict line, in BOTH directions
 
 ## Verified reports (per-file rulings; open on demand)
 
-77 reports in `docs/audit/qwen/verified/`. Open one only to
+78 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
