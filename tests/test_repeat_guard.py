@@ -95,3 +95,63 @@ def test_tripped_fires_once_per_signature():
     assert g.tripped("static_grep_smali", {"pattern": "X"}) is False  # only once
     # a different, non-blocked signature never trips
     assert g.tripped("static_grep_smali", {"pattern": "Y"}) is False
+
+
+def test_a_dispatch_handle_is_immune_to_argument_mutation():
+    """O1 at the guard layer. The handle takes its key ONCE, so a caller
+    that mutates the argument dict across the tool `await` -- which
+    `agent_core/workers/risk_pool.py:499-500` does, in place and with no
+    copy, for every artifact-producing tool -- still gets a guard that
+    counts.
+
+    The loop below is the row's own measurement: eight identical calls,
+    injecting between `should_run` and `record` exactly as the library does.
+    Pre-fix this never once returned False.
+    """
+    from pare.repeat_guard import RepeatGuard
+
+    guard = RepeatGuard()
+    blocked_at = None
+    for i in range(8):
+        args = {"duration_s": 5}            # fresh dict per call, as the wire gives
+        d = guard.dispatch("console_capture", args)
+        if not d.should_run():
+            blocked_at = i
+            break
+        args["project_slug"] = "proj-abc123"          # risk_pool's injection
+        args["expected_drive_id"] = "2f1a9c6e-0000-4000-8000-000000000000"
+        d.record("0 bytes captured")
+
+    assert blocked_at is not None, (
+        "eight identical calls and the guard never blocked")
+    assert blocked_at <= guard.call_ceiling, (
+        f"blocked at call {blocked_at}, later than the ceiling "
+        f"{guard.call_ceiling}")
+
+
+def test_the_single_shot_form_is_the_one_that_cannot_survive_mutation():
+    """States the LIMIT of the fix, as a test rather than a comment, so it
+    cannot quietly stop being true.
+
+    `RepeatGuard.should_run(name, args)` and friends take the key when
+    called, which is correct for a caller whose dict is stable and WRONG
+    across a mutating dispatch. That is why `dispatch()` exists and why
+    `pare/agent.py` uses it. This test pins the hazard so that anyone who
+    later routes a mutating caller through the single-shot form sees a test
+    describing exactly what they just did, instead of a guard that silently
+    stops counting.
+    """
+    from pare.repeat_guard import RepeatGuard
+
+    guard = RepeatGuard()
+    for _ in range(8):
+        args = {"duration_s": 5}
+        assert guard.should_run("console_capture", args) is True
+        args["project_slug"] = "proj-abc123"
+        guard.record("console_capture", args, "0 bytes captured")
+
+    # Still True after eight calls: the pre-injection key is never written.
+    assert guard.should_run("console_capture", {"duration_s": 5}) is True
+    # And the post-injection key is the one that accumulated.
+    post = {"duration_s": 5, "project_slug": "proj-abc123"}
+    assert guard.should_run("console_capture", post) is False

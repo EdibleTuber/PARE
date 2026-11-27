@@ -755,7 +755,22 @@ class PareAgent(Agent):
                                         yield message
                                     return
                         yield ToolProgressMessage(tool=tc.name, arguments=tc.arguments)
-                        if guard.should_run(tc.name, tc.arguments):
+                        # ONE handle for this dispatch, keyed on the
+                        # arguments as they are NOW. `tool_executor.run`
+                        # below mutates this very dict for an
+                        # artifact-producing tool -- risk_pool.py:499-500
+                        # writes `project_slug` and `expected_drive_id` into
+                        # the caller's object with no copy -- so re-deriving
+                        # the key per guard call derived a DIFFERENT key
+                        # after the await than before it. `should_run`
+                        # missed on the pre-injection key, `record` stored
+                        # under the post-injection one, the pre-injection
+                        # key was never written, and both hard-block
+                        # triggers were therefore unreachable for every
+                        # artifact tool. The soft note still fired, which is
+                        # what made it look alive.
+                        dispatch = guard.dispatch(tc.name, tc.arguments)
+                        if dispatch.should_run():
                             try:
                                 result = await self.tool_executor.run(
                                     tc.name, tc.arguments, ctx)
@@ -780,7 +795,7 @@ class PareAgent(Agent):
                             # one line they need to tell a dead host from a
                             # quiet one.
                             raw_result = result
-                            result = guard.record(tc.name, tc.arguments, result)
+                            result = dispatch.record(result)
                             if tc.name in POLL_TOOLS:
                                 if is_worker_failure(raw_result):
                                     poll_failures[tc.name] = poll_failures.get(tc.name, 0) + 1
@@ -807,15 +822,15 @@ class PareAgent(Agent):
                         else:
                             # Identical call already returned the same result too many
                             # times this turn — short-circuit instead of re-running.
-                            if tc.name not in POLL_TOOLS and guard.tripped(tc.name, tc.arguments):
+                            if tc.name not in POLL_TOOLS and dispatch.tripped():
                                 pat = str((tc.arguments or {}).get("pattern", ""))
-                                total, last_result = guard.entry(tc.name, tc.arguments) or (0, "")
+                                total, last_result = dispatch.entry() or (0, "")
                                 q = spin_question(tc.name, tc.arguments, total, last_result,
                                                   name_searches.get(pat, set()))
                                 for message in _settle_and_handback(q, done_ids):
                                     yield message
                                 return
-                            result = guard.blocked(tc.name, tc.arguments)
+                            result = dispatch.blocked()
                         conv.add_tool_result(tc.id, result)
                         done_ids.add(tc.id)
                         # RiskAwareToolPool._execute_and_audit lands a
