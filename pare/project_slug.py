@@ -109,6 +109,27 @@ def read_or_create_slug(pare_dir: Path | str) -> str:
     return slug
 
 
+def read_slug(pare_dir: Path | str) -> str:
+    """The project's slug, WITHOUT creating anything. Pure with respect to
+    the filesystem: the stored slug if one is there, else the derived one.
+
+    For reporting paths -- a status field, a heartbeat -- where
+    `read_or_create_slug`'s write is a side effect the caller must not have.
+    W27 is what happens without this: `_active_slug`, a read-shaped
+    accessor, created `<dir>/project` merely by being evaluated.
+
+    NOT simply `derive_slug`, which is what W27's row suggested. A project
+    may hold a HAND-CHOSEN slug in its `project` file, and `derive_slug`
+    would ignore it and report a different name from the workbench the
+    operator has been reading. Reporting the wrong project is the defect
+    W27 is about, so the fix must not reintroduce a quieter version of it.
+    The stored value stays authoritative; only the WRITE is dropped.
+    """
+    pare_dir = Path(pare_dir)
+    stored = _read_stored(pare_dir / _SLUG_FILE)
+    return stored if stored is not None else derive_slug(pare_dir.parent)
+
+
 def _read_stored(slug_path: Path) -> str | None:
     """The stored slug, or None if the file is absent. Raises if it is invalid."""
     try:

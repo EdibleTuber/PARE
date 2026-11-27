@@ -330,9 +330,24 @@ class PareAgent(Agent):
         db_path = getattr(stores, "last_db_path", None) if stores else None
         if db_path is None:
             return None
+        # `last_db_path` alone cannot answer this. With no marker found,
+        # `resolve_capture_db` still returns a real path --
+        # `<xdg_state>/captures/<channel>.db` -- and the manager records it
+        # like any other, so a non-None path does NOT mean a project was
+        # served. Reading the path and not the flag is what made this
+        # accessor report `state-<hash>`, a plausible-looking project named
+        # after PARE's own state directory, identically for every
+        # non-project channel.
+        if not getattr(stores, "last_db_is_project", False):
+            return None
         try:
-            from pare.project_slug import read_or_create_slug
-            return read_or_create_slug(Path(db_path).parent)
+            # read_slug, NOT read_or_create_slug: this is a reporting path,
+            # and the create half wrote `<dir>/project` to disk merely
+            # because the accessor was evaluated. Not derive_slug either --
+            # a hand-chosen stored slug must still win, or this would report
+            # a different project from the workbench the operator reads.
+            from pare.project_slug import read_slug
+            return read_slug(Path(db_path).parent)
         except Exception:
             return None
 
@@ -569,10 +584,39 @@ class PareAgent(Agent):
     ) -> AsyncIterator[object]:
         """Stream a reply, running tools when the model calls them.
 
-        Pure-yield: the daemon emits every yielded message. Risk gating and
-        operator approval happen transparently inside tool_executor.run ->
-        tool_pool.call_tool (the daemon's read loop resolves the approval
-        future while we're parked on the await). Ported from pal/agent.py.
+        Pure-yield: the daemon emits every yielded message.
+
+        GATING ON THIS PATH IS NOT UNIVERSAL, and which half a tool falls in
+        is decided by HOW IT WAS REGISTERED, not by its name:
+
+        - WORKER tools (registered by astartup()) are each wrapped in a
+          `_DynamicTool` whose own `run` goes through
+          `tool_pool.call_tool`. That is where risk evaluation, the
+          high/critical operator gate and the `AuditEntry` live; the
+          daemon's read loop resolves the approval future while we are
+          parked on the await.
+        - DECLARATIVE tools (the class-level `tools` list, plus whatever
+          `register_tools` adds for a configured backend) are dispatched by
+          `ToolExecutor.run`, which is a lookup and `await tool.run(...)`
+          and nothing else. No pool, therefore NO GATE AND NO AUDIT ROW.
+          One of them, `publish_finding`, performs mutating writes into an
+          external system on the model's instruction.
+
+        Whether declarative tools SHOULD be gated is a separate question,
+        and spec §4.10's enforcement point 3 plausibly settles it the other
+        way: it scopes HITL gates to operator-destructive operations, and
+        publishing a report is that tool's whole purpose. This docstring
+        says which half is which; it does not argue for a change.
+
+        Deliberately phrased by registration kind and without a count. The
+        previous version asserted gating happened "transparently inside
+        tool_executor.run -> tool_pool.call_tool" for everything, which was
+        false for every declarative tool, and the enforcement mechanism was
+        restated here rather than cited -- the restatement is what drifted.
+        A reviewer auditing PARE's tool safety read this, was told gating
+        was automatic, and stopped.
+
+        Ported from pal/agent.py.
         """
         with self._bind_store(ctx):
             cwd = getattr(ctx, "cwd", None)

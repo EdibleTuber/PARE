@@ -33,6 +33,12 @@ class CaptureStoreManager:
         self._cache: dict[Path, CaptureStore] = {}
         self._locks: dict[Path, IO[str]] = {}
         self.last_db_path: Path | None = None
+        # Recorded BESIDE last_db_path because the two are only meaningful
+        # together: a non-project fallback db is a perfectly real path, so a
+        # caller holding the path alone cannot tell whether a project was
+        # served. W27 is what that cost -- `_active_slug` read the path,
+        # found it non-None, and reported a project that did not exist.
+        self.last_db_is_project: bool = False
 
     def resolve_db_path(self, cwd: str | None, channel_id: str) -> Path:
         """Pure resolution of cwd -> db_path, with no I/O beyond the marker
@@ -58,6 +64,7 @@ class CaptureStoreManager:
         )
         db_path = Path(db_path).resolve()
         self.last_db_path = db_path
+        self.last_db_is_project = is_project
         cached = self._cache.get(db_path)
         if cached is not None:
             return cached
