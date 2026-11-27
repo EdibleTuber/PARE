@@ -157,8 +157,11 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/48-a-true-sentence-whose-referent-is-misreadable-is-filable-but.md` — a TRUE sentence whose referent is misreadable is filable, but only once the misreading is observed
 - `context/rules/49-when-a-finding-s-own-supporting-text-restates-the-thing-it-d.md` — when a finding's own supporting text restates the thing it denies, that is the tell
 - `context/rules/50-a-claim-quantified-over-a-set-is-settled-by-a-census-not-by-.md` — a claim quantified over a SET is settled by a census, not by one member of it
+- `context/rules/51-a-census-by-class-name-cannot-see-a-subclass-and-that-is-how.md` — a census by CLASS NAME cannot see a subclass, and that is how a discharged sweep stays wrong
+- `context/rules/52-put-the-oracle-at-the-layer-where-the-defect-lives-not-one-l.md` — put the oracle at the layer where the defect lives, not one layer upstream of it
+- `context/rules/53-a-brief-that-withholds-the-tests-must-also-forbid-findings-a.md` — a brief that withholds the tests must also forbid findings about test coverage
 
 ## Verified reports (per-file rulings; open on demand)
 
-82 reports in `docs/audit/qwen/verified/`. Open one only to
+83 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.

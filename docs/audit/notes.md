@@ -3284,3 +3284,53 @@ inference-server audit. This file is the handoff state for a fresh session.
   `qwen/verified/step4_test_baseline.1.verified.md`. Proof that the dependency
   bump is not implicated: a bare Textual 8.2.8 app enters `run_test()` in 0.01s
   in this same venv.
+
+## 2026-11-27 — FIX PHASE: the five High X-findings
+
+**First phase of this audit to change product code.** Three rounds, one commit
+each: `f801c16` X7, `ec03c4b` X6+X5, `70d751f` X4+X1. The partition was the
+register's, not a convenience — X6's row states that X4 is a different sink
+needing its own fix, and the two turned out to need different remedies on
+different axes. Full working in `qwen/verified/fix-phase.1.verified.md`.
+
+Every regression test was verified FAILING pre-fix, and each round carries one
+test for the case the fix must KEEP, which passes before and after — so no
+round can be satisfied by blanking its sink.
+
+**Suite, and a correction to the recipe recorded above.** The entry above gives
+`PARE_WORKERS_YAML_PATH=/dev/null`. Use an ABSENT PATH and leave
+`PARE_TUI_HARDWARE_ENDPOINT` UNSET — that is the suite's own recipe
+(`tests/test_tui_approval.py:123-124`). Pointing
+`PARE_TUI_HARDWARE_ENDPOINT` at a harmless-looking dead port is WORSE than
+leaving the bench unreachable: `hardware_endpoint` (`app.py:142-144`) takes any
+non-empty value as the operator's explicit choice, so a dead one makes
+`McpConsoleSource.start` wait on `self._ready` forever (A3). Measured this
+session: that mistake turned a 75-second suite into a 15-minute timeout, and
+because the run was piped through `tail -30` the SIGTERM left ZERO diagnostic
+output — both halves of this repo's own "never filter diagnostic output before
+you have read it once" rule, in one command.
+
+With the correct environment: 2 failed, 670+ passed. Both failures are
+pre-existing `ModuleNotFoundError: No module named 'pare_frida_mcp'` in
+`tests/test_risk_overrides_coverage.py`, whose `_WORKERS_YAML` is a HARDCODED
+path, so no env var affects them. Confirmed pre-existing by stashing the fix
+and re-running: the same two and nothing else.
+`test_pane_poller_keeps_making_progress_while_modal_is_open` is LOAD-sensitive
+— it failed only in runs made while an `opencode` dispatch was active, and
+passed 3/3 in isolation, in the unloaded post-fix run, and in the pre-fix
+baseline. Isolation measured first, per rule 10.
+
+**Two sinks found during the phase, measured, NOT fixed, escalated to the
+owner** — both falsify the SINK INVENTORY's "No other Rich/Textual display sink
+exists in `pare/`", which is now struck in `findings.md`: the in-progress reply
+`Markdown(id="live-reply")` (`app.py:465`), fed raw from `self._turn.live`
+(`:846`); and `StatusBar` (`widgets/statusbar.py:28`), a `Static` SUBCLASS that
+a `Static(` grep cannot see, which additionally has a LIVE non-security defect
+— `[fake cursor=0]` parses as a markup tag and is CONSUMED, so pane health and
+the `fake` safety marker never reach the operator's screen.
+
+**One dispatch:** FIX-1-2, `reviewer-egpu`, 1126s, exit 0. It could not break
+either invariant. Four of its six findings refuted, one refuted on its premise
+(it invented `Text.meta`), one re-framed; its one new fact was the `_HOST_RE`
+citation, now on X7's row. Its two [High] findings were both "there is no
+regression test", about tests the brief had deliberately withheld — new rule 53.
