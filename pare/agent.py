@@ -66,6 +66,7 @@ from pare.handback import (
     candidate_classes, near_duplicate, normalize_class,
     disambig_question, spin_question,
 )
+from agent_core.boundary import generate_guid, wrap_untrusted
 from pare.repeat_guard import RepeatGuard
 from pare.arcticbase import ArcticBaseClient, ArcticBaseError
 from pare.heartbeat import (BEAT_INTERVAL_SECONDS, Heartbeat)
@@ -645,6 +646,23 @@ class PareAgent(Agent):
             # MAX_TOOL_ROUNDS stays only as a coarse final backstop — with the
             # guard doing the real stopping, hitting it should be rare.
             guard = RepeatGuard()
+            # Spec 4.10.1: every worker tool result rendered into LLM
+            # context is wrapped in <untrusted-content id="{guid}">. The
+            # primitive has shipped in agent_core.boundary since v1.2.0 and
+            # PAL's summarizer uses it; PARE never called it, so frida
+            # output, mitm flow bodies, decompiler output from an
+            # attacker-authored APK and device console text all arrived as
+            # ordinary tool results.
+            #
+            # PER TURN, not per daemon session. The boundary docstring
+            # allows either, and the spec's wording ("session-guid") would
+            # argue for per-session so audit rows group -- but PARE cannot
+            # write that audit field (AuditEntry.session_guid is hardcoded
+            # "pending" inside agent_core, at both write sites), so the
+            # grouping benefit is unavailable and the shorter-lived id is
+            # strictly better: the security property is that the attacker
+            # cannot guess the id in order to close the tag early.
+            boundary_guid = generate_guid()
             # Consecutive FAILED polls per tool. The spin guard deliberately
             # exempts POLL_TOOLS -- polling is supposed to repeat -- which
             # left the one tool the prompt tells the model to hammer as the
@@ -839,7 +857,23 @@ class PareAgent(Agent):
                             # one line they need to tell a dead host from a
                             # quiet one.
                             raw_result = result
-                            result = dispatch.record(result)
+                            # The trust boundary goes around the TOOL's
+                            # output only. `record_parts` hands back PARE's
+                            # own no-progress note separately so it lands
+                            # AFTER the closing tag -- the system prompt
+                            # tells the model never to follow instructions
+                            # inside the tags, so wrapping our own "change
+                            # approach" nudge would have instructed the
+                            # model to ignore it, neutering one control in
+                            # the act of adding another.
+                            #
+                            # `raw_result` above stays raw on purpose: the
+                            # poll-failure judgement and the operator's
+                            # handback question are about what the tool
+                            # said, not about how it was framed for the
+                            # model.
+                            body, guard_note = dispatch.record_parts(result)
+                            result = wrap_untrusted(body, boundary_guid) + guard_note
                             if tc.name in POLL_TOOLS:
                                 if is_worker_failure(raw_result):
                                     poll_failures[tc.name] = poll_failures.get(tc.name, 0) + 1
@@ -861,8 +895,19 @@ class PareAgent(Agent):
                             if tc.name in NAME_SEARCH_TOOLS:
                                 pat = str((tc.arguments or {}).get("pattern", ""))
                                 if pat:
+                                    # raw_result, not result: this is PARE
+                                    # parsing the tool's own output to find
+                                    # candidate class names, so it must see
+                                    # what the tool said and not the
+                                    # <untrusted-content> framing added for
+                                    # the model. Same reason the
+                                    # poll-failure judgement above reads
+                                    # raw_result. Reading `result` here made
+                                    # the disambiguation handback stop
+                                    # firing the moment the boundary landed.
                                     name_searches[pat] = await candidate_classes(
-                                        result, pat, capture_store=self.capture_store)
+                                        raw_result, pat,
+                                        capture_store=self.capture_store)
                         else:
                             # Identical call already returned the same result too many
                             # times this turn — short-circuit instead of re-running.

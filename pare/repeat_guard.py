@@ -80,11 +80,30 @@ class _Dispatch:
         """Record a real tool result and return it -- appending a
         no-progress note once the identical (call, result) pair recurs past
         soft_after."""
+        body, note = self.record_parts(result)
+        return body + note
+
+    def record_parts(self, result: str) -> tuple[str, str]:
+        """`record`, but with the tool's own output and PARE's no-progress
+        note returned SEPARATELY.
+
+        Exists because the caller has to put a trust boundary between them.
+        Worker output is wrapped in `<untrusted-content id=...>` and the
+        system prompt tells the model never to follow instructions found
+        inside those tags -- so PARE's own "change approach" nudge must land
+        OUTSIDE the closing tag, or adding the boundary would instruct the
+        model to ignore the guard. Returning the two halves is what lets the
+        caller assemble them in that order.
+
+        What is STORED is the raw result, not the wrapped form: the progress
+        comparison and the operator's spin question both want the tool's own
+        text.
+        """
         guard = self._guard
         entry = guard._seen.get(self._sig)
         if entry is None:
             guard._seen[self._sig] = _Entry(result=result, count=1, total=1)
-            return result
+            return result, ""
         entry.total += 1
         if result != entry.result:
             # Progress: the call returned something new -- reset the streak
@@ -92,12 +111,12 @@ class _Dispatch:
             # still bites).
             entry.result = result
             entry.count = 1
-            return result
+            return result, ""
         entry.count += 1
         if entry.count > guard.soft_after and isinstance(result, str):
-            return result + guard._note(
+            return result, guard._note(
                 self._name, entry.count, entry.total, blocked=False)
-        return result
+        return result, ""
 
     def blocked(self) -> str:
         """Synthetic result returned in place of a short-circuited call (one
