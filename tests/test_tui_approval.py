@@ -289,9 +289,24 @@ async def test_approve_once_sends_approved_response_with_once_scope():
 
 @pytest.mark.asyncio
 async def test_arguments_are_rendered_through_clip_args_not_raw():
-    """Escape bytes in a request argument must not reach the rendered output
-    raw -- the modal must render arguments through clip_args, exactly as the
-    CLI does (agent_core/adapters/cli.py:31-46)."""
+    """The modal must render arguments through clip_args, exactly as the CLI
+    does (agent_core/adapters/cli.py:31-46), rather than
+    str(request.arguments).
+
+    SCOPE, and it is narrower than the name suggests. This asserts on
+    `Static.content` -- the SOURCE string -- and compares it to
+    `clip_args(dangerous_arguments)`, the same function that built it. With
+    respect to markup that is true by construction, and the payload's
+    ESC/BEL leaves the literal text `[31m`, which is not a valid Rich tag,
+    so nothing is interpreted and nothing would be detected if it were.
+
+    So this test is VACUOUS for X1/X4 and must not be cited as coverage for
+    them. It still earns its place: it kills the mutant that renders
+    `str(request.arguments)` directly. What it cannot see -- the renderer
+    being handed a LANGUAGE, and raw bytes in the title -- is covered by
+    tests/test_tui_approval_escapes.py, which asserts on the RENDERED
+    visual and on each axis separately.
+    """
     app = _make_app()
     dangerous_arguments = {"payload": "abc\x1b[31mRED\x1b[0mdef\x07"}
     request = _make_request(arguments=dangerous_arguments)

@@ -24,7 +24,7 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, Static
 
-from pare.tui.sanitize import clip_args
+from pare.tui.sanitize import clip_args, for_display_text
 
 
 class ApprovalModal(ModalScreen[ToolApprovalResponseMessage]):
@@ -84,19 +84,49 @@ class ApprovalModal(ModalScreen[ToolApprovalResponseMessage]):
     def compose(self) -> ComposeResult:
         request = self.request
         with Vertical(id="approval-dialog"):
+            # EVERY Static here is markup=False, and that is a property of
+            # the modal rather than of these three lines: `Static`'s markup
+            # default is True, which makes `[conceal]`/`[/conceal]` and
+            # `[link=...]` a LANGUAGE THE RENDERER EXECUTES, and a byte
+            # filter cannot defend a sink that interprets its output as a
+            # language. Nothing in this modal needs markup -- every bit of
+            # its styling comes from CSS -- so the whole axis is closed
+            # here, and any Static added later must keep markup=False too.
+            #
+            # The title ALSO needs the byte filter, and the two are
+            # independent: markup=False leaves raw ESC untouched (rich's own
+            # strip_control_codes covers only BEL, BS, VT, FF and CR), while
+            # `_UNSAFE` does not touch `[` or `]`. `worker` and `tool` arrive
+            # from a worker's MCP tools/list response and no charset
+            # validation on tool names exists anywhere in agent_core, so this
+            # line is the first thing between a remote name and the operator
+            # reading WHICH TOOL they are approving.
             yield Static(
-                f"Approval required: {request.worker}.{request.tool}",
+                f"Approval required: {for_display_text(request.worker)}"
+                f".{for_display_text(request.tool)}",
                 id="approval-title",
+                markup=False,
             )
+            # The tiers are not attacker-reachable -- resolve_declared_tier
+            # (agent_core/workers/risk.py:28) returns only a member of
+            # _VALID_TIERS, the worker floor, or "high" -- so this carries
+            # markup=False for the property above, not for a live vector.
             yield Static(
                 f"declared={request.declared_tier}  effective={request.effective_tier}",
                 id="approval-tiers",
+                markup=False,
             )
             # Tool arguments carry attacker-influenced bytes (brief
             # requirement 3) -- always render through clip_args, exactly as
             # the CLI does (agent_core/adapters/cli.py:31-46), never
-            # str(request.arguments) directly.
-            yield Static(clip_args(request.arguments), id="approval-args")
+            # str(request.arguments) directly. clip_args closes the BYTE
+            # axis here; markup=False above closes the other one, which
+            # clip_args never could -- escaping inside clip_args would be
+            # the wrong place, because widgets/transcript.py:56 renders its
+            # output into a markup=False RichLog where the escapes would
+            # show up as literal noise.
+            yield Static(clip_args(request.arguments), id="approval-args",
+                         markup=False)
             yield Input(
                 placeholder="justification (required for critical)",
                 id="approval-justification",
