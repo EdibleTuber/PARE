@@ -14,7 +14,18 @@ def _clip(value: str, width: int) -> str:
 def render_table(rows: list[dict], max_width: int = 100) -> str:
     if not rows:
         return "(no rows)"
-    cols = list(rows[0].keys())
+    # EVERY row's keys, not just the first row's. Taking `rows[0].keys()`
+    # dropped any key absent from the first row with no error and no marker,
+    # and the omission is SILENT -- the operator sees a complete-looking
+    # table. It is also influenceable: the party supplying the rows chooses
+    # their order, so it could decide which columns exist by controlling
+    # which row lands first.
+    #
+    # `dict.fromkeys` is what makes this deterministic, which this module's
+    # docstring promises: it keeps first-appearance order, where a set would
+    # not. `cell` below already reads `r.get(c, "")`, so a row missing a
+    # column renders blank and stays aligned.
+    cols = list(dict.fromkeys(key for row in rows for key in row))
     cell = {c: [str(r.get(c, "")) for r in rows] for c in cols}
     # Natural width per column, then shrink the widest until the line fits.
     widths = {c: max(len(c), *(len(v) for v in cell[c])) for c in cols}

@@ -69,3 +69,50 @@ async def test_snapshot_renders_real_frida_envelope_as_rows():
     assert "init" in text and "zygote" in text
     assert "pid" in text                 # process columns, not envelope keys
     assert "summary" not in text.split("\n")[0]  # header is not the envelope
+
+
+@pytest.mark.asyncio
+async def test_snapshot_renders_a_capture_whose_body_is_not_json():
+    """Q4 regression. The capture layer DELIBERATELY STORES NON-JSON BODIES:
+    `agent_core/capture/layer.py` does `text = stringify_result(result)`,
+    which concatenates the MCP result's text blocks and does not produce
+    JSON, then wraps its own parse in
+    `except (ValueError, TypeError, RecursionError): value = text` and
+    stores `body=text` -- the RAW text. Error results are stored and never
+    stubbed, and those are plain text, so this is a routine class of
+    capture, not an edge case.
+
+    `/snapshot <ref>` on one of them raised `JSONDecodeError`. The daemon
+    catches it, so the operator saw `"JSONDecodeError: ..."` instead of the
+    capture -- no crash and no data loss, the body being intact in the
+    store, but the viewer whose stated purpose is a "complete,
+    deterministic" view failed for exactly the class the storage layer went
+    out of its way to support.
+
+    Driven through the public `run()` rather than `_render` directly: the
+    defect is reached by an ordinary operator action, and `run()` is where
+    the body comes back out of a real store.
+    """
+    s = CaptureStore.open_memory()
+    await s.write(CaptureRecord(
+        worker="frida", tool="frida_list", session_id=None, launch_ts=1.0,
+        summary="error", body="ERROR: device not found", rows=1, addrs=[]))
+
+    out = await _collect(Snapshot().run("", _Ctx(_Agent(s))))
+    text = out[0].text
+
+    assert "JSONDecodeError" not in text, (
+        f"the viewer still reports a parse failure: {text!r}")
+    assert "device not found" in text, (
+        "the stored text must be SHOWN, not merely not-crashed-on: "
+        f"{text!r}")
+
+
+@pytest.mark.asyncio
+async def test_a_non_json_body_is_not_mistaken_for_a_json_one():
+    """The other side of Q4, so the fix cannot be "treat everything as
+    text". A JSON body must still be unwrapped into columns."""
+    out = await _collect(Snapshot().run("", _Ctx(_Agent(await _store()))))
+    text = out[0].text
+    assert "pid" in text and "zygote" in text
+    assert "· 2 rows" in text
