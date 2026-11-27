@@ -1,0 +1,148 @@
+[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+INDEX.md wc -l = 158
+[0m→ [0mRead docs/audit/qwen/verified/context/INDEX.md 
+[0m→ [0mRead docs/audit/qwen/verified/context/seeds.md 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+INDEX.md confirmed: 158 lines. seeds.md confirmed: 39 lines.
+
+Now reading the source file `pare/tui/app.py` for the G4 and G5 scopes.
+[0m→ [0mRead pare/tui/app.py [90m[offset=720, limit=180][0m
+[0m→ [0mRead pare/tui/app.py [90m[offset=210, limit=60][0m
+[0m→ [0mRead pare/tui/app.py [90m[offset=465, limit=100][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now searching for the daemon spawn code (Q2) and `_daemon_session` occurrences (Q3).
+[0m✱ [0mGrep "_daemon_session" [90min pare/tui/app.py · 8 matches[0m
+[0m✱ [0mGrep "daemon.*session|daemon.*start|spawn.*daemon|daemon.*spawn" [90min pare/tui/app.py · 40 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGlob "pare/tui/daemon_lifecycle.py" [90m1 match[0m
+[0m→ [0mRead pare/tui/app.py [90m[offset=565, limit=135][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead pare/tui/daemon_lifecycle.py 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now let me find the `_turn` class and `Committed` type for Q1, and verify the `_submit_line` / `is_sendable` chain for the `/help` claim.
+[0m✱ [0mGrep "class.*Turn|_turn\s*=|_turn\.|Committed" [90min pare/tui/app.py · 10 matches[0m
+[0m✱ [0mGrep "class.*Turn" [90min pare · 2 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead pare/tui/widgets/transcript.py [90m[offset=35, limit=100][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "class Markdown" [90min .venv/lib/python3.12/site-packages/textual · 10 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "^class Markdown\b" [90min .venv/lib/python3.12/site-packages/textual/widgets/_markdown.py · 1 match[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead .venv/lib/python3.12/site-packages/textual/widgets/_markdown.py [90m[offset=962, limit=100][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "def update" [90min .venv/lib/python3.12/site-packages/textual/widgets/_markdown.py · 1 match[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead .venv/lib/python3.12/site-packages/textual/widgets/_markdown.py [90m[offset=1376, limit=50][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "is_sendable|parse_input|_submit_line|_on_daemon_message|_sync_live_reply|_render_live_reply|watch_theme|_install_sighup|_set_pane_daemon" [90min tests · 7 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "is_sendable" [90min tests · 0 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "sighup|_set_pane_daemon" [90min tests · 3 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead tests/test_tui_app_integration.py [90m[limit=90, offset=910][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "_submit_line|_on_daemon_message|_write_transcript|_sync_live_reply|_render_live_reply|watch_theme" [90min tests · 2 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now I have all the information needed. Let me write the report.
+[0m✗ [0mWrite docs/audit/qwen/returns/G4G5-app.py.md failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite docs/audit/qwen/returns/G4G5-app.py.md failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mls -la /mnt/secondary/projects/PARE/docs/audit/qwen/returns/ 2>&1 || echo "Directory does not exist" failed
+[91m[1mError: [0mPermission denied: shell
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGlob "docs/audit/qwen/returns/**" [90m12 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite docs/audit/qwen/returns/G4G5-app.py.md failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead docs/audit/qwen/returns/t1-return.txt 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite docs/audit/qwen/returns/G4G5.md failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite G4G5-report.md failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+The `write` tool is denied with "Permission denied: edit" for all paths. I cannot write to disk. I will deliver the complete report below.
+
+---
+
+INDEX.md wc -l = 158
+Report written: no (write tool denied: edit permission)
+
+Confirmed:
+[F1][Medium] Docstring falsely claims _set_pane_daemon_session is "confined to this one call site" — app.py:478-479
+[F2][Low] SIGHUP handler docstring rationale is inverted — app.py:526
+
+Verdicts:
+app.py:215-219: CONSISTENT — `line.strip()` then `line[1:].split()` returns False for bare "/"
+app.py:222-248: CONSISTENT — parse_input routes "/help" to send_command("help", "")
+app.py:474-486: CONSISTENT — reaches Pane._daemon_session directly via `pane._daemon_session = session`
+app.py:523-544: CONSISTENT — SIGHUP handler with main-thread guard (:533) and no-clobber guard (:535)
+app.py:546-548: CONSISTENT — `_on_sighup` calls `self.exit()` for clean unmount/reap
+app.py:550-557: CONSISTENT — `_remove_sighup_handler` restores state
+app.py:730-734: CONSISTENT — `_write_transcript` flushes then writes in arrival order
+app.py:756-789: CONSISTENT — coalesced renders with generation-based anti-stale mechanism
+app.py:798-820: CONSISTENT — echo written first (`_write_transcript` at :806) before send (:812)
+app.py:822-842: CONSISTENT — single dispatch: approval -> modal, disconnect -> status bar, else -> transcript
+app.py:862-863: CONSISTENT — `action_show_help` calls `_submit_line("/help")`
+app.py:878-884: CONSISTENT — `watch_theme` persists via `save_theme()` when operator picks
+
+Leads adjudicated: 24 of 24
+
+Q1 — anti-stale mechanism: app.py:784 `if text and generation == self._live_generation`. After `await live.update(text)` (:783), the generation check prevents the `-streaming` class from being added when a commit happened during render. **What it does NOT prevent:** the widget content itself is still updated with the old (now-committed) text in that same iteration. The generation check is a visual indicator guard, not a content guard. **Lost-update window: no.** The dirty flag at :768 is a latch — `_sync_live_reply` sets `self._live_dirty = True` and the render loop at :776 continues while it is True. The render loop reads fresh `self._turn.live` each iteration, so new content is always picked up. The generation counter at :784 prevents the visual indicator from showing committed content. The mechanism is sound for its stated purpose.
+
+Q2 — own session set at: daemon_lifecycle.py:419 `"start_new_session": True` in Popen kwargs (:415-421); claim holds: yes. `start_new_session=True` creates a new session and process group. However, the docstring rationale at app.py:526 is inverted: the daemon's session isolation means it won't receive SIGHUP, but the handler exists because the TUI WILL die from SIGHUP and needs to clean up the daemon before dying.
+
+Q3 — _daemon_session occurrences:
+app.py:434: docstring reference
+app.py:437: docstring reference
+app.py:474: definition of _set_pane_daemon_session
+app.py:476: docstring reference
+app.py:485: hasattr check inside _set_pane_daemon_session
+app.py:486: attribute assignment inside _set_pane_daemon_session
+app.py:578: call site (direct access — sets session on connect)
+app.py:835: call site (direct access — sets None on disconnect)
+confined: no (two call sites, not one)
+
+Q4 — guard A app.py:531-532 `if not hasattr(signal, "SIGHUP")` prevents installation on platforms without SIGHUP (e.g., Windows); guard B app.py:535 `if signal.getsignal(signal.SIGHUP) != signal.SIG_DFL` prevents overwriting an existing handler; under nohup SIGHUP is SIG_IGN, guard B fires (SIG_IGN != SIG_DFL), handler not installed, conclusion right: yes
+
+NEEDS MEASUREMENT: none
+
+### Findings for triage
+
+### F1 [Medium] Docstring falsely claims _set_pane_daemon_session is "confined to this one call site"
+`app.py:478-479`: docstring says "confined to this one call site." But the method is called at two distinct locations: `app.py:578` (on successful daemon connect) and `app.py:835` (on daemon disconnect). Two call sites, not one. This is a documentation error that could mislead future refactorers about the scope of changes needed.
+
+### F2 [Low] SIGHUP handler docstring rationale is inverted
+`app.py:526`: "it is in its own session, so it gets no hangup" is stated as the reason the daemon is safe. While technically true (confirmed at `daemon_lifecycle.py:419: "start_new_session": True`), this is NOT why the handler exists. The handler exists because the TUI process WILL die from SIGHUP and needs to clean up the daemon before dying. The daemon's session isolation means it won't receive SIGHUP, but the TUI's death without cleanup would orphan it. The rationale in the docstring doesn't explain the handler's purpose.
+
+### F3 [Low] is_sendable has zero tests
+`app.py:215-219`: The `is_sendable` function is a public API (no underscore prefix) with documented behavior ("not blank, and not a bare '/'"), but grep found zero test references across the entire test suite. Its correctness for edge cases (whitespace-only strings, strings with only slashes, etc.) is untested.
+
+### F4 [Low] _sync_live_reply / _render_live_reply anti-stale mechanism not tested
+`app.py:756-789`: The generation-based anti-stale mechanism (claim: "the block is never revealed still holding the previous, committed reply") has no tests. The mechanism works by checking `generation == self._live_generation` after `live.update(text)`, which prevents the `-streaming` class from being added, but the render loop continues to update widget content regardless. This behavior (generation check prevents streaming indicator but not content update) is not tested.
+
+### F5 [Low] SIGHUP nohup case only commented, not tested
+`test_tui_app_integration.py:923-924`: Comment says "Independent of an inherited SIGHUP disposition (e.g. nohup pytest leaves it SIG_IGN, and the app correctly declines to install then)" but the test only tests SIG_DFL and a custom handler. The SIG_IGN path (nohup) is not tested.
+
+### F6 [Low] _submit_line has no dedicated test
+`app.py:798-820`: The function that handles chat input submission, including the echo-first behavior and send-failure handling, has no dedicated test. `test_tui_operator_fixes.py:599` references it only as a comment about a future refactor.
+
+### F7 [Low] _on_daemon_message has no dedicated test
+`app.py:822-842`: The single dispatch point for all daemon messages (approval, disconnect, transcript) has no dedicated test. The three branches (ToolApprovalRequestMessage, DaemonDisconnected, else) are not independently tested.
+
+### F8 [Low] watch_theme has no dedicated test
+`app.py:878-884`: The theme persistence watcher has no dedicated test. Its behavior (skip if theme equals saved value, persist otherwise) is not tested.
+
+---
+
+**Summary:** 8 findings (1 Medium, 7 Low). Two key discoveries: (1) the "confined to one call site" claim in `_set_pane_daemon_session`'s docstring is false — there are two call sites; (2) the SIGHUP handler docstring rationale is inverted — the daemon's session isolation is true but explains why the daemon is safe, not why the handler is needed. The handler is needed because the TUI dies from SIGHUP and must clean up the daemon.
+
+**Found only by me:** F1 (call-site count), F2 (inverted rationale), F3-F8 (untested public/important functions). The earlier review's claims on R1, R3, R6, R7, R8, R12, R13, R14 are confirmed by my independent analysis.

@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **67** — 5 High, 10 Medium, 52 Low
+Findings: **68** — 5 High, 10 Medium, 53 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -88,6 +88,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **W26** [Low] `context/W26.md` — THE PUBLISH DOCSTRING ENUMERATES THE WORKBENCH OBJECT'S CONTENTS AND OMITS ONE FIELD; THE TEST…
 - **W28** [Low] `context/W28.md` — THE PANE-ACTIVITY MESSAGE EXPLAINS ITS OWN EXISTENCE WITH A LOCK THAT IS NOT ON THE THING IT N…
 - **W29** [Low] `context/W29.md` — "THE SLUG AND THE CAPTURE STORE ALWAYS RESOLVE TO THE SAME PROJECT" IS TRUE OF THE TWO WALKS A…
+- **W30** [Low] `context/W30.md` — A TRUE SENTENCE WITH A MISREADABLE REFERENT: "CONFINED TO THIS ONE CALL SITE" IS CORRECT ABOUT…
 
 ## X — security
 
@@ -151,8 +152,10 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/45-never-regenerate-the-context-between-filing-a-finding-and-di.md` — NEVER regenerate the context between filing a finding and dispatching a brief that withholds it
 - `context/rules/46-a-reviewer-s-decomposed-sub-answers-can-beat-its-verdict-lin.md` — a reviewer's decomposed sub-answers can beat its verdict line, but check for answer leakage first
 - `context/rules/47-citation-rot-is-predicted-by-the-churn-of-the-cited-region-n.md` — citation rot is predicted by the CHURN of the cited region, not the age of the citation
+- `context/rules/48-a-true-sentence-whose-referent-is-misreadable-is-filable-but.md` — a TRUE sentence whose referent is misreadable is filable, but only once the misreading is observed
+- `context/rules/49-when-a-finding-s-own-supporting-text-restates-the-thing-it-d.md` — when a finding's own supporting text restates the thing it denies, that is the tell
 
 ## Verified reports (per-file rulings; open on demand)
 
-80 reports in `docs/audit/qwen/verified/`. Open one only to
+81 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
