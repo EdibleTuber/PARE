@@ -31,11 +31,47 @@ _CALL_CEILING = 5   # total identical *calls* per turn, regardless of result, be
 
 
 def _signature(name: str, arguments: object) -> str:
-    """Stable key for a (tool, arguments) pair, independent of dict key order."""
+    """Stable key for a (tool, arguments) pair, independent of dict key order.
+
+    The exception tuple matches the one `agent_core/capture/layer.py` uses
+    around its own `json` call, and for the same reason: this must be TOTAL.
+    A key function that raises takes the guard out entirely -- no entry is
+    stored, so every later identical call misses and nothing is ever
+    blocked. `RecursionError` is in the tuple because `json.dumps` raises it
+    past about 10000 levels of nesting (measured: fine at 5000, raises at
+    20000). It is NOT reachable through the wire path -- the model's
+    arguments are produced by `json.loads`, which hits the same limit first,
+    so there is no depth that both survives parsing and breaks this -- but a
+    key function has no business being the thing that fails.
+
+    `default=str` means two DISTINCT unserialisable objects whose `__str__`
+    agrees collide on one key, which would block a genuinely different call.
+    Measured real, and left alone deliberately: `repr` would embed object
+    identity, so two equal-but-distinct argument objects would never match
+    and the guard would stop blocking real repeats -- the worse failure of
+    the two. Unreachable either way, because tool arguments arrive as parsed
+    JSON and are therefore always plain primitives, never objects needing
+    `default`.
+    """
     try:
         args = json.dumps(arguments, sort_keys=True, default=str)
-    except (TypeError, ValueError):
-        args = repr(arguments)
+    except (TypeError, ValueError, RecursionError):
+        try:
+            # The fallback needs its OWN guard: `repr` recurses on a deeply
+            # nested structure just as `json.dumps` does, so catching
+            # RecursionError only around the dumps moved the raise here
+            # rather than removing it. Measured -- the first version of this
+            # fix failed its own totality test at this line.
+            args = repr(arguments)
+        except (TypeError, ValueError, RecursionError):
+            # Deliberately a CONSTANT, so every unkeyable argument set for
+            # one tool collides on one key. That direction is chosen: a
+            # collision makes the guard block a call it need not have, which
+            # is visible and recoverable because the model is told to change
+            # approach, whereas a unique-per-call fallback would make the
+            # guard silently stop blocking -- the exact failure O1 was.
+            # Degrade toward over-blocking, never toward not counting.
+            args = "<unkeyable>"
     return f"{name}\x00{args}"
 
 

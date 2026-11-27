@@ -7204,3 +7204,35 @@ real fact about the suite's shape, and only the inference is wrong.
     negation. When adjudicating, read the artefact the claim is ABOUT
     before weighing the argument — it is usually one command, and it ends
     the question without debate.
+
+57. **A one-word fix to a "make this function total" finding is almost
+    always incomplete, because the FALLBACK is a path out of the function
+    too.** `_signature` caught `(TypeError, ValueError)` around a
+    `json.dumps` and fell back to `repr`. Adding `RecursionError` to the
+    tuple looked like the whole fix; it moved the raise into the handler,
+    because `repr` recurses on a deeply nested structure exactly as
+    `json.dumps` does. Caught only by the totality test written in the same
+    breath as the fix. Enumerate every exit — the happy path, each handler,
+    and the handler's handler — before calling a function total.
+
+58. **For a guard or counter that cannot compute its key, choose the
+    failure DIRECTION explicitly and write it in the code.** A unique
+    per-call fallback makes the guard silently stop blocking; a constant
+    fallback makes it over-block. Over-blocking is visible and recoverable
+    (the caller is told why); not counting is silent and unbounded, and is
+    the defect O1 itself was. `_signature` now falls back to a constant
+    `"<unkeyable>"` with that reasoning in a comment. Generally: a
+    safety mechanism that cannot evaluate its input should degrade toward
+    acting, not toward abstaining — and the chosen direction belongs beside
+    the code, because the next person will otherwise "fix" the collision.
+
+59. **An unreachable finding still deserves a decision, and the decision is
+    usually about direction rather than about a fix.** Two reviewer findings
+    against `_signature` were both real mechanisms and both unreachable,
+    because tool arguments arrive as parsed JSON and the parser hits the
+    same limits first. Neither needed fixing on reachability grounds. One
+    was fixed anyway (totality), one deliberately NOT (the `default=str`
+    collision, because `repr` would trade over-blocking for under-counting
+    — the worse direction). What changed is that the function now has a
+    stated bias where it had none. Record the reasoning on the row, or the
+    next reader fixes the half that was left alone on purpose.

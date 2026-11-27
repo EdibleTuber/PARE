@@ -155,3 +155,41 @@ def test_the_single_shot_form_is_the_one_that_cannot_survive_mutation():
     # And the post-injection key is the one that accumulated.
     post = {"duration_s": 5, "project_slug": "proj-abc123"}
     assert guard.should_run("console_capture", post) is False
+
+
+def test_the_signature_function_is_total():
+    """A key function that raises removes the guard entirely: no entry is
+    stored, so every later identical call misses and nothing is ever
+    blocked. Found by the `o1` reviewer dispatch, whose stated reason was
+    wrong -- it argued `RecursionError` escapes because it is "a
+    BaseException, not an Exception subclass", and `RecursionError` IS an
+    `Exception` (RecursionError -> RuntimeError -> Exception) -- but the
+    narrow point survives: it is neither `TypeError` nor `ValueError`, so it
+    DID escape the old tuple.
+
+    NOT reachable through the wire path, and the test says so rather than
+    implying a live hole: the model's arguments are produced by
+    `json.loads`, which hits the same recursion limit first. Measured, 5000
+    levels serialises fine and 20000 raises in BOTH directions, so no depth
+    both survives parsing and breaks the key.
+    """
+    from pare.repeat_guard import RepeatGuard, _signature
+
+    deep = {"a": None}
+    for _ in range(20_000):
+        deep = {"n": deep}
+
+    sig = _signature("tool", deep)          # must not raise
+    assert sig.startswith("tool\x00")
+
+    # And the guard built on it still counts, which is the property that
+    # actually matters -- a raising key function silently disables blocking.
+    guard = RepeatGuard()
+    blocked_at = None
+    for i in range(8):
+        d = guard.dispatch("tool", deep)
+        if not d.should_run():
+            blocked_at = i
+            break
+        d.record("same")
+    assert blocked_at is not None, "a repeating call was never blocked"
