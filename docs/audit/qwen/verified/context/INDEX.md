@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **59** — 5 High, 8 Medium, 46 Low
+Findings: **60** — 5 High, 8 Medium, 47 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -80,6 +80,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **W20** [Low] `context/W20.md` — THE KIOSK INSTALL STEP POINTS AT A DIRECTORY NAMED AFTER THE HOST INSTEAD OF THE CHECKOUT, IN …
 - **W21** [Low] `context/W21.md` — THE SPEC'S AUDIT-ENTRY FIELD LIST IS PART UNBUILT AND PART SELF-CONTRADICTORY: ONE FIELD NAMES…
 - **W22** [Low] `context/W22.md` — A COMMENT CALLS A STATE "NOT REACHABLE TODAY" AND THE MECHANISM IT CITES DOES NOT ESTABLISH TH…
+- **W23** [Low] `context/W23.md` — A DOCSTRING NAMES "RECORDS VANISH WITH NO COUNTER BUMP AND NO MESSAGE" AS THE BUG IT FIXED, AN…
 
 ## X — security
 
@@ -133,8 +134,9 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/35-read-a-spec-s-exclusion-list-before-filing-a-mechanism-as-mi.md` — read a spec's exclusion list before filing a mechanism as missing
 - `context/rules/36-run-the-register-s-own-rules-against-the-register.md` — run the register's own rules against the register
 - `context/rules/37-never-tell-a-reviewer-a-readable-path-is-unreachable-and-say.md` — never tell a reviewer a readable path is unreachable, and say where to write
+- `context/rules/38-withhold-the-answer-and-ask-for-the-walk-when-you-already-kn.md` — withhold the answer and ask for the walk, when you already know
 
 ## Verified reports (per-file rulings; open on demand)
 
-71 reports in `docs/audit/qwen/verified/`. Open one only to
+72 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
