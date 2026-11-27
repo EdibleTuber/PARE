@@ -5,7 +5,7 @@ T4 of the agent.py recovery sub-audit produced the same synthesis error twice
 in one task, in two different registries, and the dispatch caught both.
 
 **Error 1.** W24 was filed saying PARE has "exactly three" declarative tools.
-There are **five**. `pare/agent.py:98` is a class-level
+There are **five**. `pare/agent.py:87` is a class-level
 `tools = [ReadVaultDoc, SearchCapture, ReadCapture]`, and `register_tools`
 (`:220-236`) appends two more conditionally — `StaticAnalyze` at `:230`,
 `PublishFinding` at `:235`. I read `register_tools`, because that is where the

@@ -43,7 +43,7 @@ subclasses, NOT worker tools, so they never pass through
 `tool_factory.py:52`'s prefixing and are correctly written bare everywhere.
 PARE's own declarative set is FIVE, not three (**corrected 2026-11-27**):
 `read_vault_doc`, `search_capture` and `read_capture` from the class-level
-`tools` list at `pare/agent.py:98`, plus `static_analyze` and `publish_finding`
+`tools` list at `pare/agent.py:87`, plus `static_analyze` and `publish_finding`
 appended conditionally by `register_tools`. Counting `register_tools` alone
 undercounts, and this register did so twice before the T4 dispatch caught it. The prefix convention IS stated in the
 operator docs — `docs/frida-quickstart.md:25-26` and

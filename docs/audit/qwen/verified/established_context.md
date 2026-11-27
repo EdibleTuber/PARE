@@ -5992,7 +5992,7 @@ authoritative, `:149-152` tells the model to read the live list, and frida is
 **Facts for later steps.** **CORRECTED 2026-11-27 — this block said "exactly
 three" and the set is FIVE.** It counted only what `register_tools` can return
 and missed the class-level list. PARE's declarative tools are
-`pare/agent.py:98` `tools = [ReadVaultDoc, SearchCapture, ReadCapture]` PLUS
+`pare/agent.py:87` `tools = [ReadVaultDoc, SearchCapture, ReadCapture]` PLUS
 the two `register_tools` (`agent.py:220-236`) appends conditionally:
 `StaticAnalyze` only when `enable_apk_re_agents` and `PublishFinding` only when
 `arcticbase_url` is set — a tool whose backend is unconfigured is absent rather than present-and-failing,
@@ -6237,7 +6237,7 @@ subclasses, NOT worker tools, so they never pass through
 `tool_factory.py:52`'s prefixing and are correctly written bare everywhere.
 PARE's own declarative set is FIVE, not three (**corrected 2026-11-27**):
 `read_vault_doc`, `search_capture` and `read_capture` from the class-level
-`tools` list at `pare/agent.py:98`, plus `static_analyze` and `publish_finding`
+`tools` list at `pare/agent.py:87`, plus `static_analyze` and `publish_finding`
 appended conditionally by `register_tools`. Counting `register_tools` alone
 undercounts, and this register did so twice before the T4 dispatch caught it. The prefix convention IS stated in the
 operator docs — `docs/frida-quickstart.md:25-26` and
@@ -6531,7 +6531,7 @@ T4 of the agent.py recovery sub-audit produced the same synthesis error twice
 in one task, in two different registries, and the dispatch caught both.
 
 **Error 1.** W24 was filed saying PARE has "exactly three" declarative tools.
-There are **five**. `pare/agent.py:98` is a class-level
+There are **five**. `pare/agent.py:87` is a class-level
 `tools = [ReadVaultDoc, SearchCapture, ReadCapture]`, and `register_tools`
 (`:220-236`) appends two more conditionally — `StaticAnalyze` at `:230`,
 `PublishFinding` at `:235`. I read `register_tools`, because that is where the
@@ -6671,3 +6671,49 @@ against pre-fix code. **When a test's expected value is computed the same way
 as the actual value, it pins the shape and tests nothing about the
 transformation.** That is the second instrument in this audit unable to see
 what it appears to measure, after `sweep_rejects.py`.
+
+### REUSABLE — a line number is a measurement; one taken from a note gets shipped to every reviewer
+
+T7 of the agent.py recovery sub-audit: the dispatch's citation was right and
+mine was wrong, and mine had been copied into four places.
+
+**The error.** `pare/agent.py:87` is
+`tools = [ReadVaultDoc, SearchCapture, ReadCapture]`. I had recorded it as
+`:98`, which is a **comment line** about `vault_path`, eleven lines further
+down. The true layout of that class block, now verified by reading it with line
+numbers attached: `:87` the `tools` list, `:88-89` a comment saying
+StaticAnalyze and PublishFinding are appended in `register_tools()` when their
+backend is configured, `:90-96` the `commands` list, `:98-101` the
+`disabled_builtins` rationale, `:102-104` `disabled_builtins` itself.
+
+**Why it spread.** The number entered a note early, and every later use copied
+the note instead of re-opening the file — including W24's row and **two
+REUSABLE facts in this file**, which `mkctx.py` renders into `context/*.md` and
+ships to every subsequent reviewer. Four occurrences, one never-measured
+number. This is the second time an unmeasured detail reached this file and was
+broadcast (the first was "exactly three declarative tools", rule 40), and both
+times a dispatch caught it rather than synthesis.
+
+**So this file is an amplifier and needs a stricter standard than a finding's
+prose.** Before a fact with a line number enters here, open the file at that
+line and confirm the quoted text is on it. A citation copied from an earlier
+message of my own is not a measurement, however recently it was written.
+
+**Corollary worth having, because it is cheap.** When reading a region to check
+one citation, print the whole block with real line numbers
+(`sed -n 'A,Bp' f | cat -n` plus an offset, or equivalent) and fix every
+citation into that region at once. Checking `:98` alone would have corrected
+one number and left `:90-97` — also wrong, the `commands` list ends at `:96` —
+untouched, and both were fixed in the same pass only because the block was read
+whole.
+
+**And verify the fix landed.** The replacement was followed by a grep proving
+zero occurrences of the old number remain, per CLAUDE.md's rule that a
+`replace()` matching nothing is not an error.
+
+**One substantive consequence for W24.** `:88-89` is a comment that already
+names StaticAnalyze and PublishFinding as conditional appends, so the file DOES
+document the five-tool set at the declaration site — two lines below where I
+stopped reading. W24's finding (the docstring's blanket gating assurance) is
+unaffected, but "no docstring on the path says it" is too strong about the tool
+SET: what is undocumented is the gating and audit bypass, not the membership.

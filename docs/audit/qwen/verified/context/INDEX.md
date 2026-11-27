@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **63** — 5 High, 9 Medium, 49 Low
+Findings: **64** — 5 High, 10 Medium, 49 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -59,6 +59,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 ## W — docs vs code
 
 - **W24** [Medium] `context/W24.md` — THE CHAT PATH'S DOCSTRING GIVES A BLANKET SECURITY ASSURANCE AND NAMES A CHAIN THAT DOES NOT E…
+- **W27** [Medium] `context/W27.md` — _active_slug's DOCSTRING PROMISES None OUTSIDE A PROJECT; OUTSIDE A PROJECT IT RETURNS A SLUG …
 - **W1** [Low] `context/W1.md` — The :63 comment on except NotConfigured — "cannot happen given the guard above" — is false.
 - **W2** [Low] `context/W2.md` — The :135–137 comment — "Resolved BEFORE the unload: the worker is gone from status() afterward…
 - **W3** [Low] `context/W3.md` — The :169–171 comment — "a realistic spawn_failed message (a stale command: path in workers.yam…
@@ -142,8 +143,9 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/40-a-registry-assembled-from-two-sources-will-be-miscounted-if-.md` — a registry assembled from two sources will be miscounted if you read one
 - `context/rules/41-no-guard-at-the-route-and-the-route-cannot-be-entered-are-di.md` — "no guard at the route" and "the route cannot be entered" are different claims
 - `context/rules/42-verifying-the-hard-half-of-a-claim-is-not-verifying-the-clai.md` — verifying the hard half of a claim is not verifying the claim
+- `context/rules/43-a-line-number-is-a-measurement-one-taken-from-a-note-gets-sh.md` — a line number is a measurement; one taken from a note gets shipped to every reviewer
 
 ## Verified reports (per-file rulings; open on demand)
 
-76 reports in `docs/audit/qwen/verified/`. Open one only to
+77 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
