@@ -3334,3 +3334,49 @@ either invariant. Four of its six findings refuted, one refuted on its premise
 (it invented `Text.meta`), one re-framed; its one new fact was the `_HOST_RE`
 citation, now on X7's row. Its two [High] findings were both "there is no
 regression test", about tests the brief had deliberately withheld — new rule 53.
+
+## 2026-11-27 — FIX PHASE round 4: the two escalated sinks, on the owner's go-ahead
+
+`b95ddb8`. `StatusBar` (both axes) and the in-progress reply `Markdown`
+(byte axis only). Re-measured both from scratch before touching them, and
+both re-measurements changed the picture:
+
+- The StatusBar defect was WORSE than the register had it. Not just the
+  `fake` marker: `[fake cursor=0]` AND `[ok cursor=12]` are valid markup
+  and both consumed, while `[FAIL:timeout cursor=3]` is unparseable and
+  survives. Pane health and cursor were absent in both NORMAL states and
+  present only on failure.
+- The live reply is NARROWER than the register had it. One axis, not two —
+  Textual's `Markdown` renders `[link=...]`, `[bold red]` and `[dim]`
+  literally, so `markup=False` there would answer an axis never open.
+  Measuring per sink rather than inferring from the base class is what
+  stopped a wrong fix from shipping.
+
+**One dispatch:** fix4, `reviewer-egpu`, 825s, exit 0. It broke neither
+invariant and independently confirmed all three measurements the fix rests
+on, including the negative one about `Markdown` not parsing markup. Both its
+findings REFUTED on one arithmetic error: it claimed `\r` is unfiltered
+because "the gap between `\x08` and `\x0b` ... includes `\x0d`". `\x0d` is
+13, inside `\x0b-\x1f`. Measured filtered. Its F2 ("no test would catch
+removing `\r`") is false independently of that premise —
+`tests/test_tui_sanitize.py:11` is exactly that test.
+
+**Rule 53 CORRECTED, not confirmed.** The fix4 brief explicitly forbade
+coverage findings, in the words rule 53 prescribed, and the reviewer filed
+one anyway — having read both test files by name. A prohibition in the brief
+does not prevent the finding, it only makes it cheap to dismiss. Do not
+count a prohibition as a control.
+
+**Two of my own claims retracted by measurement in this round**, both before
+they shipped: that a per-chunk filter "would be defeated by an escape
+straddling a chunk boundary" (false — every `_UNSAFE` member is a single
+character, and per-chunk is byte-identical to accumulated), and that a long
+`last_error` pushes the daemon state off the status row (false — it is
+composed first and always survives; it is the TAIL that is lost). The second
+became X9 [Low].
+
+**X9 filed**, and the way it was found is the lesson: the fix4 brief asked
+whether either sink had a length/layout attack rather than a byte attack,
+the reviewer silently did not answer, and I noticed only while writing down
+the unanswered question. A long confident report reads as having covered the
+brief. Unanswered brief questions need a checklist.
