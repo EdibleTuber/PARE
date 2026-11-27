@@ -6759,7 +6759,43 @@ instrument's own column (`grep -oE "locatable=[0-9]+" | cut -d= -f2 | awk
 '{s+=$1} END{print s}'` → 222) is what located the three missing rows in one
 step, and no amount of re-reading the mirror would have.
 
-### REUSABLE — a reviewer's decomposed sub-answers beat its verdict line, in BOTH directions
+### REUSABLE — NEVER regenerate the context between filing a finding and dispatching a brief that withholds it
+
+**This rule exists because the small-file sweep's withholding FAILED and the
+failure was mine, discovered afterwards.** Record it before the one below,
+which was written from the spoiled dispatch and is now scoped down.
+
+`mkctx.py` renders every filed row into `context/*.md` AND writes a one-line
+summary per finding into `INDEX.md` — and every brief REQUIRES reading
+`INDEX.md` in full, with a `wc -l` read-receipt to prove it. So a finding filed
+before the regeneration is **handed to the reviewer as a headline**, no matter
+how carefully the brief withholds it.
+
+What leaked, verbatim from `INDEX.md` at the time of that dispatch:
+
+    88: **W28** [Low] — THE PANE-ACTIVITY MESSAGE EXPLAINS ITS OWN EXISTENCE
+        WITH A LOCK THAT IS NOT ON THE THING IT N…
+    89: **W29** [Low] — "THE SLUG AND THE CAPTURE STORE ALWAYS RESOLVE TO THE
+        SAME PROJECT" IS TRUE OF THE TWO WALKS A…
+
+Line 88 gives away W28's whole point. Line 89 is worse: truncated mid-phrase it
+still reads "is true of the two walks a[nd false of their callers]", which is
+the complete answer to the question the brief asked blind. The reviewer's tool
+calls confirm it read `INDEX.md` and did NOT open `W28.md` or `W29.md` — the
+titles alone were enough.
+
+**The procedure.** Dispatch FIRST, regenerate AFTER. Concretely: adjudicate →
+write the brief against the CURRENT generated tree → dispatch → re-adjudicate
+the return → file → `mkcarry.py` + `mkctx.py` → gate → commit. If a finding is
+already filed and a later brief must withhold it, either dispatch before
+regenerating or accept that it is exposed and say so in the report. Never claim
+independence for a dispatch whose INDEX carried the answer.
+
+**Where this bites hardest:** the withhold-and-ask design is this audit's best
+instrument — it produced W23 and the T5 and A3 enumerations — and it is worth
+exactly nothing if the answer is sitting on line 88 of the required reading.
+
+### REUSABLE — a reviewer's decomposed sub-answers can beat its verdict line, but check for answer leakage first
 
 The small-file sweep produced one dispatch in which the structured answers were
 right twice and the one-line verdicts were wrong twice, in opposite directions.
@@ -6777,6 +6813,26 @@ project-slug invariant it answered "always survives: no" — correct — but arg
 it from `_active_slug` catching a `NoProjectError`, which never happens, since
 `_active_slug` does not call `resolve_project_slug` at all. Chasing the thing
 the answer gestured at rather than the argument it gave produced **W29**.
+
+**CORRECTION, and it rescopes this whole entry: direction 2 was almost
+certainly ANSWER LEAKAGE, not insight.** `INDEX.md` line 89 — required reading
+for that dispatch — carried W29's title, which even truncated reads "is true of
+the two walks a[nd false of their callers]". So the reviewer had the conclusion
+and produced support for it that does not exist. That is the signature of
+confabulation from a leaked answer, and it is a much better explanation than
+"a wrong argument that happened to point the right way". The finding was still
+synthesis's: the callers were checked because the answer pointed there, and the
+asymmetry was real.
+
+Direction 1 survives the correction and is the sturdier half — there the
+headline was leaked too (line 88) and the reviewer STILL concluded "stated
+reason is the real mechanism: yes" while its own four sub-answers said
+otherwise. Leakage cannot explain that; only the decomposition saved it.
+
+**So the usable lesson is narrower than first written.** Ask for named parts,
+because the parts are more reliable than the verdict. But before crediting any
+agreement as independent confirmation, check what `INDEX.md` was carrying at
+dispatch time — see the rule above.
 
 **What to do with this.** Ask for the decomposition, and treat the sub-answers
 as the evidence and the verdict as an opinion. Concretely:

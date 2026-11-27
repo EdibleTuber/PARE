@@ -1,4 +1,4 @@
-# REUSABLE — a reviewer's decomposed sub-answers beat its verdict line, in BOTH directions
+# REUSABLE — a reviewer's decomposed sub-answers can beat its verdict line, but check for answer leakage first
 
 
 The small-file sweep produced one dispatch in which the structured answers were
@@ -17,6 +17,26 @@ project-slug invariant it answered "always survives: no" — correct — but arg
 it from `_active_slug` catching a `NoProjectError`, which never happens, since
 `_active_slug` does not call `resolve_project_slug` at all. Chasing the thing
 the answer gestured at rather than the argument it gave produced **W29**.
+
+**CORRECTION, and it rescopes this whole entry: direction 2 was almost
+certainly ANSWER LEAKAGE, not insight.** `INDEX.md` line 89 — required reading
+for that dispatch — carried W29's title, which even truncated reads "is true of
+the two walks a[nd false of their callers]". So the reviewer had the conclusion
+and produced support for it that does not exist. That is the signature of
+confabulation from a leaked answer, and it is a much better explanation than
+"a wrong argument that happened to point the right way". The finding was still
+synthesis's: the callers were checked because the answer pointed there, and the
+asymmetry was real.
+
+Direction 1 survives the correction and is the sturdier half — there the
+headline was leaked too (line 88) and the reviewer STILL concluded "stated
+reason is the real mechanism: yes" while its own four sub-answers said
+otherwise. Leakage cannot explain that; only the decomposition saved it.
+
+**So the usable lesson is narrower than first written.** Ask for named parts,
+because the parts are more reliable than the verdict. But before crediting any
+agreement as independent confirmation, check what `INDEX.md` was carrying at
+dispatch time — see the rule above.
 
 **What to do with this.** Ask for the decomposition, and treat the sub-answers
 as the evidence and the verdict as an opinion. Concretely:

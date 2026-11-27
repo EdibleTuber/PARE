@@ -10,11 +10,38 @@
 - Outcome: **two findings — W28 [Low] and W29 [Low] — and W27's fix shape
   improved.** 18 of 20 claims confirmed.
 
-## The reviewer's STRUCTURED answers were right and its VERDICTS were wrong, in
-## both directions. That is the lesson of this dispatch.
+## CORRECTION ADDED AFTER THE FACT: THE WITHHOLDING ON THIS DISPATCH FAILED,
+## AND THE FAULT WAS SYNTHESIS'S
 
-**Q1, where the sub-answers proved the finding and the verdict denied it.** The
-brief withheld W28 and asked, in four parts, what the flock locks, under what
+W28 and W29 were filed and `mkctx.py` re-run **before** this brief was sent, so
+`INDEX.md` — which every brief requires reading in full, with a `wc -l`
+read-receipt — carried both findings as one-line headlines:
+
+    88: **W28** [Low] — THE PANE-ACTIVITY MESSAGE EXPLAINS ITS OWN EXISTENCE
+        WITH A LOCK THAT IS NOT ON THE THING IT N…
+    89: **W29** [Low] — "THE SLUG AND THE CAPTURE STORE ALWAYS RESOLVE TO THE
+        SAME PROJECT" IS TRUE OF THE TWO WALKS A…
+
+Line 88 gives away W28 entirely. Line 89, truncated, still reads "is true of
+the two walks a[nd false of their callers]" — the answer to the question this
+brief asked blind. The reviewer's tool calls show it read `INDEX.md` and did
+not open `W28.md` or `W29.md`; the titles were enough.
+
+**Consequences for everything below.** Nothing in this dispatch counts as
+independent confirmation. The "verdict right, reasoning false" result on the
+slug invariant is better explained as confabulated support for a leaked
+conclusion than as insight. The findings remain synthesis's own, measured
+against source before the dispatch. Rule 47 now forbids the ordering that
+caused this: dispatch first, regenerate after.
+
+## The reviewer's STRUCTURED answers vs its VERDICTS — one half survives the
+## correction above
+
+**Q1, where the sub-answers proved the finding and the verdict denied it. THIS
+HALF SURVIVES THE LEAKAGE**, because the headline leaked here too and the
+verdict was still wrong — leakage cannot explain answering "yes" against your
+own evidence, so only the decomposition saved it.** The
+brief tried to withhold W28 and asked, in four parts, what the flock locks, under what
 condition, what its failure message excludes, and whether the TUI opens the
 store. It answered all four correctly and independently:
 
@@ -30,9 +57,10 @@ TUI. It then wrote **"stated reason is the real mechanism: yes"** — a verdict
 its own evidence refutes, and against a brief that said in terms "a conclusion
 that is correct for a wrong stated reason is a finding, so judge the REASON".
 
-**Q2, where the verdict was right and the reasoning was false.** It answered
-"always survives: **no**", which is correct, but argued it from "`_active_slug`
-catches the exception, which is a defensive workaround". **`_active_slug` never
+**Q2, where the verdict was right and the reasoning was false — and where the
+leak most likely did the work.** It answered "always survives: **no**", which
+is correct and is also what `INDEX.md` line 89 told it, and argued it from
+"`_active_slug` catches the exception, which is a defensive workaround". **`_active_slug` never
 calls `resolve_project_slug`** — it calls `read_or_create_slug` directly with
 no marker walk, which is precisely W27's defect, so no such exception is ever
 raised or caught. The stated mechanism does not exist.

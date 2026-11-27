@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **66** — 5 High, 10 Medium, 51 Low
+Findings: **67** — 5 High, 10 Medium, 52 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -17,6 +17,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **A1** [Low] `context/A1.md` — ashutdown has no except between its try and finally: the await self._drain_pane_activity_queue…
 - **A2** [Low] `context/A2.md` — submit's finally-await is unguarded: the write attempt's except (:390) captures the send failu…
 - **A3** [Low] `context/A3.md` — start() hangs forever and silently when the client factory raises: _own() runs client = self._…
+- **A4** [Low] `context/A4.md` — THE ORPHAN BACKSTOP HAS NO BACKSTOP: A CANCEL ARRIVING WHILE IT WAITS OUT AN IN-FLIGHT SPAWN S…
 
 ## O — ordering
 
@@ -147,10 +148,11 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/42-verifying-the-hard-half-of-a-claim-is-not-verifying-the-clai.md` — verifying the hard half of a claim is not verifying the claim
 - `context/rules/43-a-line-number-is-a-measurement-one-taken-from-a-note-gets-sh.md` — a line number is a measurement; one taken from a note gets shipped to every reviewer
 - `context/rules/44-run-the-canonical-instrument-a-mirror-of-it-inherits-your-as.md` — run the canonical instrument; a mirror of it inherits your assumptions
-- `context/rules/45-a-reviewer-s-decomposed-sub-answers-beat-its-verdict-line-in.md` — a reviewer's decomposed sub-answers beat its verdict line, in BOTH directions
-- `context/rules/46-citation-rot-is-predicted-by-the-churn-of-the-cited-region-n.md` — citation rot is predicted by the CHURN of the cited region, not the age of the citation
+- `context/rules/45-never-regenerate-the-context-between-filing-a-finding-and-di.md` — NEVER regenerate the context between filing a finding and dispatching a brief that withholds it
+- `context/rules/46-a-reviewer-s-decomposed-sub-answers-can-beat-its-verdict-lin.md` — a reviewer's decomposed sub-answers can beat its verdict line, but check for answer leakage first
+- `context/rules/47-citation-rot-is-predicted-by-the-churn-of-the-cited-region-n.md` — citation rot is predicted by the CHURN of the cited region, not the age of the citation
 
 ## Verified reports (per-file rulings; open on demand)
 
-79 reports in `docs/audit/qwen/verified/`. Open one only to
+80 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
