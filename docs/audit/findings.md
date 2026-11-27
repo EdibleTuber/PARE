@@ -995,16 +995,92 @@ edit moves a lead's line numbers out from under it).
     confirmed: **U4 is precisely worded** — `_sweep_and_beat` "returns whether
     the SWEEP succeeded", and a failed beat still returns `True`. Report:
     `subaudit_t7_unlocatable.1.verified.md`.
-  - **SUB-AUDIT COMPLETE 2026-11-27. All 7 tasks, all 103 deduped leads of
-    `pare/agent.py` adjudicated** (96 locatable across T1-T6, 7 unlocatable in
-    T7). Filed: **W22, W23, W24, W25, W26, W27**. T3 and T5 returned ZERO
+  - **SUB-AUDIT COMPLETE 2026-11-27 for `pare/agent.py`'s CLAIM leads: all 7
+    tasks, all 103 deduped claim-leads** (96 locatable across T1-T6, 7
+    unlocatable in T7). **SCOPE CORRECTED the same day, and the correction is
+    the point: "all leads" was too strong.** The sub-audit was built from
+    `p5_claims__pare_agent` only, and the canonical sweep counts **two more
+    locatable agent.py rows from a DIFFERENT pass** —
+    `p4_external_effects__pare_agent` at `:196` (`home=Path.home(),`) and
+    `:197` (`xdg_state=Path(os.environ.get("XDG_STATE_HOME",`). Adjudicated on
+    discovery: **both are quote-only POINTERS, not claims** — their `verdict`,
+    `about` and `claim` fields are all empty, because the p1/p4/p6 passes record
+    code locations rather than docstring assertions, so there is nothing to
+    confirm or contradict. Neither is a finding, and both land on the
+    `CaptureStoreManager` construction at `:194-199` whose `xdg_state` value is
+    exactly what **W27** is about — the external-effects pass pointed at the
+    right lines and W27 names the defect reachable from them. Rule 44. Filed: **W22, W23, W24, W25, W26, W27**. T3 and T5 returned ZERO
     findings and both were worth running. Four of the six findings were caught
     or corrected by a dispatch rather than by synthesis (W24's and W25's counts,
     W26 entirely, W27 jointly), and three errors of synthesis were corrected in
     the process (the three-vs-five tool count, the `:98` citation, and W24's
-    overstated "no docstring says it"). Remaining in the 222-lead recovery:
-    **119 leads across the other 10 source files**, `pare/tui/app.py` largest at
-    95 locatable.
+    overstated "no docstring says it"). Remaining in the 222-lead recovery, **measured with the
+    canonical `sweep_rejects.py` rather than a mirror of it**: `pare/agent.py`
+    96 and `bench/status_server.py` 8 are now adjudicated, leaving **118 across
+    9 files** — `pare/tui/app.py` 95, `pare/tui/panes/uart.py` 5,
+    `pare/arcticbase.py` 4, `pare/protocol.py` 3, and 2 each in
+    `pare/tools/read_vault_doc.py`, `pare/project_slug.py`, `pare/heartbeat.py`
+    and `pare/commands/health.py`, plus 1 in `pare/tools/_http.py`. The sweep's
+    222 total and its "11 source files" both reproduce EXACTLY; a p5-only
+    enumeration gives 219 across 10 and is wrong.
+- **`bench/status_server.py` recovery leads — DONE 2026-11-27. 8 of 8
+  adjudicated, ZERO FINDINGS, and the corpus's ONLY `contradicted` verdict is
+  SPURIOUS.** No dispatch: the file already had two passes (dispatch 17, and
+  step 7c-ii on the poweroff path specifically), four of the eight leads fall
+  inside step 7c-ii's settled territory, and the one claim that cannot be
+  closed here cannot be closed by a reviewer either, since it needs the Pi.
+  - **B1 was the only lead in all 222 marked `contradicted`, and it is a
+    MISPARAPHRASE.** Recorded claim: "There are five probe candidates",
+    evidence `PROBE_ORDER = ("network", "arcticbase", "heartbeat", "project")`
+    — four. The source says no such thing: `bench/status_server.py:14-15` is
+    "**Probes run in order and stop at the first failure.** §10 says there are
+    five candidates when something does not arrive; a screen that reddens three
+    at once sends the operator hunting." That cites §10's five DIAGNOSTIC
+    candidates to justify fail-fast ordering; it is not a count of probes.
+    §10 (`docs/superpowers/specs/2026-09-06-arcticbase-artifacts-design.md:489`)
+    is "five candidates: tailnet, ArcticBase, daemon, worker, drive", and the
+    program that probes all five is a DIFFERENT one — `scripts/bench_doctor.sh`,
+    whose five sections are `1. tailnet` (`:49`), `2. arcticbase` (`:59`),
+    `3. daemon heartbeat` (`:72`), `4. worker on this Pi` (`:87`),
+    `5. artifact drive` (`:99`), mapping one-to-one and in order onto §10. So
+    `bench/INSTALL.md:200`'s "Five probes, naming which of the five candidates
+    is at fault" and its "Probe 4 reads the worker's port" are both EXACTLY
+    right, and the status page's four probes are a deliberately different set.
+    **Synthesis's own first hypothesis — that INSTALL.md's "Five probes"
+    contradicted `PROBE_ORDER` — was wrong, and reading the lines around the
+    grep hit rather than filing on it is what caught that.**
+  - **B8 is TRUE and now stronger than the docstring claims, with its limit
+    stated.** `_origin_is_same_site`'s docstring (`:545-546`) rests its CSRF
+    argument on "The bind is loopback (main() defaults --bind 127.0.0.1), so
+    only something ON this Pi can reach the endpoint at all." MEASURED: the
+    default is real (`:639` `ap.add_argument("--bind", default="127.0.0.1")`),
+    **and the deployed unit does not rely on it** —
+    `bench/systemd/pare-bench-status.service:28` passes `--bind 127.0.0.1`
+    explicitly. **LIMIT, stated here rather than buried:** that is the REPO's
+    copy of the unit; the live unit on the Pi was NOT read, because
+    `ssh pare-bench` timed out (Q9 — the Pi is not powered on now). A deployed
+    copy needs provenance, so the live bind remains unverified. S1 established
+    that the pattern is checkable (it diffed an installed unit byte-identical
+    against the repo) — for the daemon host, not this Pi.
+  - **The CSRF defence is WIRED, which was worth checking and is not a
+    finding.** `:597` `if not _origin_is_same_site(self.headers.get("Origin")):`
+    guards the `/power/off` route resolved at `:594`. A well-argued check that
+    nothing calls would have been the expected defect here; it is called.
+  - B2, B3, B4 confirmed verbatim against `:268`, `:270-271` and `:402`
+    respectively — including `:402`'s precision that the tick uses
+    `performance.now()` deltas, "NOT the clock", so it is "unaffected by the Pi
+    having no RTC".
+  - B5, B6, B7 (shutdown-safety rationale, polkit authorization, `systemctl
+    poweroff` as `pare`) all arrived `cannot_tell_from_this_file` and all sit
+    inside **step 7c-ii**, which tested all ten premises of
+    `deploy/polkit/50-pare-poweroff.rules`, filed S4, and refuted one sub-claim
+    in the reassuring direction. Not re-opened.
+  - **`pare/tools/_http.py:89`**, the single lead from
+    `p1_timeouts_waits`, is also a quote-only pointer (`await
+    asyncio.sleep(poll_interval_s)`) and is **not a finding**: the loop is
+    deadline-bounded — `:70` sets `deadline = loop.time() + timeout_s` and
+    `:84` raises `RuntimeError` past it, before the sleep. Worst-case overshoot
+    is one poll interval, which is the normal shape.
 - Spans total 96 and the groups partition it exactly (verified by summing the
   groups and diffing against the extracted set). Gaps between task spans —
   notably `:736-814`, which holds W10's and X8's cited lines — carry NO

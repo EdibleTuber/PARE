@@ -144,6 +144,7 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/41-no-guard-at-the-route-and-the-route-cannot-be-entered-are-di.md` — "no guard at the route" and "the route cannot be entered" are different claims
 - `context/rules/42-verifying-the-hard-half-of-a-claim-is-not-verifying-the-clai.md` — verifying the hard half of a claim is not verifying the claim
 - `context/rules/43-a-line-number-is-a-measurement-one-taken-from-a-note-gets-sh.md` — a line number is a measurement; one taken from a note gets shipped to every reviewer
+- `context/rules/44-run-the-canonical-instrument-a-mirror-of-it-inherits-your-as.md` — run the canonical instrument; a mirror of it inherits your assumptions
 
 ## Verified reports (per-file rulings; open on demand)
 
