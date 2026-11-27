@@ -39,6 +39,8 @@ from pare.tui.widgets.approval import ApprovalModal
 from pare.tui.widgets.statusbar import StatusBar
 from pare.tui.widgets.transcript import Committed, TranscriptLog, TurnRenderer
 
+from pare.tui.sanitize import for_display_text
+
 logger = logging.getLogger(__name__)
 
 
@@ -246,6 +248,64 @@ async def parse_input(session, line: str) -> None:
         await session.send_command(name, args)
         return
     await session.send_chat(line)
+
+
+def _transcript_safe(
+    content: str | Text | RichMarkdown,
+) -> str | Text | RichMarkdown | None:
+    """Make one transcript entry safe to render, or None to refuse it.
+
+    Applied at `_write_entry`, the single funnel: ~30 upstream call sites
+    across 8 modules reach the transcript through its two `log.write` lines,
+    so this is the only place where "nothing operator-visible carries a
+    terminal escape" can be made to hold. Sanitising at the call sites would
+    leave the next new command to reintroduce it, and
+    `widgets/transcript.py:56` already shows that shape failing in the
+    field: it renders `f"  [{msg.tool}({clip_args(msg.arguments)})]"`, so on
+    one line the ARGUMENTS are sanitised and the TOOL NAME is not.
+
+    Each of the three declared types needs its own handling, and two of them
+    have a wrong fix that looks right:
+
+    - `RichMarkdown` must be REBUILT. `rich.markdown.Markdown.__init__`
+      parses the source into `self.parsed` and renders from that, so
+      assigning `.markup` alone leaves every escape in the parsed tokens
+      and changes nothing on screen.
+    - `Text` is mutated through `.plain`, which keeps the style spans. That
+      is only safe because `for_display_text` is length-preserving; a filter
+      that DELETED the escapes would shift every span. `app.py:807`'s
+      `Text.assemble` echo is the live caller.
+    - `str` is the remaining case, and covers both the `/`-command output
+      and the TUI's own status lines.
+
+    Anything else is refused rather than written: the annotation admits only
+    these three, and an unsanitisable renderable reaching the operator's
+    terminal is the defect this function exists to prevent. Dropping it is
+    not silent -- it is logged -- and `_write_entry`'s own `except` already
+    establishes that a transcript write must never take the turn down.
+    """
+    if isinstance(content, RichMarkdown):
+        cleaned = for_display_text(content.markup)
+        if cleaned == content.markup:
+            return content
+        return RichMarkdown(
+            cleaned,
+            code_theme=content.code_theme,
+            justify=content.justify,
+            style=content.style,
+            hyperlinks=content.hyperlinks,
+            inline_code_lexer=content.inline_code_lexer,
+            inline_code_theme=content.inline_code_theme,
+        )
+    if isinstance(content, Text):
+        copied = content.copy()
+        copied.plain = for_display_text(copied.plain)
+        return copied
+    if isinstance(content, str):
+        return for_display_text(content)
+    logger.error("refusing to render unsanitisable transcript entry of type %s",
+                 type(content).__name__)
+    return None
 
 
 class PareTUI(App):
@@ -734,6 +794,9 @@ class PareTUI(App):
         self._write_entry(text)
 
     def _write_entry(self, content: str | Text | RichMarkdown) -> None:
+        content = _transcript_safe(content)
+        if content is None:
+            return
         try:
             log = self.query_one("#transcript", RichLog)
         except Exception:

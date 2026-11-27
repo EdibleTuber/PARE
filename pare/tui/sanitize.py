@@ -18,11 +18,28 @@ _MAX_ARG = 200
 _MAX_TOTAL = 1000
 
 
+def for_display_text(text: str) -> str:
+    """Strip anything that could move the cursor or repaint, from text that
+    is already decoded.
+
+    The byte filter, defined once. `for_display` is this plus a decode, for
+    callers holding raw device bytes; the chat transcript holds `str` and
+    needs the same filter without the decode. Rich does NOT do this for you:
+    `rich.control.STRIP_CONTROL_CODES` is only BEL, BS, VT, FF and CR, so
+    ESC survives `Text()`, `Text.from_markup()` and `Markdown()` alike --
+    and `markup=False` closes the Rich-markup axis, not this one.
+
+    LENGTH-PRESERVING: one replacement character per stripped character, so
+    a caller holding offsets into the string (rich `Text` spans) stays
+    aligned across the substitution.
+    """
+    return _UNSAFE.sub("�", text)
+
+
 def for_display(data: bytes) -> str:
     """Decode with replacement (a board emits arbitrary bytes, not valid
     UTF-8) and strip anything that could move the cursor or repaint."""
-    text = data.decode("utf-8", errors="replace")
-    return _UNSAFE.sub("�", text)
+    return for_display_text(data.decode("utf-8", errors="replace"))
 
 
 def clip_args(arguments: dict) -> str:
