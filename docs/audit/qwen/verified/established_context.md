@@ -5989,11 +5989,13 @@ authoritative, `:149-152` tells the model to read the live list, and frida is
    A test that cannot fail for the thing it appears to cover is the quiet form of
    the vacuous-assertion class.
 
-**Facts for later steps.** PARE's declarative tool set is exactly three:
-`publish_finding`, `read_vault_doc`, `static_analyze` (`pare/tools/*.py`
-`ClassVar[str]`), and `register_tools` (`agent.py:220-236`) returns `StaticAnalyze`
-only when `enable_apk_re_agents` and `PublishFinding` only when `arcticbase_url` is
-set — a tool whose backend is unconfigured is absent rather than present-and-failing,
+**Facts for later steps.** **CORRECTED 2026-11-27 — this block said "exactly
+three" and the set is FIVE.** It counted only what `register_tools` can return
+and missed the class-level list. PARE's declarative tools are
+`pare/agent.py:98` `tools = [ReadVaultDoc, SearchCapture, ReadCapture]` PLUS
+the two `register_tools` (`agent.py:220-236`) appends conditionally:
+`StaticAnalyze` only when `enable_apk_re_agents` and `PublishFinding` only when
+`arcticbase_url` is set — a tool whose backend is unconfigured is absent rather than present-and-failing,
 with the reasoning at `:232-234`. System-prompt contributors are 5
 (`agent.py:394-400`: `system.md` base, then `render_profile`, `render_wisdom`,
 `render_scratchpad`, `render_commands_catalog`), each self-suppressing by returning
@@ -6233,8 +6235,11 @@ had left open are resolved: `search_capture` (`agent_core/capture/tools.py:10`,
 (`agent_core/tools/_framework.py:87`) are `agent_core.tools.base.Tool`
 subclasses, NOT worker tools, so they never pass through
 `tool_factory.py:52`'s prefixing and are correctly written bare everywhere.
-PARE's own declarative set remains exactly three (`publish_finding`,
-`read_vault_doc`, `static_analyze`). The prefix convention IS stated in the
+PARE's own declarative set is FIVE, not three (**corrected 2026-11-27**):
+`read_vault_doc`, `search_capture` and `read_capture` from the class-level
+`tools` list at `pare/agent.py:98`, plus `static_analyze` and `publish_finding`
+appended conditionally by `register_tools`. Counting `register_tools` alone
+undercounts, and this register did so twice before the T4 dispatch caught it. The prefix convention IS stated in the
 operator docs — `docs/frida-quickstart.md:25-26` and
 `docs/mitm-quickstart.md:38-39` — and nowhere in `pare/prompts/system.md`.
 `~/Projects` does not exist (measured); the sibling repos live under
@@ -6519,3 +6524,47 @@ separately from tests; (2) if it is tests-only, check whether any test rides
 that branch while asserting the property the branch removes. Half (1) usually
 refutes the finding. Half (2) is where the real one hides, and skipping it is
 how a guarantee ends up resting on a test that would pass without it.
+
+### REUSABLE — a registry assembled from two sources will be miscounted if you read one
+
+T4 of the agent.py recovery sub-audit produced the same synthesis error twice
+in one task, in two different registries, and the dispatch caught both.
+
+**Error 1.** W24 was filed saying PARE has "exactly three" declarative tools.
+There are **five**. `pare/agent.py:98` is a class-level
+`tools = [ReadVaultDoc, SearchCapture, ReadCapture]`, and `register_tools`
+(`:220-236`) appends two more conditionally — `StaticAnalyze` at `:230`,
+`PublishFinding` at `:235`. I read `register_tools`, because that is where the
+`"Declarative tools only"` docstring lives, and took its contents for the set.
+
+**Error 2.** W25 was filed saying `handle_command`'s docstring names 2 of 12
+commands. It names **5 of 25**. `CommandRegistry.build`
+(`agent_core/commands/registry.py`) is
+`BUILTIN_COMMANDS + list(agent_command_classes)` minus `disabled`;
+`BUILTIN_COMMANDS` holds 13, and PARE's `disabled_builtins`
+(`pare/agent.py:102-104`) disables none of them because it holds TOOL names
+(`cat`, `head`, `tail`, `ls`, `grep`, `find`, `read_lines`) — a different
+namespace that looks like it should be relevant and is not.
+
+**Both are one error: the set has two sources and I measured one.** A
+class-level list plus a runtime extension; framework builtins plus agent
+classes. In each case the source I read was the one with the explanatory
+docstring attached, which is exactly why it felt authoritative.
+
+**And the error propagated before it was caught.** "Exactly three" had been
+written into this file twice as a REUSABLE fact, so `mkctx` was shipping it to
+every reviewer. Both occurrences are now corrected. A wrong count in a
+reusable-facts block is worse than a wrong count in a finding, because the
+finding gets re-read and the fact gets inherited.
+
+**The procedure.** Before stating the size of any registered set: find the
+assembly point — the `build`, the `register`, the `+` — and enumerate **every**
+operand. Then grep for a disable/filter set and check which namespace it is in.
+Then state the number with the assembly point cited, so the next reader can
+re-derive it. Better still, per the stop-the-clock rule, state the sources
+rather than the total.
+
+**The irony is worth keeping as the memory hook:** W25 is a finding about a
+docstring that enumerates part of a set, and synthesis's version of it
+enumerated part of a set. If you are filing a finding about an incomplete
+count, that is the moment to re-derive your own.
