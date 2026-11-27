@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **60** — 5 High, 8 Medium, 47 Low
+Findings: **62** — 5 High, 9 Medium, 48 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -58,6 +58,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 
 ## W — docs vs code
 
+- **W24** [Medium] `context/W24.md` — THE CHAT PATH'S DOCSTRING GIVES A BLANKET SECURITY ASSURANCE AND NAMES A CHAIN THAT DOES NOT E…
 - **W1** [Low] `context/W1.md` — The :63 comment on except NotConfigured — "cannot happen given the guard above" — is false.
 - **W2** [Low] `context/W2.md` — The :135–137 comment — "Resolved BEFORE the unload: the worker is gone from status() afterward…
 - **W3** [Low] `context/W3.md` — The :169–171 comment — "a realistic spawn_failed message (a stale command: path in workers.yam…
@@ -81,6 +82,7 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **W21** [Low] `context/W21.md` — THE SPEC'S AUDIT-ENTRY FIELD LIST IS PART UNBUILT AND PART SELF-CONTRADICTORY: ONE FIELD NAMES…
 - **W22** [Low] `context/W22.md` — A COMMENT CALLS A STATE "NOT REACHABLE TODAY" AND THE MECHANISM IT CITES DOES NOT ESTABLISH TH…
 - **W23** [Low] `context/W23.md` — A DOCSTRING NAMES "RECORDS VANISH WITH NO COUNTER BUMP AND NO MESSAGE" AS THE BUG IT FIXED, AN…
+- **W25** [Low] `context/W25.md` — handle_command'S DOCSTRING ENUMERATES TWO OF THE TWELVE COMMANDS IT SERVES, AND THE TEN IT OMI…
 
 ## X — security
 
