@@ -48,23 +48,39 @@ def test_a_column_present_only_in_a_later_row_is_still_rendered():
     assert "com.evil.app" in out, f"the value is missing:\n{out}"
 
 
-def test_the_column_order_follows_first_appearance():
-    """Pins the ORDER as a property rather than leaving it to dict
-    iteration: columns appear in the order they are first seen, so a stable
-    row set renders a stable table (the module's whole premise is
-    "deterministic ... rendering"). Asserted by relative position, not by a
-    literal header line, so adding a column does not break it."""
+def test_the_column_order_follows_the_input_and_not_the_key_SET():
+    """Pins the ORDER deterministically, by feeding the SAME KEY SET in two
+    different first-appearance orders and requiring two different headers.
+
+    WHY IT IS SHAPED THIS WAY. The obvious version of this test -- one row
+    set, assert the columns come out in first-appearance order -- is a
+    HASH-SEED-DEPENDENT ORACLE, and a reviewer caught it. A wrong
+    implementation using `list({...})` has one iteration order per key set,
+    arbitrary but fixed for a given PYTHONHASHSEED, and for some seeds that
+    order happens to equal first-appearance order. MEASURED on the set-based
+    mutant across six seeds: caught at five, SURVIVED at PYTHONHASHSEED=4.
+    A test that catches the wrong implementation five times in six is not a
+    test, it is a coin.
+
+    This shape cannot coincide. A set's iteration order depends only on the
+    keys, so any set-based implementation renders BOTH inputs below with the
+    SAME column order and fails the inequality -- for every seed, with no
+    probability involved.
+    """
     from pare.commands._snapshot_render import render_table
 
-    out = render_table([
-        {"pid": 1, "name": "a"},
-        {"pid": 2, "zzz": "z", "name": "b"},
-        {"pid": 3, "aaa": "x"},
-    ])
-    header = out.split("\n")[0]
-    positions = [header.index(c) for c in ("pid", "name", "zzz", "aaa")]
-    assert positions == sorted(positions), (
-        f"columns are not in first-appearance order: {header!r}")
+    def header(rows):
+        return render_table(rows).split("\n")[0].split()
+
+    forward = header([{"alpha": 1}, {"beta": 2}, {"gamma": 3}])
+    reverse = header([{"gamma": 3}, {"beta": 2}, {"alpha": 1}])
+
+    assert forward == ["alpha", "beta", "gamma"], forward
+    assert reverse == ["gamma", "beta", "alpha"], reverse
+    assert forward != reverse, (
+        "the same key set rendered in the same column order regardless of "
+        "input order, so the column set is unordered (a set, not "
+        "dict.fromkeys) and the module's determinism promise is broken")
 
 
 def test_a_ragged_row_leaves_its_missing_cell_blank():

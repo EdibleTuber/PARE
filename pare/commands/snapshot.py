@@ -73,10 +73,21 @@ class Snapshot(Command):
         # RecursionError are there because `json.loads` raises them for a
         # non-str body and for pathological nesting respectively, neither of
         # which is a ValueError.
+        body = row["body"]
+        if isinstance(body, bytes):
+            # A bytes body survives the round trip through SQLite as bytes
+            # (measured), and `render_table` stringifies each cell with
+            # `str()`, which would show the operator `b'ERROR: device not
+            # found'` -- the Python repr, quotes and prefix included --
+            # instead of the text. Decoded here rather than left to the
+            # renderer because the renderer cannot know this was text.
+            # `errors="replace"` for the same reason `for_display` uses it:
+            # a capture body is arbitrary bytes, not guaranteed UTF-8.
+            body = body.decode("utf-8", errors="replace")
         try:
-            value = json.loads(row["body"])
+            value = json.loads(body)
         except (ValueError, TypeError, RecursionError):
-            value = row["body"]  # opaque blob / error text -> degenerate row
+            value = body  # opaque blob / error text -> degenerate row
         rows = infer_rows(value)
         if query:
             q = query.lower()

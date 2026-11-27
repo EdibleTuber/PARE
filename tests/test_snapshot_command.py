@@ -116,3 +116,43 @@ async def test_a_non_json_body_is_not_mistaken_for_a_json_one():
     text = out[0].text
     assert "pid" in text and "zygote" in text
     assert "· 2 rows" in text
+
+
+@pytest.mark.asyncio
+async def test_a_bytes_body_is_shown_as_text_not_as_a_python_repr():
+    """Found by the q46 reviewer dispatch, confirmed reachable by
+    measurement: a `bytes` body round-trips through SQLite AS BYTES, and
+    `render_table` stringifies cells with `str()`, so the operator was shown
+    `b'ERROR: device not found'` -- prefix and quotes included -- rather than
+    the text.
+
+    Inside Q4's invariant rather than beyond it: the fix's stated property
+    is that any stored body renders AND SHOWS its content, and a repr does
+    not show it. Asserted on the absence of the repr syntax, not on an exact
+    line, so the table's layout can change.
+    """
+    s = CaptureStore.open_memory()
+    await s.write(CaptureRecord(
+        worker="frida", tool="frida_list", session_id=None, launch_ts=1.0,
+        summary="error", body=b"ERROR: device not found", rows=1, addrs=[]))
+
+    out = await _collect(Snapshot().run("", _Ctx(_Agent(s))))
+    text = out[0].text
+
+    assert "device not found" in text
+    assert "b'" not in text, f"the body is rendered as a Python repr: {text!r}"
+    assert "\\x" not in text, f"escape sequences leaked into the view: {text!r}"
+
+
+@pytest.mark.asyncio
+async def test_a_bytes_body_that_is_not_valid_utf8_still_renders():
+    """The decode uses errors="replace" because a capture body is arbitrary
+    bytes. Without this case the decode could be `errors="strict"` and pass
+    the test above."""
+    s = CaptureStore.open_memory()
+    await s.write(CaptureRecord(
+        worker="frida", tool="frida_list", session_id=None, launch_ts=1.0,
+        summary="error", body=b"\xff\xfe device offline", rows=1, addrs=[]))
+
+    out = await _collect(Snapshot().run("", _Ctx(_Agent(s))))
+    assert "device offline" in out[0].text

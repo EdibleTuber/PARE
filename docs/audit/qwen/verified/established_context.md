@@ -7170,3 +7170,37 @@ problem and rule 42's hard-half problem at once, with no shell to check itself.
 that function end to end through the mounted app instead of importing it. Keep
 that distinction when adjudicating, because the literal half is sometimes a
 real fact about the suite's shape, and only the inference is wrong.
+
+54. **A test whose verdict depends on `PYTHONHASHSEED` is a coin, not a
+    test — and the fix is a different SHAPE, not a bigger sample.** An
+    ordering assertion fed ONE collection and checked the output order
+    caught a `set`-based implementation at five of six hash seeds and let
+    it through at the sixth (measured, `PYTHONHASHSEED=4`). Feeding more
+    keys only biases the coin further. What makes it deterministic is
+    removing the coincidence: feed the SAME key set in two different input
+    orders and require the two outputs to DIFFER. An unordered
+    implementation has one order per key set, so it fails for every seed.
+    Generally: when asserting that output order follows INPUT order, vary
+    the input order and hold the content fixed — never the reverse.
+
+55. **Ask a reviewer to break the ORACLE, not to re-derive the defect, and
+    hand it the tests to do it.** Rule 53 said to withhold the tests and
+    forbid coverage findings; the next dispatch filed one anyway, having
+    read both test files by name, so a prohibition is not a control. The
+    brief that worked instead SUPPLIED the test diff and asked for three
+    specific things: a wrong implementation that still passes, a vacuous
+    assertion, and an input the fix mishandles — with coverage claims
+    admitted ONLY alongside the concrete breaking input. That framing
+    returned the hash-seed dependence of rule 54, which four rounds of
+    self-review had missed, and made the two bogus findings cost one
+    command each to refute. Supersedes 53's prescription.
+
+56. **A claim about the source that cites a PLAN is not a claim about the
+    source.** Two refuted reviewer findings in consecutive dispatches share
+    one shape: a confident statement about what the code catches or filters,
+    sourced from a design document or a mental model rather than the
+    installed library. One cited "plan line 874" for an exception tuple that
+    the library contradicts; the other quoted a comment and asserted its
+    negation. When adjudicating, read the artefact the claim is ABOUT
+    before weighing the argument — it is usually one command, and it ends
+    the question without debate.
