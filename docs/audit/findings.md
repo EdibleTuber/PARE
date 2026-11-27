@@ -22,8 +22,52 @@ takes any non-empty value as the operator's explicit choice, and a dead one
 makes `McpConsoleSource.start` wait on `self._ready` forever (A3). That
 mistake turned a 75-second suite into a 15-minute timeout with no output.
 
-`O1` [Medium] is deliberately NOT in this phase. `X2`, `X3`, `X8` and
-`X6-SCOPE` are untouched and still open.
+**MEDIUM PHASE, 2026-11-27 — all TEN Mediums addressed: nine FIXED, one
+PARTIAL.** Six rounds, each with its own suite run and most with their own
+adversarial dispatch. `Q9` went first and alone because it changed how every
+later round is verified: **bare `pytest` is now hermetic** and no longer
+needs an environment variable passed by hand.
+
+| round | findings | commit |
+|---|---|---|
+| 1 | Q9 | `05ffedd` |
+| 2 | Q4, Q6 | `d8fdb23` |
+| 3 | O1 | `7e34931` |
+| 4 | W27, W24 | `90e172a` |
+| 5 | D5, S2, S3-partial | `1e8c9e2` |
+| 6 | X8 | `05c8c03` |
+
+**THE SET WAS TWICE THE SIZE A GREP SAID IT WAS.** A first census matching
+`| Medium |` found five (O1, Q4, Q6, S3, X8) and MISSED five whose severity
+cell is bolded `| **Medium** |` (D5, Q9, S2, W24, W27). Third instance in
+this audit of an instrument that cannot see the class it exists to measure,
+and a fourth followed: a later awk census of fix STATE read S2 and W27 as
+OPEN because their descriptions contain inline regexes with `|` in them,
+which split the row across fields. **Census a register with a matcher that
+tolerates its own markup, and verify any count against a second method.**
+
+`S3` is PARTIAL by design: `UMask=0077` on the unit and the
+`PARE_SOCKET_PATH` caveat in QUICKSTART are done, but the `chmod` at bind
+and the `unlink` guard live in `agent_core/daemon.py`, which this phase does
+not change. So the systemd-started daemon is covered and a hand-started one
+is not — said in the unit's own comment.
+
+Two Mediums had a FIX SHAPE that would have been wrong to transcribe, and
+both are recorded on their rows: `W24`'s prescribed replacement wording
+carries the undercount ("three declarative tools") that the row's own body
+corrects to five, and `X8`'s "wrap at the two `add_tool_result` sites" names
+two of three sites and would have put PARE's own repeat-guard nudge inside
+tags the new system prompt tells the model never to obey. `Q9`'s row offers
+two levers one of which hangs the suite, and `W27`'s suggested `derive_slug`
+would have reported the wrong project where a hand-chosen slug is stored.
+**Four of ten rows' prescriptions needed correcting at implementation time**
+— the findings were right and their remedies were not, which is the argument
+for re-deriving a fix from the code rather than transcribing it.
+
+`X9` [Low] was filed during this phase, and `Q10` [Low] was repeatedly
+confirmed: it fails only while a reviewer dispatch loads the box and passes
+3/3 in isolation every time. `X2`, `X3` and `X6-SCOPE` are untouched and
+still open.
 
 IN PROGRESS — wave 1 (PARE repo), synthesis. Step 1 (inventory completion)
 closed 2026-11-15; step 2 (per-file lead verification) is **COMPLETE: 52 of 52**
