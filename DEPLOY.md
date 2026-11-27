@@ -25,9 +25,19 @@ loginctl enable-linger "$USER"    # so it starts at boot, not at first login
 Verify against the file rather than from memory — these two drift:
 
 ```bash
-systemctl --user show -p FragmentPath --value pare-daemon
+# The unit AND every drop-in, each under its own path comment. Use this, not
+# `show -p FragmentPath`: FragmentPath names the main unit only, so a diff
+# against it PASSES while being blind to any drop-in — and a drop-in is the
+# usual reason the running daemon differs from this repo (the manager-token
+# one, for instance). A verification step that reassures while missing the
+# delta is worse than no step.
+systemctl --user cat pare-daemon
+
+# Then compare the main unit, and read the output above for any drop-in the
+# repo does not account for.
 diff "$(systemctl --user show -p FragmentPath --value pare-daemon)" \
      deploy/systemd/pare-daemon.service
+systemctl --user show -p DropInPaths --value pare-daemon
 ```
 
 `pare-cli` is run interactively in a terminal, not as a service.

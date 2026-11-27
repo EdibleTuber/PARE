@@ -22,6 +22,28 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=/mnt/secondary/projects/PARE
+
+# The control socket gets NO access control of its own: the daemon binds it
+# with asyncio.start_unix_server and never chmods it, and _handle_connection
+# does no peer-credential check -- no SO_PEERCRED, no token -- between
+# accept() and decoding a message. So the socket's mode is whatever the
+# daemon's umask makes it, and connect(2) on an AF_UNIX socket needs WRITE
+# permission on the inode. Measured without this line: srwxrwxr-x (0775),
+# which is reachable by the daemon user's primary GROUP.
+#
+# On the DEFAULT socket path the exposure is nil, and neither barrier is
+# PARE's: $XDG_RUNTIME_DIR is 0700 and created by systemd-logind, and this
+# host's primary group has no other members. This line is what makes the
+# posture PARE's own rather than borrowed, and it is what covers a socket
+# placed OUTSIDE $XDG_RUNTIME_DIR by PARE_SOCKET_PATH, where neither
+# barrier applies -- replaying the bind against a 0755 parent produced a
+# 0775 socket in a 0775 auto-created directory.
+#
+# This covers the daemon started BY SYSTEMD only. A daemon started by hand
+# (`python -m pare`, as QUICKSTART section 4 does) uses the shell's umask
+# and is not protected by this. Closing it for every start path needs the
+# chmod at bind time in agent_core, which is not PARE's to change.
+UMask=0077
 ExecStart=/mnt/secondary/projects/PARE/.venv/bin/python -m pare
 
 # The workbench host. Deliberately the TAILNET address rather than 127.0.0.1,
