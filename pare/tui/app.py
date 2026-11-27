@@ -838,7 +838,32 @@ class PareTUI(App):
             scroll = self.query_one("#live-scroll", VerticalScroll)
             while self._live_dirty:
                 self._live_dirty = False
-                text, generation = self._turn.live, self._live_generation
+                # The live block is a sink `_write_entry` never sees, so the
+                # transcript funnel's filter does not reach it: for the
+                # whole time a reply is streaming -- which is exactly when
+                # the operator is watching -- this widget showed raw model
+                # output. Measured: `Markdown` emits ESC verbatim.
+                #
+                # Filtered on the ACCUMULATED text, which is where the text
+                # is actually read for rendering. Not because a per-chunk
+                # filter would be unsafe -- it would not be: every member of
+                # `_UNSAFE` is a single character, so no unsafe character
+                # can straddle a chunk boundary, and MEASURED, filtering
+                # `['Scan complete.\x1b', '[8m ...']` per chunk gives a
+                # byte-identical result. It is here because this is the one
+                # place the live text is read, so the filter cannot be
+                # missed by a future second producer of chunks.
+                #
+                # ONE axis only. `markup=False` is deliberately NOT applied
+                # here and would be the wrong answer: measured on the
+                # installed Textual, this widget renders `[link=...]`,
+                # `[bold red]` and `[dim]` literally, because `Markdown`
+                # parses markdown and not Textual markup.
+                #
+                # `for_display_text` is length-preserving, so the `if text`
+                # check below means exactly what it did before.
+                text = for_display_text(self._turn.live)
+                generation = self._live_generation
                 # update(), not append(): append() computes its offsets
                 # before taking the widget lock, so overlapping un-awaited
                 # appends corrupt the document. A whole-text update is

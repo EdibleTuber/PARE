@@ -1680,6 +1680,56 @@ would be eaten like the healthy case. `markup=False` restores
 since `last_error` is `str(exc)` from a pane read (`panes/base.py:138,:148`)
 and the UART pane's source is a remote HTTP MCP endpoint.
 
+**BOTH SINKS FIXED 2026-11-27 in `ROUND4SHA` (round 4), on the owner's
+decision to take the two escalations.** Re-measured from scratch before
+fixing, and the re-measurement SHARPENED the StatusBar defect beyond what
+this block recorded: it is not only the `fake` marker. `[fake cursor=0]`
+AND `[ok cursor=12]` are both valid markup and both consumed, while
+`[FAIL:timeout cursor=3]` is unparseable and survives. So pane health and
+cursor were absent in **both normal states** and appeared **only** on
+failure — the inverse of useful — and the earlier phrasing "whenever the
+summary parses as markup" is right but does not convey that the parsing
+cases are exactly the non-failure ones. Two oracles (`visual.plain` and
+`render_lines`) were measured to AGREE on all three cases, so the strip
+handed to the driver is what these tests read.
+
+The two sinks needed DIFFERENT axis counts, and assuming otherwise would
+have produced one wrong fix. `StatusBar` needed both: `markup=False` on the
+`super().__init__` (`widgets/statusbar.py`) for the markup axis, and
+`for_display_text` on `render_for`'s composed line for the byte axis. The
+live reply needed **only** the byte axis — MEASURED, Textual's `Markdown`
+renders `[link=...]`, `[bold red]` and `[dim]` LITERALLY, because it parses
+markdown and not Textual markup, so `markup=False` there would have been an
+answer to an axis that was never open. This is the X1/X5/X6 two-axis rule
+applied in the other direction: the axes must be measured per sink, not
+inferred from the sink's base class.
+
+A claimed rationale was also RETRACTED during this round rather than
+shipped: the first draft of the live-reply comment said a per-chunk filter
+"would be defeated by an escape straddling a chunk boundary". FALSE, and
+measured so — every member of `_UNSAFE` is a single character, so no unsafe
+character can straddle a boundary, and filtering `['Scan complete.\x1b',
+'[8m ...']` per chunk is byte-identical to filtering the accumulation. The
+accumulated filter point is justified by being the single place the live
+text is read, not by a straddling defeat. Recorded because a false
+"safe because Y" is the failure class this audit has now hit three times.
+
+Regression coverage: `tests/test_tui_statusbar_integrity.py` (7 tests) and
+two added to `tests/test_tui_transcript_escapes.py`. All verified FAILING
+first. The StatusBar property test is parametrised over all four pane
+states and asserts the RELATIONSHIP `painted == composed` rather than a
+literal status line; its `failed-plain-error` and `failed-bracketed-error`
+cases PASSED pre-fix, which is the census point — verifying only a failed
+pane would have "verified" the claim while both states a running bench
+spends its time in were broken (rule 42).
+
+**`test_tui_app_integration.py:202` must not be cited as coverage for the
+markup axis.** It asserts `"fake" in StatusBar().render_for([pane]).lower()`
+and was true pre-fix and after. It is NOT vacuous — it pins the composition
+— but it reads the seam one layer above the parse that was eating the text,
+so it cannot see this defect. Same shape as the X1 note on
+`test_tui_approval.py:291`, and the second instance of it in this audit.
+
 WHY NO TEST CAUGHT IT: `test_status_bar_reflects_source_failure` asserts on
 `render_for`, the pure-text seam, which is correct and unaffected — the defect
 is entirely in the render. The widget's own docstring (`:3-10`) recommends that

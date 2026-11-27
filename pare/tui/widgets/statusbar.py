@@ -16,6 +16,7 @@ from typing import Literal
 from textual.widgets import Static
 
 from pare.tui.panes.base import Pane
+from pare.tui.sanitize import for_display_text
 
 DaemonState = Literal["up", "down", "spawn-failed"]
 _DAEMON_LABELS: dict[str, str] = {
@@ -47,7 +48,17 @@ class StatusBar(Static):
         # Backwards-compat: accept daemon_connected as a keyword; True -> "up".
         daemon_connected: bool | None = None,
     ) -> None:
-        super().__init__(name=name, id=id, classes=classes)
+        # markup=False is not optional and is not a hardening afterthought:
+        # `_pane_summary` composes pane state as `Name[health cursor=N]`, and
+        # with the default markup=True Textual PARSED those brackets as a
+        # tag and consumed them. Measured pre-fix: `FakePane[fake cursor=0]`
+        # and `FakePane[ok cursor=12]` both painted as bare `FakePane`,
+        # while `FakePane[FAIL:timeout cursor=3]` survived only because it
+        # is unparseable. So pane health and cursor were invisible in both
+        # normal states and appeared only on failure. Not escaped instead,
+        # because `render_for` is documented as the plain-text seam tests
+        # assert against; escaping would put markup noise in that seam.
+        super().__init__(name=name, id=id, classes=classes, markup=False)
         if daemon_connected is not None:
             daemon_state = "up" if daemon_connected else "down"
         self.daemon_state = daemon_state
@@ -84,7 +95,15 @@ class StatusBar(Static):
             panes_text = "panes:none"
         else:
             panes_text = " ".join(_pane_summary(pane) for pane in panes)
-        return f"{daemon}  {channel}  {panes_text}"
+        # The byte axis, which markup=False does not touch: a raw ESC is not
+        # markup. `pane.last_error` is `str(exc)` from `Pane._fail`
+        # (pare/tui/panes/base.py:138,148), and for `McpConsoleSource` that
+        # message originates off-host -- the same trust boundary as the
+        # board bytes `for_display` already covers. A conceal sequence there
+        # would blank the daemon state and channel id composed before it.
+        # Filtered once here rather than per field, so a field added later
+        # is covered without being remembered.
+        return for_display_text(f"{daemon}  {channel}  {panes_text}")
 
     def refresh_for(self, panes: list[Pane]) -> None:
         """Re-render and push the text to screen in one call -- what the

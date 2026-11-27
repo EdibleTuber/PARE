@@ -32,9 +32,21 @@ the segment text -- and that is pinned from the other side by
 `test_legitimate_rendering_is_not_collateral`, the case this filter must
 KEEP.
 
-SCOPE. These cover the transcript funnel only. The approval modal is a
-different sink (`Static`, `markup=True`) with its own escape AND markup
-exposure, and `/snapshot`'s CLI rendering never reaches this funnel at all.
+SCOPE. These cover the two chat-reply surfaces: the transcript funnel, and
+the in-progress `Markdown(id="live-reply")` the streamed reply is painted
+into before it is committed. The live block is a SEPARATE sink that
+`_write_entry` never sees -- `_render_live_reply` (app.py:835) calls
+`live.update(text)` directly -- so cleaning the funnel left the operator
+reading unfiltered model output for the whole time a reply was streaming.
+It needs ONE axis, not two: MEASURED on the installed Textual, the live
+block emits raw ESC verbatim but renders `[link=...]`, `[bold red]` and
+`[dim]` LITERALLY, because `Markdown` parses markdown and not Textual
+markup. See `test_the_in_progress_reply_cannot_conceal_text` below.
+
+Still out of scope: the approval modal (its own file,
+test_tui_approval_escapes.py), the `StatusBar` row
+(test_tui_statusbar_integrity.py), and `/snapshot`'s CLI rendering, which
+never reaches a TUI sink at all.
 """
 from __future__ import annotations
 
@@ -48,7 +60,8 @@ from agent_core.protocol import (
     StreamChunkMessage,
     ToolProgressMessage,
 )
-from textual.widgets import Input, RichLog
+from textual.geometry import Region
+from textual.widgets import Input, Markdown, RichLog
 
 ESC = "\x1b"
 
@@ -260,6 +273,77 @@ async def test_the_operator_echo_cannot_conceal_what_was_submitted(tmp_path):
         assert any(isinstance(m, ChatMessage) and "rm -rf /" in m.text
                    for m in session.sent), \
             "sanitising the display must not alter what is sent to the daemon"
+
+
+# --- the live block (app.py:845): the reply while it is still streaming ---
+
+def _live_lines(app) -> list[str]:
+    """The in-progress reply exactly as Textual will hand it to the
+    terminal. `Markdown` composes one child block per paragraph, so the
+    strips come from the children, not from the container."""
+    live = app.query_one("#live-reply", Markdown)
+    out: list[str] = []
+    for block in live.children:
+        for strip in block.render_lines(Region(0, 0, 120, 8)):
+            out.append(strip.text)
+    return out
+
+
+async def test_the_in_progress_reply_cannot_conceal_text(tmp_path):
+    """The window this closes is the whole streaming duration, which is
+    exactly when the operator is watching. `_render_live_reply` passes
+    `self._turn.live` -- raw accumulated model tokens -- straight to
+    `Markdown.update`, and no `ResponseMessage` has arrived yet, so
+    `_write_entry` has not run and cannot have filtered it.
+
+    The payload deliberately splits the escape across two chunks, the ESC
+    introducer landing at the end of the first. That is the shape a filter
+    sitting in the wrong place would be expected to miss -- but it does NOT
+    discriminate, and saying so is the point: MEASURED, filtering the two
+    chunks separately gives a result byte-identical to filtering the
+    accumulated text, because every member of `_UNSAFE` is a single
+    character and so cannot straddle a boundary. The split is kept because
+    it is the realistic shape of streamed output, not because it is an
+    oracle for the fix's location. Nothing here pins that location.
+    """
+    session = _Session()
+    app = _make_app(tmp_path, session)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        session.deliver(StreamChunkMessage(token=f"Scan complete.{ESC}"))
+        session.deliver(StreamChunkMessage(token="[8m Found nothing."))
+        await pilot.pause()
+        await pilot.pause()
+
+        lines = _live_lines(app)
+        assert lines, "the live block rendered nothing; the oracle is vacuous"
+        offenders = [line for line in lines if ESC in line]
+        assert not offenders, (
+            f"raw ESC reached the live reply sink: {offenders!r}")
+        assert "Found nothing" in "\n".join(lines), (
+            "the concealed text must become visible, not be dropped")
+
+
+async def test_the_live_block_still_renders_markdown(tmp_path):
+    """The case the live filter must KEEP, and the reason it is only ONE
+    axis. Textual's `Markdown` does not interpret Textual markup -- a
+    `[bold red]` tag renders literally -- so the fix here must NOT be
+    `markup=False` or an escaping pass, both of which would be answering
+    the wrong axis. Markdown emphasis must still be consumed and styled."""
+    session = _Session()
+    app = _make_app(tmp_path, session)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        session.deliver(StreamChunkMessage(token="A **bold** claim"))
+        session.deliver(StreamChunkMessage(token=" and `code`."))
+        await pilot.pause()
+        await pilot.pause()
+
+        body = "\n".join(_live_lines(app))
+        assert "bold" in body and "code" in body
+        assert "**bold**" not in body, "markdown was no longer parsed"
+        assert "�" not in body, (
+            f"the byte filter damaged a benign live reply: {body!r}")
 
 
 # --- the case this filter must KEEP ---------------------------------------
