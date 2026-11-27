@@ -7,7 +7,7 @@ tells you it touches your surface. Each is self-contained and small. Do
 NOT read the whole directory, and do not read `carry_context.md` — it is
 the old whole-context file and it no longer belongs in a dispatch prompt.
 
-Findings: **68** — 5 High, 10 Medium, 53 Low
+Findings: **70** — 5 High, 10 Medium, 55 Low
 
 For the live tally and per-file prose, `docs/audit/findings.md`.
 Environment facts every dispatch needs: `context/seeds.md`.
@@ -89,6 +89,8 @@ Environment facts every dispatch needs: `context/seeds.md`.
 - **W28** [Low] `context/W28.md` — THE PANE-ACTIVITY MESSAGE EXPLAINS ITS OWN EXISTENCE WITH A LOCK THAT IS NOT ON THE THING IT N…
 - **W29** [Low] `context/W29.md` — "THE SLUG AND THE CAPTURE STORE ALWAYS RESOLVE TO THE SAME PROJECT" IS TRUE OF THE TWO WALKS A…
 - **W30** [Low] `context/W30.md` — A TRUE SENTENCE WITH A MISREADABLE REFERENT: "CONFINED TO THIS ONE CALL SITE" IS CORRECT ABOUT…
+- **W31** [Low] `context/W31.md` — A 154-LINE STALE CITATION THAT LANDS ON CODE ABOUT THE SAME SUBJECT, WHICH IS WHAT MAKES IT WO…
+- **W32** [Low] `context/W32.md` — "TESTS PASS A TMP PATH" IS TRUE OF ONE TEST FILE AND FALSE OF THE OTHER, AND THE CONSEQUENCE I…
 
 ## X — security
 
@@ -154,8 +156,9 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/47-citation-rot-is-predicted-by-the-churn-of-the-cited-region-n.md` — citation rot is predicted by the CHURN of the cited region, not the age of the citation
 - `context/rules/48-a-true-sentence-whose-referent-is-misreadable-is-filable-but.md` — a TRUE sentence whose referent is misreadable is filable, but only once the misreading is observed
 - `context/rules/49-when-a-finding-s-own-supporting-text-restates-the-thing-it-d.md` — when a finding's own supporting text restates the thing it denies, that is the tell
+- `context/rules/50-a-claim-quantified-over-a-set-is-settled-by-a-census-not-by-.md` — a claim quantified over a SET is settled by a census, not by one member of it
 
 ## Verified reports (per-file rulings; open on demand)
 
-81 reports in `docs/audit/qwen/verified/`. Open one only to
+82 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
