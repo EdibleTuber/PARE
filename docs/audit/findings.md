@@ -919,7 +919,32 @@ edit moves a lead's line numbers out from under it).
     loop while `handle_chat` is parked as a separate task — CONSISTENT. `:516-520`'s
     "exactly one ... (nothing)" judged awkward, not defective, and not filed.
     Report: `subaudit_t4_handlers.1.verified.md`.
-  - **T5 settle** (12) `_settle`, `_settle_and_handback` — span 666-684.
+  - **T5 settle — DONE 2026-11-27. ZERO FINDINGS, 12 of 12 settled, and the
+    clean negative IS the result.** Span 666-684 (`_settle`,
+    `_settle_and_handback`); O1's site at `:757`/`:782` acknowledged by both
+    sides, not re-filed, no different defect found there. Synthesis found an
+    apparent gap before dispatch — of the seven routes out of a tool round, the
+    outer `except Exception` near `:862` has **no `_settle` at the route
+    itself** — withheld it, and asked the reviewer to enumerate every route and
+    to say whether each is unreachable "because of a guard at the route itself,
+    or because of something a DIFFERENT function happens to do". **It found all
+    seven routes including the withheld one** and judged `:862` unreachable for
+    the right reason: nothing between `:696` (tool_calls written) and `:818`
+    (results written) can raise an `Exception`, because `ToolExecutor.run`
+    returns an error string for every `Exception` and re-raises only
+    `CancelledError`, which `:772` settles explicitly before re-raising. **NOT
+    FILED**, against this register's own bar: a reader concludes every route
+    settles, and that is TRUE, so no wrong conclusion is available — and the
+    author documented the mechanism at the relevant site (`:764-769`: "so the
+    `except Exception` below never sees it"), which is what rule 30 asks for.
+    Contrast W23, filed this same sub-audit on a similar shape, where the path
+    WAS reachable in-file, the docstring named the failure as "the bug" it
+    fixed, and the obvious fix was wrong — rule 41. Recorded not filed: the
+    invariant's safety on that route rests on another package's behaviour, and
+    W9 proved one dependency bump here broke five citations at once. S12's
+    "never" earned twice over (`round_failures.clear()` at `:690` AND every
+    caller returns before the end-of-round flush). Report:
+    `subaudit_t5_settle.1.verified.md`.
   - **T6 publish** (14) `_publish_artifact_descriptor` — span 867-882.
     Adjacent to X7 (`:907`) but not overlapping it.
   - **T7 unlocatable** (7) the rows `reflow.locate` could not resolve.

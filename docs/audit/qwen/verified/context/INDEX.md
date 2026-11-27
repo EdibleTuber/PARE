@@ -139,8 +139,9 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/38-withhold-the-answer-and-ask-for-the-walk-when-you-already-kn.md` — withhold the answer and ask for the walk, when you already know
 - `context/rules/39-a-branch-the-consumer-cannot-reach-is-not-a-finding-and-the-.md` — a branch the consumer cannot reach is not a finding, and the test suite is where you check
 - `context/rules/40-a-registry-assembled-from-two-sources-will-be-miscounted-if-.md` — a registry assembled from two sources will be miscounted if you read one
+- `context/rules/41-no-guard-at-the-route-and-the-route-cannot-be-entered-are-di.md` — "no guard at the route" and "the route cannot be entered" are different claims
 
 ## Verified reports (per-file rulings; open on demand)
 
-74 reports in `docs/audit/qwen/verified/`. Open one only to
+75 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.
