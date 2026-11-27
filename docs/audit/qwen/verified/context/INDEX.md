@@ -132,8 +132,9 @@ Read one only if your brief names it or its title bears on your task.
 - `context/rules/34-a-document-written-because-it-could-not-be-tested-is-a-lead-.md` — a document written because it could not be tested is a lead, not a caveat
 - `context/rules/35-read-a-spec-s-exclusion-list-before-filing-a-mechanism-as-mi.md` — read a spec's exclusion list before filing a mechanism as missing
 - `context/rules/36-run-the-register-s-own-rules-against-the-register.md` — run the register's own rules against the register
+- `context/rules/37-never-tell-a-reviewer-a-readable-path-is-unreachable-and-say.md` — never tell a reviewer a readable path is unreachable, and say where to write
 
 ## Verified reports (per-file rulings; open on demand)
 
-70 reports in `docs/audit/qwen/verified/`. Open one only to
+71 reports in `docs/audit/qwen/verified/`. Open one only to
 check a ruling already made for another file.

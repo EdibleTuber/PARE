@@ -832,9 +832,25 @@ edit moves a lead's line numbers out from under it).
   a claim about a method cannot be judged without the whole method, and line
   ranges cut methods in half. Six tasks, each 12-20 leads, which is the range
   this synthesis has sustained per dispatch:
-  - **T1 lifecycle** (16) `__init__`, `setup`, `register_tools`, `astartup`,
-    `ashutdown` — span 124-347. **W19 is filed inside this span** (`:315`,
-    `:322-336`).
+  - **T1 lifecycle — DONE 2026-11-27. 16 of 16 settled, and NOT ONE OF THE 16
+    CLAIMS IS FALSE.** Span 124-347 (`__init__`, `setup`, `register_tools`,
+    `astartup`, `ashutdown`); W19 is filed inside it (`:315`, `:322-336`) and
+    was not re-filed. Five cross-file leads measured by synthesis against the
+    installed agent_core — all accurate, including `:183-184`'s cross-repo
+    citation **with its line numbers**, which is the counter-example to
+    W8/W9/W11: a citation into another package that is still exactly right.
+    Eleven self-contained leads dispatched; reviewer adjudicated 11 of 11, ten
+    CONSISTENT. **W22 [Low] filed**, found by CONFIRMING leads L8/L10 rather
+    than doubting them — the `except Exception` two lines from the code that
+    proves them is what refutes a different file's reachability claim. The
+    reviewer's one finding (F1, `:347`'s subprocess consequence "unverifiable")
+    is **REFUTED by measurement**: `MCPClientPool.close_all()` is a bounded
+    shutdown reaper whose final pass calls `_kill_pid` → `os.kill(pid,
+    SIGKILL)`, docstring "Spec section 7: on timeout, HARD-KILL the recorded
+    child pid". **The cause was my own brief**, which told the reviewer
+    agent_core was unreachable when it is readable at
+    `.venv/lib/python3.12/site-packages/agent_core/`; rule 37. Report:
+    `subaudit_t1_agent_lifecycle.1.verified.md`.
   - **T2 pane-queue** (14) `_drain_pane_activity_queue`,
     `_ensure_pane_activity_worker` — span 404-445. **A1 is filed across it**
     (`:349-386` + `:402-437`), so this task overlaps the file's one async
