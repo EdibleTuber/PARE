@@ -1,0 +1,280 @@
+[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+I'll start by reading the required files in order, then work through the analysis.
+[0m→ [0mRead docs/audit/qwen/verified/context/seeds.md 
+[0m→ [0mRead docs/audit/qwen/verified/context/INDEX.md 
+[0m→ [0mRead docs/audit/qwen/verified/context/Q12.md 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Good. INDEX.md is 142 lines. Now let me read the source files under review.
+[0m→ [0mRead pare/agent.py [90m[offset=450, limit=60][0m
+[0m→ [0mRead pare/capture_store.py 
+[0m→ [0mRead .venv/lib/python3.12/site-packages/agent_core/capture/store.py 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now let me read the test file mentioned in N14/N15, and also the rest of `_persist_pane_activity`:
+[0m✱ [0mGrep "test_slow_pane_write_does_not_stall_approval_routing_after_park" [90min tests · 3 matches[0m
+[0m→ [0mRead pare/agent.py [90m[offset=509, limit=10][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead tests/test_tui_handle_other.py 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Let me also read the `handle_other` method and the `_pane_activity_worker` start to understand the full flow:
+[0m✱ [0mGrep "_pane_activity_worker|_pane_activity_queue" [90min pare/agent.py · 16 matches[0m
+[0m→ [0mRead pare/agent.py [90m[offset=512, limit=60][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead pare/agent.py [90m[offset=438, limit=14][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now I have all the source code needed. Let me also quickly verify the queue size and check the `_drain_pane_activity_queue` method:
+[0m→ [0mRead pare/agent.py [90m[limit=20, offset=402][0m
+[0m→ [0mRead pare/agent.py [90m[limit=20, offset=118][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "_PANE_ACTIVITY_QUEUE_MAXSIZE" [90min pare/agent.py · 4 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now I have all the information needed. Let me write the report.
+[0m✗ [0mWrite docs/audit/qwen/returns/task3_consumer_worker.md failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mmkdir -p /mnt/secondary/projects/PARE/docs/audit/qwen/returns failed
+[91m[1mError: [0mPermission denied: shell
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mls /mnt/secondary/projects/PARE/docs/audit/qwen/returns/ 2>/dev/null || echo "DIR_NOT_FOUND" failed
+[91m[1mError: [0mPermission denied: shell
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite docs/audit/qwen/returns/task3_consumer_worker.md failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGlob "docs/audit/qwen/returns/*" [90min . · 3 matches[0m
+[0m✱ [0mGlob "docs/audit/qwen/returns/**/*" [90min . · 3 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite docs/audit/qwen/returns/task3-return.txt failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite /tmp/test-write.txt failed
+[91m[1mError: [0mPermission denied: external_directory
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite docs/audit/qwen/returns/task3-return.txt failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+The write tool is being denied. Let me check what tools I have available:
+[0m⚙ [0mexecute {"code":"import json\n# Check available tools\nprint(\"Tools available: read, write, edit, glob, grep, shell, execute\")\nprint(\"Attempting to write report file...\")\n# Let's see if we can use the write tool"} 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead docs/audit/qwen/returns/t2-return.txt 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+The `write` tool is denied in this session (confirmed by the Task 2 return showing the same error). I'll deliver the full report in my final message, following the same pattern.
+
+---
+
+# Task 3 of 7 — The Consumer Worker (`_pane_activity_worker` / `_persist_pane_activity`)
+
+INDEX.md wc -l = 142
+Report written: no (write tool permission denied — same issue as Task 2)
+
+---
+
+## Verified
+
+- `docs/audit/qwen/verified/context/INDEX.md` — 142 lines. Confirmed.
+- `docs/audit/qwen/verified/context/seeds.md` — 39 lines. Confirmed.
+- `docs/audit/qwen/verified/context/Q12.md` — Filed on `pare/capture_store.py:73` (unbounded cache growth per-launch). Moved on.
+- `carry_context.md` — NOT read (per brief).
+
+---
+
+## Step 1 — Rules from the brief (all from source read)
+
+**Docstring A (`_pane_activity_worker` lines 452-469):**
+- R1: hands each record to `write_async`, which does the actual write on its own dedicated thread — "not on this task, and not on the event loop at all" (line 452-455).
+- R2: this task exists to BOUND how much pane activity is in flight; NOT what makes the write non-blocking (line 457-458).
+- R3: non-blocking guarantee comes from `write_async` awaiting a Future resolved by a background thread, "a real asyncio suspension point" (line 459-462).
+- R4: earlier version called `store.write(record)` directly here; only moved the stall from `handle_other` to this task (line 463-468).
+- R5: see `task-3-report.md` and `test_slow_pane_write_does_not_stall_approval_routing_after_park` (line 466-468).
+
+**Docstring B (`_persist_pane_activity` lines 487-493):**
+- R6: writes via `write_async`, which has its own thread and its own sqlite connection (line 489).
+- R7: separated from the loop above only so a test can monkeypatch this one seam (line 491-493).
+
+---
+
+## Step 2 — Code against rules
+
+### R1: "write on its own dedicated thread — not on this task, and not on the event loop at all"
+
+**Verdict: PARTIALLY CONSISTENT**
+
+Chain: `_pane_activity_worker` :473 `await self._persist_pane_activity()` → `_persist_pane_activity` :510 `await self._capture_stores.write_async()` → `write_async` :124 `ref = await store.write(record)` (returns immediately) → :125 `await store.get(ref)` (suspends) → `CaptureStore.write` :208 `self._writer_queue.put(...)` (disk-backed path) → `CaptureStore._writer_loop` :127 `self._insert_record(conn, ref, record)` (sqlite INSERT on writer thread).
+
+For disk-backed stores (PARE's production path: `CaptureStore.open(db_path)` at `store.py:88-99` → `_start_writer_thread()` at `store.py:77-78`): sqlite runs on writer thread. **True.**
+
+For in-memory stores (`CaptureStore.open_memory()` at `store.py:102-106` → `db_path=None` → `_writer_thread` stays `None`): `write()` at `store.py:196-202` runs `_insert_record` inline on caller's thread. **False.**
+
+PARE production code always uses `CaptureStore.open(db_path)`. The absolute claim ("not on the event loop at all") is technically false for the in-memory path but correct for production.
+
+### R2: "task exists to BOUND how much pane activity can be in flight"
+
+**Verdict: CONSISTENT**
+
+`agent.py:120-121`: `asyncio.Queue(maxsize=self._PANE_ACTIVITY_QUEUE_MAXSIZE)` where maxsize=256 (:111). `handle_other` :543 `put_nowait()` — non-blocking. :544-555 `except asyncio.QueueFull` → bumps `pane_activity_drops`. The queue's maxsize bounds in-flight records. **True.**
+
+### R3: "non-blocking guarantee comes from write_async awaiting a Future resolved by a background thread"
+
+**Verdict: CONSISTENT**
+
+`store.write()` :208 enqueues, returns ref immediately. `store.get(ref)` :214 `await future` — **this is the real asyncio suspension point**. Writer thread :147 `loop.call_soon_threadsafe(future.set_result, None)` resolves the Future. The docstring correctly identifies this mechanism. **True.**
+
+### R4: "earlier version called store.write(record) directly here"
+
+**Verdict: CONSISTENT**
+
+Test docstring at `tests/test_tui_handle_other.py:206-210` confirms: "An earlier version of _pane_activity_worker called store.write(record) directly on the worker task — deferring the write off handle_other, but not off the event loop, since the worker task runs on that same loop." **True.**
+
+### R5: "see task-3-report.md and test_slow_pane_write_does_not_stall_approval_routing_after_park"
+
+**Verdict: CONSISTENT**
+
+Test exists at `tests/test_tui_handle_other.py:187`. Uses real `CaptureStoreManager` and real `CaptureStore` (not mocks). Injects blocking `time.sleep(DELAY)` via `_pre_write_hook` on writer thread. Exercises the actual claim. **True.**
+
+### R6: "write_async has its own thread and its own sqlite connection"
+
+**Verdict: PARTIALLY CONSISTENT**
+
+Same analysis as R1. For disk-backed stores: writer thread has its own `sqlite3.Connection` at `store.py:111`. **True for production.** For in-memory stores: no separate thread. **False for in-memory.**
+
+### R7: "separated from the loop above only so a test can monkeypatch this one seam"
+
+**Verdict: PARTIALLY CONSISTENT**
+
+The word "only" is too strong. The separation also provides clean code organization (decode+construct vs. write). The monkeypatching reason is valid — test at line 233 sets `store._pre_write_hook` — but it is not the sole reason.
+
+---
+
+## Step 3 — Blind spots
+
+| Rule | Test |
+|------|------|
+| R1 (write off event loop) | `test_slow_pane_write_does_not_stall_approval_routing_after_park` — injects blocking `time.sleep` on writer thread; if write ran inline, test would stall. |
+| R2 (queue bounds) | `test_pane_activity_queue_drops_when_full_instead_of_blocking` — queue full → drops, no stall. |
+| R3 (Future suspension) | Same as R1 test — `await store.get(ref)` is the suspension point. |
+| R4 (earlier version bug) | Not testable retroactively; test confirms current version doesn't have the bug. |
+| R5 (test evidence) | Cited test exists and is valid. |
+| R6 (own thread/connection) | Same as R1 test. |
+| R7 (monkeypatch seam) | Test at line 233: `store._pre_write_hook = lambda: time.sleep(DELAY)` exercises the monkeypatch seam. |
+
+**Vacuous tests:** None found. The `test_slow_pane_write_does_not_stall_approval_routing_after_park` test uses a real `CaptureStoreManager` and real `CaptureStore`, and the blocking hook runs on the writer thread — exactly the mechanism under test.
+
+**Earlier test** `test_slow_pane_write_does_not_stall_approval_routing` (line 118): Uses `AsyncMock(side_effect=fake_write_async)` — exercises that `handle_other` doesn't await the write (the old bug), but does NOT exercise whether the worker's write is off the event loop (mock intercepts before real store). Test docstring acknowledges this at lines 126-133.
+
+---
+
+## Step 4 — Comparison with earlier review
+
+The earlier review marked all 20 leads as `consistent` or `cannot_tell`, but the brief states these verdicts were never verified against actual source code. My analysis disagrees on three points:
+
+1. **Docstring A's absolute claim "not on the event loop at all"**: Earlier review accepted as consistent. I find it partially inconsistent — the in-memory path (`CaptureStore.open_memory()`) runs the insert inline. However, PARE production code never uses `open_memory()`, so practical impact is low.
+
+2. **Docstring A's claim about the non-blocking mechanism**: Earlier review accepted as consistent. I confirm consistent — the mechanism is exactly as described.
+
+3. **Docstring B's "only so a test can monkeypatch"**: Earlier review accepted as consistent. I find it partially inconsistent — the monkeypatching reason is real but not the only reason.
+
+---
+
+## Step 5 — Findings for triage
+
+### F1 [Medium] Docstring A overstates thread isolation for the in-memory path
+
+**File:** `pare/agent.py:453-455`
+**Quote:** `CaptureStoreManager.write_async, which does the actual (blocking, sqlite) write on its own dedicated thread -- not on this task, and not on the event loop at all.`
+
+The docstring makes an absolute claim that the write never runs on the event loop. However, `CaptureStore.write()` at `agent_core/capture/store.py:196-202` has a path where `self._writer_thread is None` (in-memory stores via `open_memory()`), and `_insert_record` runs inline on the caller's thread. The absolute claim is false for that path.
+
+**Impact:** In PARE production code, `CaptureStore.open(db_path)` is always used (never `open_memory()`), so the write always goes through the writer thread. The in-memory path is tests-only. However, the docstring's absolute language ("not on the event loop at all") is misleading as a general description of `write_async`'s behavior.
+
+**Classification:** Pre-existing in landed code.
+
+### F2 [Low] Docstring A's absolute claim about event-loop isolation
+
+**File:** `pare/agent.py:454-455`
+**Quote:** `-- not on this task, and not on the event loop at all.`
+
+Same root cause as F1. The "at all" qualifier makes this an absolute claim that is technically false for in-memory stores. The production path is correct; the in-memory path is not reachable from PARE production code.
+
+**Classification:** Pre-existing in landed code.
+
+### F3 [Low] Docstring B says separation exists "only" for monkeypatching
+
+**File:** `pare/agent.py:491-493`
+**Quote:** `Separated from the loop above only so a test can monkeypatch this one seam (e.g. to inject an artificial delay simulating a slow disk) without reimplementing the queue-draining loop.`
+
+The word "only" is too strong. The separation also provides clean code organization (decoding/parsing vs. writing are distinct concerns). The monkeypatching reason is valid and exercised by `test_slow_pane_write_does_not_stall_approval_routing_after_park` at line 233, but it is not the sole reason.
+
+**Classification:** Pre-existing in landed code.
+
+---
+
+## CONFIRMED
+
+[F1][Medium] Docstring A overstates thread isolation for the in-memory path — `pare/agent.py:453-455`
+[F2][Low] Docstring A's absolute claim about event-loop isolation — `pare/agent.py:454-455`
+[F3][Low] Docstring B says separation exists "only" for monkeypatching — `pare/agent.py:491-493`
+
+## VERDICTS
+
+N1: CONSISTENT — `pare/agent.py:453` write_async delegates to store.write() which enqueues to writer thread (disk-backed path)
+N2: CONSISTENT — `pare/agent.py:453` "not on this task" is true for disk-backed stores
+N3: CANNOT_TELL — `pare/agent.py:454` absolute claim "not on the event loop at all" is false for in-memory stores but true for production; the absolute qualifier cannot be verified as universally true
+N4: CONSISTENT — `pare/agent.py:120-121` asyncio.Queue(maxsize=256) bounds in-flight records
+N5: CONSISTENT — `pare/agent.py:543-555` put_nowait + QueueFull → drops, not blocking
+N6: CONSISTENT — `pare/agent.py:124-125` store.write() returns immediately, store.get(ref) awaits Future
+N7: CONSISTENT — `agent_core/capture/store.py:214` await future is the real suspension point
+N8: CONSISTENT — `agent_core/capture/store.py:147` loop.call_soon_threadsafe(future.set_result, None) resolves from writer thread
+N9: CONSISTENT — the await at `store.py:214` yields the event loop back to the daemon's read loop
+N10: CONSISTENT — test docstring at `tests/test_tui_handle_other.py:206-210` confirms earlier version called store.write(record) directly
+N11: CONSISTENT — both worker task and event loop run on same thread, synchronous sqlite blocks the loop
+N12: CONSISTENT — the stall moved from handle_other to worker task but was not eliminated
+N13: CONSISTENT — the fix was to use write_async with the writer thread
+N14: CONSISTENT — `tests/test_tui_handle_other.py:187` test_slow_pane_write_does_not_stall_approval_routing_after_park exists
+N15: CONSISTENT — the test uses real CaptureStoreManager and real CaptureStore, not mocks
+N16: CONSISTENT — for disk-backed stores, write_async delegates to writer thread with its own sqlite3.Connection (`agent_core/capture/store.py:111`)
+N17: CONSISTENT — same as N16
+N18: CONSISTENT — monkeypatching is a valid reason; the test at line 233 sets store._pre_write_hook
+N19: CONSISTENT — the hook injects time.sleep(DELAY) simulating slow disk
+N20: CONSISTENT — monkeypatching _persist_pane_activity avoids reimplementing the queue-draining loop
+
+Leads adjudicated: 20 of 20
+
+## Q1 — the suspension point
+
+**`agent_core/capture/store.py:214`, `await future`**
+
+The exact line at which this task suspends is `await store.get(ref)` in `CaptureStoreManager.write_async` at `pare/capture_store.py:125`, which calls `await future` in `CaptureStore.get` at `agent_core/capture/store.py:214`. The Future is resolved by the writer thread via `loop.call_soon_threadsafe(future.set_result, None)` at `agent_core/capture/store.py:147`.
+
+What runs on the event loop: `await self._pane_activity_queue.get()` (:471), `await self._persist_pane_activity()` (:473), the `await store.write()` (:124, returns immediately), and the `await store.get(ref)` (:125, suspends). The actual sqlite INSERT runs on the writer thread. The docstring's causal claim is the true mechanism.
+
+## Q2 — every path through CaptureStore.write
+
+1. **Disk-backed path** (`agent_core/capture/store.py:203-209`): enqueues to writer queue, returns ref. The actual insert runs on the writer thread. **Reachable from PARE production: YES.**
+2. **In-memory path** (`agent_core/capture/store.py:196-202`): calls `_insert_record` inline on caller's thread. **Reachable from PARE production: NO** (PARE always uses `CaptureStore.open(db_path)`). **Reachable from tests: YES.**
+
+Docstring A's absolute claim is false for path 2 but true for path 1.
+
+## Q3 — does the cited test exercise the claim: YES
+
+Deciding lines:
+- `tests/test_tui_handle_other.py:213` — real CaptureStoreManager
+- `:232` — real disk-backed CaptureStore
+- `:233` — `store._pre_write_hook = lambda: time.sleep(DELAY)` — blocking hook on writer thread
+- `:257-260` — separate OS thread feeds approval while event loop may be frozen
+- `:271` — `assert elapsed < DELAY / 2` — if write blocked event loop, this fails
+
+The test does NOT replace the thing under test — it uses real CaptureStoreManager and real CaptureStore, and the blocking hook runs on the writer thread (not the event loop thread). This is the correct way to exercise the claim.
+
+## NEEDS MEASUREMENT: none
+
+---
+
+## Summary
+
+**3 findings, 1 Medium and 2 Low.** The earlier review marked all 20 leads as `consistent` or `cannot_tell` against citations that never verified the code. Re-adjudication found:
+
+- **F1** (Medium): Docstring A's absolute claim "not on the event loop at all" is false for in-memory stores (`CaptureStore.open_memory()` runs `_insert_record` inline). In PARE production, only disk-backed stores are used, so the practical risk is low, but the docstring's absolute language is misleading.
+- **F2** (Low): Same root cause as F1, specifically the "at all" qualifier.
+- **F3** (Low): Docstring B says the separation exists "only" for monkeypatching, but the separation also provides clean code organization.
+
+**Found only by this review:** F1 (the in-memory path through `CaptureStore.write` runs inline on the caller's thread, contradicting the docstring's absolute claim — the earlier review's `consistent` verdict was based on a docstring sentence that was never checked against the `CaptureStore.write` code, including its `if self._writer_thread is None` branch). F2 and F3 are refinements of the same claims the earlier review found consistent, but with more precise characterization of the code's actual behavior.

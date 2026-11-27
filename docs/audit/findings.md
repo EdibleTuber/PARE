@@ -869,8 +869,33 @@ edit moves a lead's line numbers out from under it).
     docstring means the first, where the bound at `:111` is exactly what turns
     unbounded growth into a counted drop. Report:
     `subaudit_t2_pane_queue.1.verified.md`.
-  - **T3 pane-worker** (20) `_pane_activity_worker`, `_persist_pane_activity` —
-    span 453-493.
+  - **T3 pane-worker — DONE 2026-11-27. ZERO FINDINGS; 20 of 20 settled and
+    every claim accurate.** Span 453-493 (`_pane_activity_worker`,
+    `_persist_pane_activity`). The task's central claim is CAUSAL — the write
+    is non-blocking *because* `write_async` awaits a Future resolved by a
+    background thread — and it is the true mechanism, traced independently by
+    synthesis and by the reviewer to the same lines: `store.write` enqueues and
+    returns without suspending (`agent_core/capture/store.py:208-209`, no
+    `await` in its body), the ONLY suspension is `await store.get(ref)` →
+    `store.py:214 await future`, and the writer thread resolves it at `:147`
+    `call_soon_threadsafe`. **Both cross-repo citations in
+    `pare/capture_store.py` (`:108`→`191-208`, `:116`→`210-214`) still resolve
+    exactly against installed agent_core 1.13.0**, two minor bumps after being
+    flagged as counts that would rot. All three reviewer findings **REFUTED**:
+    F1 [Medium] and F2 found a real second branch (`store.py:196-202`, inline
+    insert when `_writer_thread is None`) but the docstring names
+    `CaptureStoreManager.write_async`, and PARE's manager only ever calls
+    `CaptureStore.open(db_path)` (`pare/capture_store.py:64`), so the branch
+    needs `open_memory()` — eight test files, nowhere in `pare/`; the reviewer
+    itself concluded "Reachable from PARE production: NO" and rated it Medium
+    anyway. **The version that WOULD have been a finding was checked for and is
+    absent:** no test asserts the non-blocking guarantee against a memory store
+    (every `write_async` test uses `tmp_path`; the timing test uses
+    `_real_manager`; the eight `open_memory()` sites assert other things), so
+    there is no vacuous assertion behind it. F3 objected to the word "only" in
+    a statement of authorial intent — no file, line and wrong conclusion, which
+    is this register's bar. Report:
+    `subaudit_t3_pane_worker.1.verified.md`.
   - **T4 handlers** (20) `handle_other`, `handle_command`, `handle_chat` — span
     514-631. **W9 cites `:515`.**
   - **T5 settle** (12) `_settle`, `_settle_and_handback` — span 666-684.
