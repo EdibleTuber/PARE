@@ -1,4 +1,4 @@
-# Verified: pare/tui/app.py sub-audit, GROUP A3 (the HITL approval path)
+# Verified: pare/tui/app.py sub-audit, GROUP G3 (the HITL approval path)
 
 - Repo: PARE, `main`, HEAD `79dd072`.
 - Reviewer: `reviewer-egpu` / `local/Qwen3.6-35B-A3B-UD-IQ4_NL_XL`, 265-line

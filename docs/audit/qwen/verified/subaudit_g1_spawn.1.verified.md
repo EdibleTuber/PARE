@@ -1,4 +1,4 @@
-# Verified: pare/tui/app.py sub-audit, GROUP A1 (spawn / daemon lifecycle)
+# Verified: pare/tui/app.py sub-audit, GROUP G1 (spawn / daemon lifecycle)
 
 - Repo: PARE, `main`, HEAD `4e2374a`.
 - Reviewer: `reviewer-egpu` / `local/Qwen3.6-35B-A3B-UD-IQ4_NL_XL`, 442-line
