@@ -809,6 +809,18 @@ leads. This is NOT one dispatch — at the per-dispatch rates of this synthesis
 it is on the order of ten to fifteen. `pare/agent.py` and `pare/tui/app.py`
 alone need re-opening as multi-task files. Do not close the audit without it.
 
+**SATISFIED 2026-11-27. ALL 222 LEADS ADJUDICATED.** The estimate was close:
+it took **fifteen dispatches** — seven for `pare/agent.py`, six for
+`pare/tui/app.py`, one for `bench/status_server.py` and one covering the seven
+small files together — plus `pare/tools/_http.py` and the two p4 pointer rows
+settled by synthesis without a dispatch. Both files the estimate singled out
+did need re-opening as multi-task sub-audits, and both were run that way.
+**What the recovery produced: 10 findings** (W24, W25, W26, W27 from agent.py;
+W28, W29 from the small files; A4, W30, W31, W32 from app.py), **zero from
+`bench/status_server.py`**, and no High. The derivation and the per-file
+accounting are in the scope record below; **this register is the scope
+authority, not any commit message.**
+
 **SUB-AUDIT OPENED 2026-11-26** on the owner's sequencing call: `pare/agent.py`
 first, and product code stays frozen while it runs (X7 and O1 both HELD, so no
 edit moves a lead's line numbers out from under it).
@@ -1015,13 +1027,37 @@ edit moves a lead's line numbers out from under it).
     W26 entirely, W27 jointly), and three errors of synthesis were corrected in
     the process (the three-vs-five tool count, the `:98` citation, and W24's
     overstated "no docstring says it"). Remaining in the 222-lead recovery, **measured with the
-    canonical `sweep_rejects.py` rather than a mirror of it**: **107 of the 222 are
-    now adjudicated** — `pare/agent.py` 96 (p5 claim-leads) + 2 (p4 pointers),
-    `bench/status_server.py` 8, `pare/tools/_http.py` 1 — leaving **115 across
-    8 files**: `pare/tui/app.py` 95, `pare/tui/panes/uart.py` 5,
-    `pare/arcticbase.py` 4, `pare/protocol.py` 3, and 2 each in
-    `pare/tools/read_vault_doc.py`, `pare/project_slug.py`, `pare/heartbeat.py`
-    and `pare/commands/health.py`. **These literals are a snapshot and will
+    canonical `sweep_rejects.py` rather than a mirror of it**: when this line
+    was first written, **107 of the 222 were adjudicated** — `pare/agent.py` 96
+    (p5 claim-leads) + 2 (p4 pointers), `bench/status_server.py` 8,
+    `pare/tools/_http.py` 1 — leaving **115 across 8 files**: `pare/tui/app.py`
+    95, `pare/tui/panes/uart.py` 5, `pare/arcticbase.py` 4, `pare/protocol.py`
+    3, and 2 each in `pare/tools/read_vault_doc.py`, `pare/project_slug.py`,
+    `pare/heartbeat.py` and `pare/commands/health.py`.
+    **SUPERSEDED 2026-11-27: THE RECOVERY IS COMPLETE. ALL 222 LEADS ARE
+    ADJUDICATED, AND THE REQUIRED WORK NAMED AT LINE 807 IS DONE.** The
+    remaining 115 were closed by two pieces of work recorded above: the seven
+    small files sweep (20) and the `pare/tui/app.py` sub-audit (95). Stated as
+    a derivation rather than a fresh literal, since a fresh literal is what
+    rotted here twice: **107 + 20 + 95 = 222.** Per-file, against the sweep's
+    own `locatable=` column — `pare/agent.py` 98 (96 p5 + 2 p4),
+    `pare/tui/app.py` 95, `bench/status_server.py` 8, `pare/tui/panes/uart.py`
+    5, `pare/arcticbase.py` 4, `pare/protocol.py` 3,
+    `pare/tools/read_vault_doc.py` 2, `pare/project_slug.py` 2,
+    `pare/heartbeat.py` 2, `pare/commands/health.py` 2, `pare/tools/_http.py` 1
+    — summing to 222 across 11 source files, which reproduces the sweep's own
+    two headline figures exactly. **To re-verify rather than trust this:** run
+    `.venv/bin/python docs/audit/qwen/sweep_rejects.py`, sum its per-file
+    `locatable=` column, and check the step records above cover every stem it
+    lists; the 12 stems map to 11 files because `p4_external_effects__pare_agent`
+    and `p5_claims__pare_agent` are both `pare/agent.py`.
+    **A WRONG FIGURE WAS COMMITTED AND IS CORRECTED HERE.** The commit message
+    that closed the app.py sub-audit (`0ccdcf9`) ends with "Recovery scope: 203
+    of 222 leads remain unadjudicated across 9 files". That is false — nothing
+    remained. It was a stale "remaining" figure carried forward instead of
+    derived, in the same commit whose own body states that the sub-audit closed
+    95 of them. Commit messages are immutable, so the correction lives here;
+    this register, not a commit message, is the scope authority. **These literals are a snapshot and will
     drift; the sweep is the source of truth** — re-run
     `.venv/bin/python docs/audit/qwen/sweep_rejects.py` and read its per-file
     `locatable=` column, which is what the 222 is the sum of. (An earlier
