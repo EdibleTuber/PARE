@@ -17,6 +17,7 @@ from contextlib import suppress
 import json
 import logging
 import os
+import shlex
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -904,7 +905,20 @@ class PareAgent(Agent):
             return (f"artifact descriptor not published: no project slug "
                     f"for cwd {getattr(ctx, 'cwd', None)!r}")
         content = dict(descriptor)
-        content["retrieval"] = f"scp {descriptor['host']}:{descriptor['path']} ."
+        # EVERY value interpolated into this line is shell-quoted, because
+        # the documented workflow is for the operator to PASTE it into their
+        # local shell (2026-09-06-arcticbase-artifacts-design.md:510-511) and
+        # `path` is the worker's own claim: the artifact validator accepts
+        # shell metacharacters DELIBERATELY (agent_core/workers/artifacts.py
+        # :166-169), on the ground that a blocklist "would leave the hole
+        # open while advertising it shut". The specs argue that quoting is
+        # INSUFFICIENT -- it protects the local shell only, which is why this
+        # line uses default-mode scp (SFTP, no `-O`) so the remote half never
+        # re-parses the path -- but insufficient is not unnecessary. Quoting
+        # is the identity on a benign path, so the pasted line is unchanged
+        # for every legitimate artifact.
+        content["retrieval"] = (f"scp {shlex.quote(descriptor['host'])}"
+                                f":{shlex.quote(descriptor['path'])} .")
         content["produced_at_project"] = slug
         title = descriptor["produced_by"]
         try:
