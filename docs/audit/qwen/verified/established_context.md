@@ -7325,3 +7325,37 @@ real fact about the suite's shape, and only the inference is wrong.
     on the inserted text caught it, and without that the whole measurement
     would have been reported as evidence.
 
+67. **Write a sanitiser's oracle against the SCREEN, never against the
+    attribute a wrong fix would set -- and mutation-test every new test
+    against the specific wrong fix that is already documented.** X6
+    established that a `rich.markdown.Markdown` must be REBUILT, because it
+    renders from `self.parsed` and assigning `.markup` cleans the attribute
+    while leaving the screen dirty. One round later, answering a review, I
+    wrote a bidi test asserting `chr(0x202E) not in out.markup` -- and the
+    `.markup`-assignment mutant PASSED it, in a test whose own docstring
+    cited the X6 finding. Rewritten to render through a `Console` and assert
+    on the output, with a non-vacuity check that anything rendered at all.
+    The general form: when a finding's row already names the plausible wrong
+    fix, that wrong fix is the mutant your new test must be run against
+    before you call the path covered.
+
+68. **A test that names the directories it checks will be wrong the next
+    time a directory is added; derive the set and assert a floor.** The
+    bidi source-cleanliness scan said "the whole tree" in its docstring and
+    walked `pare/` and `tests/`, missing 18 files in `bench/`, `scripts/`
+    and `docs/`. Fixed by walking the root and skipping only
+    `.venv/.git/__pycache__/node_modules`. A derived set brings its own
+    failure mode -- a glob that silently matches nothing -- so it carries
+    `assert len(paths) > 50`. Derive the population, then assert the
+    population is non-trivial.
+
+69. **A reviewer that cites a line without naming the file it read is
+    reporting from somewhere other than the source.** Three times now from
+    the same reviewer: `fix4`'s `\r`-is-unfiltered claim (arithmetic on a
+    two-character gap), `q46`'s citation of "plan line 874" for a guard that
+    is in the installed library, and `x3`'s "no test exercises
+    _PareRenderer.format_message" in a paragraph that admits the test file
+    "was not among the files reviewed". Brief against it explicitly: require
+    that every quoted line be attributed to a file the reviewer states it
+    opened, and treat an unattributed quote as unverified.
+
