@@ -14,6 +14,21 @@ import re
 # display-integrity problem even though \r is not an escape introducer.
 _UNSAFE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
+# X2: the same set WITHOUT the \n and \t exemption, for `clip_args`.
+#
+# The exemption above exists for `for_display`, which renders UART output
+# where a newline and a tab are real content. `clip_args` reused `_UNSAFE`
+# and so inherited an exemption it never needed: tool arguments are rendered
+# into a ONE-LINE region of the approval modal, so a \n in a model-chosen
+# argument value forged a second line imitating the modal's own tier line.
+#
+# This is the filter `clip_args`'s docstring always claimed it was -- a
+# mirror of agent_core's `_sanitize_args` (`adapters/cli.py:31`), which
+# strips all of C0 including \n and \t. It is deliberately a SEPARATE
+# constant rather than a widening of `_UNSAFE`: widening the shared one
+# would have made the UART pane flatten board output into a single line.
+_UNSAFE_ARGS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
 _MAX_ARG = 200
 _MAX_TOTAL = 1000
 
@@ -48,7 +63,7 @@ def clip_args(arguments: dict) -> str:
     (agent_core/adapters/cli.py:31-46)."""
     rendered = []
     for key, value in (arguments or {}).items():
-        s = _UNSAFE.sub(" ", str(value))
+        s = _UNSAFE_ARGS.sub(" ", str(value))
         if len(s) > _MAX_ARG:
             s = s[:_MAX_ARG] + f"...(+{len(s) - _MAX_ARG} chars)"
         rendered.append(f"{key}={s}")

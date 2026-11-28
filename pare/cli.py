@@ -16,21 +16,61 @@ import asyncio
 import os
 from datetime import datetime
 
-from agent_core.adapters.cli import run_repl
+from agent_core.adapters.cli import _default_format, run_repl
 from pare.config import load_config
+from pare.tui.sanitize import for_display_text
 
 
 class _PareRenderer:
-    """Minimal renderer implementing the agent_core REPL `Renderer` protocol
-    (splash + format_message). format_message returns None for every message,
-    delegating to the REPL's built-in default formatting. Can be enriched later
-    to pretty-print PARE-specific message types."""
+    """Renderer for the agent_core REPL `Renderer` protocol (splash +
+    format_message), which is also this front end's ONLY sanitisation
+    chokepoint.
+
+    X6's fix closed the TUI, whose transcript funnels through
+    `_write_entry`. This is the OTHER front end, and it had no chokepoint at
+    all: `format_message` used to return None for every message, which
+    deferred to agent_core's `_default_format`, and that returns `msg.text`
+    verbatim. Measured before this fix -- ESC and U+202E both survive
+    byte-identically, so a prompt-injected model addressed the operator's
+    terminal directly through `pare-cli`. The same ~30 upstream sources X6
+    enumerates reach here, by a path that never touched
+    `pare/tui/sanitize.py`.
+
+    `pare/tui/__init__.py` describes the TUI as "the operator surface that
+    replaces pare-cli", but `pare-cli` remains a declared console script
+    (`pyproject.toml:20`) and is installed and runnable, so this is a live
+    surface rather than a legacy path.
+
+    WHY THIS DELEGATES rather than formatting each type itself: returning a
+    string from `format_message` REPLACES the default rendering, so writing
+    PARE's own `f"Error: {msg.error}"` here would duplicate upstream wording
+    that then drifts, and -- worse -- a message type added upstream would
+    fall through to the unsanitised default again. Sanitising the OUTPUT of
+    `_default_format` covers every type, present and future, with one
+    filter and no duplicated formatting.
+
+    The cost is a dependence on a private upstream name across a pinned
+    package boundary. That is deliberate and it FAILS CLOSED: if
+    `_default_format` is renamed or removed, the import raises at module
+    load and `pare-cli` does not start, rather than starting and quietly
+    rendering unsanitised. `tests/test_cli_renderer_sanitizes.py` asserts
+    the name still resolves so a version bump breaks loudly in CI first.
+
+    BOTH SIDES OF A STREAMED TURN MUST GO THROUGH HERE. `_TurnPrinter.emit`
+    suppresses a closing `ResponseMessage` that merely repeats what was
+    streamed by comparing the two RENDERED strings. Sanitising only the
+    response would make them diverge and print every streamed turn twice --
+    measured, not theorised, against a half-sanitising renderer. Because
+    this method filters whatever `_default_format` produced, both the chunk
+    and the response take the same path and the comparison still holds.
+    """
 
     def splash(self) -> str:
         return "PARE — Personal Agentic Reverse Engineer. Type a message, or /help."
 
     def format_message(self, msg) -> str | None:
-        return None
+        # Never returns None: None would re-open the unsanitised default.
+        return for_display_text(_default_format(msg))
 
 
 def _new_channel_id() -> str:
