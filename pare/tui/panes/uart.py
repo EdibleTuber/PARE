@@ -18,6 +18,7 @@ requires each of those fields make a visible difference on screen.
 from __future__ import annotations
 
 import base64
+import contextlib
 import logging
 from typing import Protocol, runtime_checkable
 
@@ -389,23 +390,42 @@ class UartPane(Pane):
             await super().send(data)
         except Exception as exc:
             error = exc
-        finally:
+        log_error: Exception | None = None
+        try:
+            await self._log_activity("sent", data, self.cursor, self.cursor)
+        except Exception as log_exc:
             # A2: guarded, because this await is NOT covered by the except
             # above. If it raised, the "send failed" marker below was
             # skipped and the captured send exception was lost from the
             # pane entirely -- the logging exception surfaced through
             # Textual's handler machinery instead, so the operator saw
             # neither what they tried to send nor that it failed.
-            #
-            # A logging fault must never outrank reporting the operator's
-            # own failed write, which is the thing they are waiting to
-            # learn. `except Exception` so cancellation still propagates.
-            try:
-                await self._log_activity("sent", data, self.cursor, self.cursor)
-            except Exception as log_exc:
-                self._mark(f"activity log failed: {log_exc}")
+            log_error = log_exc
+        # ORDER IS THE POINT, and it is why the `finally` is gone.
+        #
+        # Marking the logging fault from inside the handler just moved the
+        # gap: `_mark` -> `_append` -> `log.write` is itself unguarded
+        # (`_append` catches only NoMatches, for the unmounted case), so a
+        # RichLog that exists but raises on write skipped the "send failed"
+        # marker exactly as before. Guarding `_mark` too would be a third
+        # layer around the same question.
+        #
+        # So: report the operator's OWN failed write first, because it is
+        # the thing they are waiting to learn, and let the lower-priority
+        # logging fault be reported after, where it cannot pre-empt it.
         if error is not None:
             self._mark(f"send failed: {error}")
+        if log_error is not None:
+            logger.exception("pane activity log failed on a sent line",
+                             exc_info=log_error)
+            # Suppressed, and ONLY here: if `_mark` itself is raising there
+            # is no display left to report anything to, and taking `submit`
+            # down would turn a broken log into a broken input. The high
+            # priority marker above is deliberately NOT suppressed -- if
+            # the operator's own send failure cannot be shown, that should
+            # be loud.
+            with contextlib.suppress(Exception):
+                self._mark(f"activity log failed: {log_error}")
 
     # --- observed-output batching (device -> log) -----------------------
 
@@ -449,10 +469,38 @@ class UartPane(Pane):
             return
         data = bytes(self._observed_buf)
         start = self._observed_start if self._observed_start is not None else self._observed_end
-        await self._log_activity("observed", data, start, self._observed_end)
-        self._observed_buf.clear()
-        self._observed_start = None
-        self._observed_polls_since_flush = 0
+        # The batch is reset in a `finally` because the three lines below
+        # are what make a flush single-shot. `_log_activity` builds its
+        # PaneActivityMessage BEFORE its own internal try/except, so an
+        # exception from that construction used to skip all three: the
+        # buffer kept the bytes it had just tried to emit, the next poll
+        # appended to them, and the same data was re-sent with a
+        # `cursor_start` that no longer described it. The caller is
+        # `advance`, driven by a Textual timer, so nothing surfaced to the
+        # operator and it repeated every poll.
+        #
+        # Dropping the batch on a failed emit is deliberate: a record whose
+        # cursor range has stopped matching its bytes is worse than a
+        # missing one, and `_log_activity` already has its own reporting
+        # for the send failures it CAN see.
+        try:
+            await self._log_activity("observed", data, start, self._observed_end)
+        except Exception as exc:
+            # Reported through the SAME streak mechanism `_log_activity`
+            # uses for the send failures it can see
+            # (`_log_send_failure_marked`), rather than a second one: this
+            # path repeats on every poll while it is broken, and a marker
+            # per poll would bury the device output the pane exists to
+            # show. Logged every time, marked once per streak.
+            logger.exception("observed-batch activity log failed")
+            if not self._log_send_failure_marked:
+                with contextlib.suppress(Exception):
+                    self._mark(f"activity log failed: {exc}")
+                self._log_send_failure_marked = True
+        finally:
+            self._observed_buf.clear()
+            self._observed_start = None
+            self._observed_polls_since_flush = 0
 
     async def _log_activity(
         self, kind: str, data: bytes, cursor_start: int, cursor_end: int

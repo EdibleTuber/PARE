@@ -75,6 +75,26 @@ from pare.tools._http import ApkReAgentsClient
 
 logger = logging.getLogger(__name__)
 
+
+async def _shielded(aw, cancelled: BaseException | None):
+    """Await `aw`, shielding it only once a cancel has ALREADY been absorbed.
+
+    A teardown step that runs after `ashutdown` swallowed a CancelledError
+    needs protection that a step on the normal path does not: the task is
+    still the target of a cancellation, so a second delivery would abandon
+    the teardown half-done -- which is the failure being fixed, one step
+    further along. When no cancel has been absorbed (`cancelled is None`)
+    this is a plain await and adds nothing: no extra task, no change in
+    timing or exception behaviour on the path every normal shutdown takes.
+
+    `asyncio.shield` needs a future, so a coroutine is wrapped first; the
+    shield keeps the inner task alive even when the outer await is
+    cancelled again, which is the whole point.
+    """
+    if cancelled is None:
+        return await aw
+    return await asyncio.shield(asyncio.ensure_future(aw))
+
 # Per-turn project store, set by _bind_store() at the top of each handler and read
 # by the CaptureLayer's provider and by the retrieval tools (ctx.agent.capture_store).
 # A ContextVar (not an instance attr) so concurrent channels on the one daemon never
@@ -391,11 +411,26 @@ class PareAgent(Agent):
             # the capture stores, which made the damage invisible from the
             # store's side.
             #
-            # `except Exception`, NOT `BaseException`: a CancelledError here
-            # means ashutdown's own task was cancelled mid-drain, and that
-            # must still propagate. Both halves are pinned by tests.
+            # A CANCEL MUST NOT SKIP THE TEARDOWN EITHER. The first version
+            # of this fix caught only `Exception`, on the reasoning that a
+            # CancelledError means ashutdown's own task was cancelled
+            # mid-drain and must propagate. It must -- but it must not take
+            # the teardown with it. MEASURED on that build: with the drain
+            # raising CancelledError, stop_liveness was never called,
+            # close_all was never called, and only the capture-store close
+            # in the `finally` ran. That is the exact harm this finding was
+            # filed for, arriving by the one route its row waved through.
+            # So the cancel is RECORDED here and re-raised at the end,
+            # after the teardown it would otherwise have skipped.
+            cancelled: asyncio.CancelledError | None = None
             try:
                 await self._drain_pane_activity_queue(timeout=5.0)
+            except asyncio.CancelledError as exc:
+                cancelled = exc
+                logger.warning(
+                    "shutdown cancelled during the pane-activity drain; "
+                    "completing worker teardown before re-raising",
+                )
             except Exception:
                 logger.warning(
                     "pane-activity drain failed during shutdown; continuing "
@@ -405,16 +440,19 @@ class PareAgent(Agent):
             if pane_task is not None and not pane_task.done():
                 pane_task.cancel()
                 with suppress(asyncio.CancelledError):
-                    await pane_task
+                    await _shielded(pane_task, cancelled)
             if self.worker_manager is not None:
                 # Belt and braces: harmless if PARE never started it, and
                 # correct if some other path did.
-                await self.worker_manager.stop_liveness()
-                await self.worker_manager.close_all()
+                await _shielded(self.worker_manager.stop_liveness(), cancelled)
+                await _shielded(self.worker_manager.close_all(), cancelled)
             else:
                 close_pool = getattr(self.mcp_pool, "close_all", None)
                 if close_pool is not None:
-                    await close_pool()
+                    await _shielded(close_pool(), cancelled)
+            if cancelled is not None:
+                # Torn down first, then the cancel continues on its way.
+                raise cancelled
         finally:
             close = getattr(self._capture_stores, "close_all", None)
             if close is not None:

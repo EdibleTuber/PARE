@@ -87,11 +87,29 @@ async def test_ashutdown_still_tears_down_workers_when_the_drain_raises():
         pane_task.cancel()
 
 
-async def test_ashutdown_still_propagates_cancellation_from_the_drain():
-    """The other half of A1's fix, so it cannot be 'fixed' by swallowing
-    everything. `ashutdown` being cancelled mid-drain must still cancel --
-    the row says so explicitly, and a bare `except Exception` leaves that
-    intact because CancelledError is a BaseException."""
+async def test_ashutdown_tears_down_workers_even_when_cancelled_mid_drain():
+    """A1 again, after the `a12` reviewer dispatch found (F2) that the first
+    fix did not go far enough.
+
+    Guarding the drain with `except Exception` let a plain exception fall
+    through to the teardown, but a CancelledError still propagated and
+    still skipped `pane_task.cancel()`, `stop_liveness()` and
+    `close_all()`. MEASURED on that build: stop_liveness False, close_all
+    False, capture-store close True -- so worker subprocesses were left
+    running while the `finally` closed the stores, which is the exact harm
+    A1 was filed for, arriving by the one route A1's own row waved through
+    as "correctly propagates".
+
+    The cancel must STILL propagate -- this is a teardown path and
+    swallowing cancellation would be its own defect -- so the fix records
+    it, completes the teardown, and re-raises, the same shape as A4.
+
+    The earlier version of this test asserted only
+    `_capture_stores.close_all`, which the outer `finally` makes true in
+    every implementation; the reviewer was right to call that vacuous
+    (F1/F4). It now asserts the teardown that actually distinguishes the
+    fix.
+    """
     agent = PareAgent()
     agent.worker_manager = MagicMock()
     agent.worker_manager.stop_liveness = AsyncMock()
@@ -99,8 +117,42 @@ async def test_ashutdown_still_propagates_cancellation_from_the_drain():
     agent._capture_stores = MagicMock()
     agent._drain_pane_activity_queue = AsyncMock(side_effect=asyncio.CancelledError())
 
-    with pytest.raises(asyncio.CancelledError):
+    pane_task = asyncio.create_task(asyncio.sleep(3600))
+    agent._pane_activity_task = pane_task
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await agent.ashutdown()
+
+        agent.worker_manager.stop_liveness.assert_called_once()
+        agent.worker_manager.close_all.assert_called_once()
+        agent._capture_stores.close_all.assert_called_once()
+        assert pane_task.cancelled() or pane_task.done(), (
+            "the pane-activity task was left running after a cancelled shutdown"
+        )
+    finally:
+        pane_task.cancel()
+
+
+async def test_a_failed_drain_is_logged_and_not_merely_swallowed(caplog):
+    """The `a12` dispatch found (F5) that replacing the fix's
+    `logger.warning(...)` with a bare `pass` passes every other A1 test --
+    the diagnostic value of the guard was untested, which for a shutdown
+    path is the only value it has. An operator who loses pane activity on
+    shutdown needs a reason in the log."""
+    import logging
+
+    agent = PareAgent()
+    agent.worker_manager = MagicMock()
+    agent.worker_manager.stop_liveness = AsyncMock()
+    agent.worker_manager.close_all = AsyncMock()
+    agent._capture_stores = MagicMock()
+    agent._drain_pane_activity_queue = AsyncMock(side_effect=RuntimeError("boom"))
+
+    with caplog.at_level(logging.WARNING, logger="pare.agent"):
         await agent.ashutdown()
 
-    # And the capture stores still close, which is what the `finally` is for.
-    agent._capture_stores.close_all.assert_called_once()
+    assert any("boom" in r.getMessage() or (r.exc_info and "boom" in str(r.exc_info[1]))
+               for r in caplog.records), (
+        "the drain failure was swallowed without a trace in the log; "
+        f"records={[r.getMessage() for r in caplog.records]!r}"
+    )
