@@ -113,12 +113,28 @@ def test_a_turn_that_diverges_from_its_stream_is_still_printed_in_full():
     assert "plus more" in text
 
 
-def test_legitimate_newlines_and_tabs_survive():
-    """The filter must not flatten real output. A CLI response is multi-line
-    (tables, `/`-command output), so exempting \\n and \\t is required, not
-    an oversight -- it is the same exemption `for_display` documents."""
-    out = _rendered(ResponseMessage(text="col1\tcol2\nrow1\trow2"))
-    assert out == "col1\tcol2\nrow1\trow2"
+def test_legitimate_newlines_and_tabs_survive_while_escapes_do_not():
+    """The filter must not flatten real output. A CLI response is
+    multi-line (tables, `/`-command output), so the newline and tab
+    exemption is required, not an oversight -- it is the same exemption
+    `for_display` documents.
+
+    BOTH DIRECTIONS IN ONE ORACLE, and that is the point. The `cli`
+    reviewer dispatch found (F1) that the original version of this test
+    fed a string of only safe characters, so it passed against a renderer
+    doing NO sanitisation at all -- MEASURED, not argued: an unsanitised
+    mutant passed this and three sibling tests. A one-directional test
+    cannot tell "correctly preserves" from "does nothing". Putting an
+    escape in the same string makes this discriminate both ways at once,
+    so it now fails for an absent filter AND for an over-broad one.
+    """
+    out = _rendered(ResponseMessage(text="col1\tcol2\nrow1\x1b[2Jrow2"))
+
+    assert "\t" in out and "\n" in out, f"real whitespace was stripped: {out!r}"
+    assert not UNSAFE.search(out), f"escape survived: {out!r}"
+    # And the newline is still a line break, not something substituted
+    # for it -- an over-broad filter cannot pass by replacing it in kind.
+    assert len(out.splitlines()) == 2
 
 
 def test_the_delegation_to_agent_cores_default_format_still_resolves():
@@ -141,6 +157,21 @@ def test_the_delegation_to_agent_cores_default_format_still_resolves():
         "message type; update the renderer rather than deleting this test."
     )
     assert fn(ResponseMessage(text="plain")) == "plain"
+
+
+def test_an_escape_in_a_learning_candidate_cannot_reach_the_terminal():
+    """The fifth and last type `_default_format` names explicitly. Raised by
+    the `cli` reviewer dispatch (F4) as the one declared type with no test.
+    Its `title` and `body` are model-authored, so it is not a formality.
+    Covered automatically by the delegation; this test records that the
+    delegation is what covers it, so removing the delegation fails here."""
+    from agent_core.protocol.messages import LearningCandidateProposalMessage
+
+    assert not UNSAFE.search(
+        _rendered(LearningCandidateProposalMessage(
+            proposal_id="p1", title=ATTACK, body=ATTACK, trigger_excerpt=ATTACK
+        ))
+    )
 
 
 @pytest.mark.parametrize(

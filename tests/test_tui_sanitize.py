@@ -98,6 +98,20 @@ def test_clip_args_mirrors_the_cli_it_claims_to_mirror():
 
     leaked = {c for c in mine if ord(c) < 0x20 or ord(c) == 0x7f}
     theirs_leaked = {c for c in theirs if ord(c) < 0x20 or ord(c) == 0x7f}
+
+    # THE ABSOLUTE ASSERTION COMES FIRST, and it has to.
+    #
+    # The `cli` reviewer dispatch found (F2) that the relative form below is
+    # VACUOUS on its own: `leaked` is empty, so `leaked - theirs_leaked` is
+    # empty, so `not ...` holds for free. MEASURED -- both sets print as
+    # `set()`. It only becomes load-bearing if PARE regresses to leak MORE
+    # than upstream, and it would pass if BOTH sides shared a bug. The X2
+    # property is absolute, not relative, so assert it that way.
+    assert not leaked, (
+        f"clip_args leaked control characters into a one-line region: {leaked!r}"
+    )
+    # The relative form is kept as a DRIFT DETECTOR, which is all it ever
+    # was: if upstream later strips something PARE does not, this says so.
     assert not leaked - theirs_leaked, (
         f"clip_args leaks control characters the CLI strips: {leaked!r}"
     )
