@@ -390,7 +390,20 @@ class UartPane(Pane):
         except Exception as exc:
             error = exc
         finally:
-            await self._log_activity("sent", data, self.cursor, self.cursor)
+            # A2: guarded, because this await is NOT covered by the except
+            # above. If it raised, the "send failed" marker below was
+            # skipped and the captured send exception was lost from the
+            # pane entirely -- the logging exception surfaced through
+            # Textual's handler machinery instead, so the operator saw
+            # neither what they tried to send nor that it failed.
+            #
+            # A logging fault must never outrank reporting the operator's
+            # own failed write, which is the thing they are waiting to
+            # learn. `except Exception` so cancellation still propagates.
+            try:
+                await self._log_activity("sent", data, self.cursor, self.cursor)
+            except Exception as log_exc:
+                self._mark(f"activity log failed: {log_exc}")
         if error is not None:
             self._mark(f"send failed: {error}")
 

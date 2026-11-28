@@ -382,7 +382,25 @@ class PareAgent(Agent):
             # Give the worker a bounded window to actually finish draining
             # first; only cancel (and count/log whatever didn't make it) once
             # that window is up.
-            await self._drain_pane_activity_queue(timeout=5.0)
+            # A1: guarded so a drain failure cannot skip the teardown
+            # BELOW it. `_drain_pane_activity_queue` catches only
+            # asyncio.TimeoutError internally, so any other exception used
+            # to propagate straight out of this try -- past the pane-task
+            # cancellation and past stop_liveness()/close_all() -- leaving
+            # worker subprocesses running while the `finally` still closed
+            # the capture stores, which made the damage invisible from the
+            # store's side.
+            #
+            # `except Exception`, NOT `BaseException`: a CancelledError here
+            # means ashutdown's own task was cancelled mid-drain, and that
+            # must still propagate. Both halves are pinned by tests.
+            try:
+                await self._drain_pane_activity_queue(timeout=5.0)
+            except Exception:
+                logger.warning(
+                    "pane-activity drain failed during shutdown; continuing "
+                    "with worker teardown", exc_info=True,
+                )
             pane_task = getattr(self, "_pane_activity_task", None)
             if pane_task is not None and not pane_task.done():
                 pane_task.cancel()

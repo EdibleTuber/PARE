@@ -353,3 +353,39 @@ async def test_log_send_failure_marker_resets_after_recovery():
         f"a recovered-then-failed streak must produce two markers; "
         f"got {len(log_markers)}"
     )
+
+
+async def test_the_send_failure_marker_survives_a_logging_failure():
+    """A2. `submit`'s `finally`-await was unguarded.
+
+    The write attempt's `except` captured the send failure into `error`
+    without re-raising, but the `await self._log_activity("sent", ...)` in
+    the `finally` was NOT covered by it. If `_log_activity` raised, the
+    operator's "send failed" marker was skipped and the captured send
+    exception was lost from the pane entirely -- the logging exception
+    surfaced through Textual's handler machinery instead, so the operator
+    saw neither what they tried to send nor that it failed.
+
+    The mirror of A1: there a MISSING except skipped daemon cleanup, here an
+    UNGUARDED finally-await skipped the error display. Both are defensive
+    today -- `PaneActivityMessage` is a plain dataclass with no validation
+    and `_log_activity`'s only await is itself guarded -- which is why the
+    trigger has to be injected.
+    """
+    pane, src, log = await _attached_pane()
+    src.fail_next_send(RuntimeError("device gone"))
+
+    async def _boom(*args, **kwargs):
+        raise RuntimeError("activity log unavailable")
+
+    pane._log_activity = _boom
+
+    # submit must not raise: a logging fault is not the operator's problem,
+    # and swallowing their send failure to report it would be worse.
+    await pane.submit("hello")
+
+    markers = [text for text, is_marker in pane._lines if is_marker]
+    assert any("device gone" in m for m in markers), (
+        "the send failure was never shown to the operator; a fault in "
+        f"activity logging erased it. markers={markers!r}"
+    )
