@@ -142,8 +142,21 @@ def test_no_source_file_contains_literal_bidi_controls():
     """
     bad = {cp: chr(cp) for cp in OVERRIDES + ISOLATES + MARKS}
     offenders = []
-    for path in sorted(Path("pare").rglob("*.py")) + sorted(Path("tests").rglob("*.py")):
-        text = path.read_text(encoding="utf-8")
+    # EVERY .py file in the repo, not a named subset. The `x3` reviewer
+    # dispatch found (F2) that the first version scanned only `pare/` and
+    # `tests/` while this docstring claimed "the whole tree" -- it missed
+    # bench/ (2 files), scripts/ (4) and docs/ (12). Derived by walking the
+    # root and skipping only the virtualenv and VCS directories, so a new
+    # top-level package is covered the day it is added rather than the day
+    # someone remembers to extend a list here.
+    skip = {".venv", ".git", "__pycache__", "node_modules"}
+    paths = sorted(
+        q for q in Path(".").rglob("*.py")
+        if not any(part in skip for part in q.parts)
+    )
+    assert len(paths) > 50, f"the scan found only {len(paths)} files; it is not walking the tree"
+    for path in paths:
+        text = path.read_text(encoding="utf-8", errors="replace")
         for cp, ch in bad.items():
             if ch in text:
                 offenders.append(f"{path}: U+{cp:04X} {ud.name(ch)}")
@@ -184,3 +197,88 @@ def test_the_modal_shows_bidi_tampering_as_tampering_not_as_a_space():
     # The C0 half is unchanged -- a stripped tab still reads as a space,
     # which is what upstream does and what the existing tests assert.
     assert clip_args({"k": "a\tb"}) == "k=a b"
+
+
+# --- the X3 fix through `_transcript_safe`'s three arms -------------------
+#
+# Raised by the `x3` reviewer dispatch as F3. Its own claim was too broad --
+# `tests/test_tui_transcript_escapes.py` DOES drive the real widgets, so the
+# Markdown and Text arms are exercised end to end. But those tests predate
+# X3 and assert only that ESC is stripped. Nothing asserted that a BIDI
+# control is filtered through the Markdown rebuild or the Text arm, and the
+# Text arm is precisely where the length-preservation invariant that forced
+# the U+FFFD choice has to hold. That gap was real.
+
+
+def test_bidi_is_filtered_through_the_markdown_rebuild_arm():
+    """`_transcript_safe` must REBUILD a `RichMarkdown`, because
+    `Markdown.__init__` renders from `self.parsed` and assigning `.markup`
+    alone leaves the original tokens on screen. That was an X6 finding.
+
+    THE ORACLE IS THE RENDER, NOT `.markup`, and that distinction is the
+    whole point. The first version of this test asserted
+    `chr(0x202E) not in out.markup` and a mutant that did exactly the wrong
+    thing -- `content.markup = for_display_text(content.markup)` -- PASSED
+    it, because that mutant cleans the very attribute the assertion reads
+    while leaving `self.parsed`, and therefore the screen, untouched. An
+    oracle that reads the attribute a wrong fix updates is no oracle.
+    Measured: with this render-based version the same mutant fails.
+    """
+    import io
+
+    from rich.console import Console
+    from rich.markdown import Markdown as RichMarkdown
+
+    from pare.tui.app import _transcript_safe
+
+    attack = "/tmp/" + chr(0x202E) + "gnp.exe"
+    out = _transcript_safe(RichMarkdown(attack))
+    assert isinstance(out, RichMarkdown)
+
+    buf = io.StringIO()
+    Console(file=buf, width=80, no_color=True).print(out)
+    rendered = buf.getvalue()
+
+    assert rendered.strip(), "the markdown rendered nothing; the oracle is vacuous"
+    assert chr(0x202E) not in rendered, "the bidi control reached the screen"
+    assert "gnp.exe" in rendered
+
+
+def test_bidi_is_filtered_through_the_text_arm_without_shifting_spans():
+    """THE INVARIANT THAT FORCED U+FFFD, asserted at last.
+
+    `app.py` mutates a rich `Text` through `.plain`, which keeps the style
+    spans. That is safe ONLY because the filter substitutes 1:1. This builds
+    a styled `Text` with a bidi control inside a styled run and checks that
+    the control is gone AND every span still covers the same text it did
+    before -- which is the property a deleting filter would break, and which
+    no existing test checked.
+    """
+    from rich.text import Text
+
+    from pare.tui.app import _transcript_safe
+
+    t = Text()
+    t.append("safe ", style="dim")
+    t.append("/tmp/" + chr(0x202E) + "gnp.exe", style="bold red")
+    before = [(s.start, s.end, str(s.style)) for s in t.spans]
+    covered_before = [t.plain[s.start:s.end] for s in t.spans]
+
+    out = _transcript_safe(t)
+
+    assert chr(0x202E) not in out.plain
+    assert [(s.start, s.end, str(s.style)) for s in out.spans] == before, \
+        "span offsets moved: the filter is not length-preserving"
+    # And each span still covers the SAME NUMBER of characters, with the
+    # styled run still ending at the real extension.
+    assert [len(x) for x in covered_before] == \
+           [len(out.plain[s.start:s.end]) for s in out.spans]
+    assert out.plain.endswith("gnp.exe")
+
+
+def test_bidi_is_filtered_through_the_plain_string_arm():
+    """The third declared type, which carries all `/`-command output."""
+    from pare.tui.app import _transcript_safe
+
+    out = _transcript_safe("/tmp/" + chr(0x202E) + "gnp.exe")
+    assert chr(0x202E) not in out
