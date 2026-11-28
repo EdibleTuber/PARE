@@ -76,24 +76,71 @@ from pare.tools._http import ApkReAgentsClient
 logger = logging.getLogger(__name__)
 
 
-async def _shielded(aw, cancelled: BaseException | None):
-    """Await `aw`, shielding it only once a cancel has ALREADY been absorbed.
+async def _teardown_step(
+    label: str, aw, cancelled: BaseException | None, *, we_cancelled_it: bool = False
+) -> asyncio.CancelledError | None:
+    """Run one shutdown teardown step so that it cannot skip the next one.
 
-    A teardown step that runs after `ashutdown` swallowed a CancelledError
-    needs protection that a step on the normal path does not: the task is
-    still the target of a cancellation, so a second delivery would abandon
-    the teardown half-done -- which is the failure being fixed, one step
-    further along. When no cancel has been absorbed (`cancelled is None`)
-    this is a plain await and adds nothing: no extra task, no change in
-    timing or exception behaviour on the path every normal shutdown takes.
+    EVERY failure is contained here, because the whole point of the
+    teardown sequence is that each step happens. A step that raises used to
+    propagate and skip all the steps after it -- MEASURED: with
+    `stop_liveness` raising, `close_all` was never called -- which is the
+    same harm the guard around the drain was added to prevent, one step
+    further along. Shutdown is also the last chance to stop a worker
+    subprocess, so there is nothing later that would retry.
 
-    `asyncio.shield` needs a future, so a coroutine is wrapped first; the
-    shield keeps the inner task alive even when the outer await is
-    cancelled again, which is the whole point.
+    `cancelled` is the CancelledError `ashutdown` has already absorbed, if
+    any, and it changes two things:
+
+      * The await is SHIELDED. The task is still the target of a
+        cancellation, so a second delivery would otherwise abandon this
+        step's own work half-done. `asyncio.ensure_future` is what gives
+        `shield` the future it requires: for a coroutine that means a new
+        Task is created here and it is that Task the shield protects, and
+        for an argument that is already a Task (the pane-activity task) it
+        is returned unchanged. On the `cancelled is None` path this is a
+        plain await -- no extra task, no change in timing or exception
+        behaviour on the path every normal shutdown takes.
+
+      * A CancelledError from the await is ABSORBED rather than re-raised,
+        so a second cancel cannot skip the remaining steps either.
+
+    RETURNS a CancelledError this step absorbed, or None. **The caller MUST
+    re-raise it**, and that requirement is not decoration: `ashutdown`'s
+    docstring contracts that a CancelledError out of
+    `worker_manager.close_all()` reaches the caller, because close_all
+    suppresses plain Exception internally and cancellation is the one thing
+    it must not swallow -- and a pre-existing test pins exactly that. An
+    earlier version of this helper discarded the cancel instead and broke
+    that test, which is how the contract was found. Absorbing a cancel to
+    finish the teardown is right; losing it is not.
+
+    `we_cancelled_it` IS THE WHOLE DISTINCTION, and getting it wrong in
+    either direction is a bug. Awaiting a task WE just cancelled raises
+    CancelledError as its expected, successful outcome -- it says the task
+    stopped, which is what we asked for, and it says nothing about whether
+    `ashutdown` is itself being cancelled. Reporting it as an absorbed
+    cancel made a clean shutdown raise CancelledError at its caller. It is
+    the same distinction finding A4 drew at `_detect_or_spawn_daemon`: a
+    cancel we caused is not a cancel of us.
     """
-    if cancelled is None:
-        return await aw
-    return await asyncio.shield(asyncio.ensure_future(aw))
+    try:
+        if cancelled is None:
+            await aw
+        else:
+            await asyncio.shield(asyncio.ensure_future(aw))
+    except asyncio.CancelledError as exc:
+        if we_cancelled_it:
+            logger.debug("shutdown step %s stopped as asked", label)
+            return None
+        logger.warning(
+            "shutdown step %s was cancelled; the remaining steps still run "
+            "and the cancel is re-raised once they have", label,
+        )
+        return exc
+    except Exception:
+        logger.exception("shutdown step %s failed; continuing teardown", label)
+    return None
 
 # Per-turn project store, set by _bind_store() at the top of each handler and read
 # by the CaptureLayer's provider and by the retrieval tools (ctx.agent.capture_store).
@@ -439,17 +486,31 @@ class PareAgent(Agent):
             pane_task = getattr(self, "_pane_activity_task", None)
             if pane_task is not None and not pane_task.done():
                 pane_task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await _shielded(pane_task, cancelled)
+                # NOT `cancelled = cancelled or await _teardown_step(...)`:
+                # `or` short-circuits, so once a cancel had been recorded
+                # the await never ran and the step was skipped outright --
+                # the exact opposite of the intent, and caught only because
+                # the tests assert the steps ran rather than that the
+                # function returned.
+                absorbed = await _teardown_step(
+                    "pane-activity-task", pane_task, cancelled,
+                    we_cancelled_it=True)
+                cancelled = cancelled if cancelled is not None else absorbed
             if self.worker_manager is not None:
                 # Belt and braces: harmless if PARE never started it, and
                 # correct if some other path did.
-                await _shielded(self.worker_manager.stop_liveness(), cancelled)
-                await _shielded(self.worker_manager.close_all(), cancelled)
+                absorbed = await _teardown_step(
+                    "stop-liveness", self.worker_manager.stop_liveness(), cancelled)
+                cancelled = cancelled if cancelled is not None else absorbed
+                absorbed = await _teardown_step(
+                    "close-workers", self.worker_manager.close_all(), cancelled)
+                cancelled = cancelled if cancelled is not None else absorbed
             else:
                 close_pool = getattr(self.mcp_pool, "close_all", None)
                 if close_pool is not None:
-                    await _shielded(close_pool(), cancelled)
+                    absorbed = await _teardown_step(
+                        "close-pool", close_pool(), cancelled)
+                    cancelled = cancelled if cancelled is not None else absorbed
             if cancelled is not None:
                 # Torn down first, then the cancel continues on its way.
                 raise cancelled

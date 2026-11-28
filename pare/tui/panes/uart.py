@@ -492,6 +492,16 @@ class UartPane(Pane):
             # path repeats on every poll while it is broken, and a marker
             # per poll would bury the device output the pane exists to
             # show. Logged every time, marked once per streak.
+            #
+            # SHARING THE FLAG IS DELIBERATE, and the coupling runs one
+            # way: this path sets it, and only `_log_activity`'s success
+            # branch clears it. So while either failure source is active
+            # the other stays unmarked. That is correct here because both
+            # mean the same thing to the operator -- activity is not being
+            # recorded -- and two independent streaks would mark the same
+            # outage twice. It would be wrong if the two could fail for
+            # unrelated reasons; they cannot, since this path's only
+            # failures come from inside `_log_activity`.
             logger.exception("observed-batch activity log failed")
             if not self._log_send_failure_marked:
                 with contextlib.suppress(Exception):

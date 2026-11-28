@@ -156,3 +156,56 @@ async def test_a_failed_drain_is_logged_and_not_merely_swallowed(caplog):
         "the drain failure was swallowed without a trace in the log; "
         f"records={[r.getMessage() for r in caplog.records]!r}"
     )
+
+
+async def test_one_failing_teardown_step_does_not_skip_the_others():
+    """The `a34` dispatch (F1) found that `_shielded` closes the cancel hole
+    but not the general one: a plain Exception from any teardown step still
+    propagates and skips every step after it. MEASURED: with
+    `stop_liveness` raising RuntimeError, `close_all` was never called --
+    on the normal path AND after a cancel had been absorbed.
+
+    That is the A1 harm one step further along -- worker subprocesses left
+    running -- so it is fixed as the same class rather than filed again.
+    Not reachable today: `stop_liveness`
+    (`agent_core/workers/manager.py:258-264`) suppresses
+    `(CancelledError, Exception)` around its only await and otherwise just
+    swaps an attribute and cancels a task, and `close_all` suppresses plain
+    Exception internally, as `ashutdown`'s own docstring records. Injected
+    accordingly.
+
+    The reviewer also called this "pre-existing in landed code". Half
+    right, and the distinction matters: the missing per-step guards ARE
+    pre-existing, but `_shielded` landed in this same fix round, and its
+    comments claimed more coverage than it gave. Both are addressed.
+    """
+    agent = PareAgent()
+    agent.worker_manager = MagicMock()
+    agent.worker_manager.stop_liveness = AsyncMock(side_effect=RuntimeError("liveness boom"))
+    agent.worker_manager.close_all = AsyncMock()
+    agent._capture_stores = MagicMock()
+
+    await agent.ashutdown()
+
+    agent.worker_manager.close_all.assert_called_once()
+    agent._capture_stores.close_all.assert_called_once()
+
+
+async def test_a_failing_teardown_step_still_lets_the_cancel_through():
+    """The combination case, which is where the two guards could fight: a
+    cancel absorbed from the drain AND a teardown step that then raises.
+    The remaining steps must still run, and the cancel must still be the
+    thing that comes out -- not the teardown exception, which would
+    silently convert a cancelled shutdown into a failed one."""
+    agent = PareAgent()
+    agent.worker_manager = MagicMock()
+    agent.worker_manager.stop_liveness = AsyncMock(side_effect=RuntimeError("liveness boom"))
+    agent.worker_manager.close_all = AsyncMock()
+    agent._capture_stores = MagicMock()
+    agent._drain_pane_activity_queue = AsyncMock(side_effect=asyncio.CancelledError())
+
+    with pytest.raises(asyncio.CancelledError):
+        await agent.ashutdown()
+
+    agent.worker_manager.close_all.assert_called_once()
+    agent._capture_stores.close_all.assert_called_once()
