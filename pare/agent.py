@@ -381,12 +381,51 @@ class PareAgent(Agent):
             try:
                 await asyncio.to_thread(
                     self._heartbeat.beat,
-                    active_slug=self._active_slug(), workers=workers)
+                    active_slug=self._active_slug(),
+                    active_slugs=self._active_slugs(), workers=workers)
             except Exception:
                 # Heartbeat.beat swallows its own errors; this is belt and
                 # braces so a bug there cannot stop worker probing.
                 logger.warning("heartbeat write failed", exc_info=True)
         return True
+
+    def _active_slugs(self) -> list[str]:
+        """Every project the daemon is currently serving (W19).
+
+        `_active_slug` answers "which project went last" from a single
+        last-writer-wins field, which for a daemon built to serve several
+        projects at once cannot distinguish "serves P2" from "serves P1 and
+        P2, and P2 went last". This answers the second question.
+
+        Same discipline as `_active_slug` and for the same reason: wrapped
+        so it cannot break the beat, since the beat runs inside the worker
+        sweep loop and an exception here would take worker liveness down
+        with it. Returns [] rather than None on failure -- an empty list
+        reads as "no project", which is true of a daemon serving none, and
+        the caller already distinguishes that from a dead daemon by the
+        absence of a beat entirely.
+
+        `read_slug`, not `read_or_create_slug`: this is a reporting path and
+        must not create state as a side effect of being observed.
+        """
+        from pathlib import Path
+
+        from pare.project_slug import read_slug
+        stores = getattr(self, "_capture_stores", None)
+        paths = getattr(stores, "project_db_paths", None) if stores else None
+        if paths is None:
+            return []
+        try:
+            slugs = []
+            for db_path in paths():
+                slug = read_slug(Path(db_path).parent)
+                if slug:
+                    slugs.append(slug)
+            return sorted(set(slugs))
+        except Exception:
+            logger.warning("could not enumerate active project slugs",
+                           exc_info=True)
+            return []
 
     def _active_slug(self) -> str | None:
         """The project the daemon most recently served, or None outside one.

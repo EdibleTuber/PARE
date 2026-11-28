@@ -210,6 +210,21 @@ class CaptureStoreManager:
         ref = await store.write(record)   # returns once enqueued, not once committed
         await store.get(ref)              # awaits the pending-writes future -> commit (or raises)
 
+    def project_db_paths(self) -> list[Path]:
+        """Every PROJECT store currently open, for reporting (W19).
+
+        Public because the heartbeat needs it: `last_db_path` answers "which
+        project went last", and for a daemon built to serve several at once
+        that is not the same question as "which projects are being served".
+
+        Project paths only -- `_project_paths` already excludes the
+        non-project fallback stores, which are keyed per channel and name
+        PARE's own state directory rather than any project (the mistake W27
+        was). Returned sorted so a status surface does not reorder between
+        beats for no reason; `_cache` order is LRU and would.
+        """
+        return sorted(p for p in self._cache if p in self._project_paths)
+
     def close_all(self) -> None:
         for store in self._cache.values():
             store.close()

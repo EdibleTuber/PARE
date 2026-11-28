@@ -54,6 +54,7 @@ class Heartbeat:
         self._ensured = False
 
     def beat(self, *, active_slug: str | None,
+             active_slugs: list[str] | None = None,
              workers: dict[str, bool] | None = None) -> bool:
         """Write one beat. Returns whether it landed; never raises.
 
@@ -64,7 +65,26 @@ class Heartbeat:
         now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
         payload = {
             "boot_id": self.boot_id,
+            # W19: `active_slug` is the most recently served project and is
+            # KEPT unchanged -- it is honestly named and something may read
+            # it. What it cannot do is answer the question an operator
+            # actually has of a daemon built to serve several projects at
+            # once: WHICH ones. It is derived from a single
+            # last-writer-wins field, so "the daemon serves P2" and "the
+            # daemon serves P1 and P2, and P2 went last" are
+            # indistinguishable in it.
+            #
+            # `active_slugs` is therefore additive rather than a
+            # replacement, and OPTIONAL: `beat` runs inside the worker
+            # sweep loop and must never raise, so a caller that has not
+            # been updated has to keep working. Absent, it degrades to the
+            # single slug rather than to an empty list, so a reader can
+            # always use it and never has to special-case the older shape.
             "active_slug": active_slug,
+            "active_slugs": (
+                list(active_slugs) if active_slugs is not None
+                else ([active_slug] if active_slug else [])
+            ),
             "ts": now,
             "workers": workers or {},
             "beat_interval_seconds": BEAT_INTERVAL_SECONDS,

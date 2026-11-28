@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import secrets
 from datetime import datetime
 
 from agent_core.adapters.cli import _default_format, run_repl
@@ -81,7 +82,27 @@ def _new_channel_id() -> str:
     <vault>/_channels/pare/<id>/history.jsonl — instead of every launch sharing
     (and replaying) the daemon's cli-default channel, which leaked context
     across unrelated sessions."""
-    return datetime.now().strftime("cli-%Y%m%d-%H%M%S")
+    # W6: the timestamp alone is one-second granularity with no entropy,
+    # so two launches inside the same second minted the SAME id. That is
+    # not a theoretical collision -- `ChannelStore` replays an existing
+    # transcript on first access and a long-lived daemon serves both
+    # sessions one cached `Conversation`, so the second launch opened with
+    # the first's conversation replayed in and both appended to one
+    # history.jsonl: exactly the cross-session leak this function exists to
+    # prevent. MEASURED before the fix: 2000 calls inside one second
+    # returned one distinct id.
+    #
+    # `token_hex` rather than a counter or a pid: a counter resets with the
+    # process, and two `pare-cli` launches are two processes, so a
+    # per-process counter collides for precisely the case this fixes. A pid
+    # is reused by the OS and is not random. The suffix stays inside
+    # agent_core's `^[A-Za-z0-9_-]+$` channel-id class -- an id that failed
+    # it would be replaced by the shared `cli-default` channel, making the
+    # leak unconditional instead of same-second.
+    #
+    # The timestamp prefix is kept, and kept first: it is what an operator
+    # greps for and what sorts `<vault>/_channels/pare/<id>/` by launch time.
+    return datetime.now().strftime("cli-%Y%m%d-%H%M%S-") + secrets.token_hex(4)
 
 
 def main() -> None:

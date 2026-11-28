@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import logging
+import secrets
 import os
 import signal
 import subprocess
@@ -46,8 +47,12 @@ logger = logging.getLogger(__name__)
 
 def _new_channel_id() -> str:
     """A fresh channel per launch, so a session starts clean instead of
-    replaying cli-default. Mirrors pare/cli.py:_new_channel_id."""
-    return datetime.now().strftime("tui-%Y%m%d-%H%M%S")
+    replaying cli-default. Mirrors pare/cli.py:_new_channel_id, including
+    its sub-second entropy -- see the reasoning there (W6). The timestamp
+    alone is one-second granularity, and two launches inside one second
+    minted the same id and therefore shared a replayed conversation and a
+    transcript."""
+    return datetime.now().strftime("tui-%Y%m%d-%H%M%S-") + secrets.token_hex(4)
 
 
 #: Cycles the chat / pane-dock split. Unbound in Textual 8.2.8's App, Screen

@@ -27,8 +27,22 @@ class _Beat:
         self.last_error = None
         self.last_beat_at = None
 
-    def beat(self, *, active_slug, workers=None):
-        self.calls.append({"active_slug": active_slug, "workers": workers})
+    def beat(self, *, active_slug, active_slugs=None, workers=None):
+        # `active_slugs` added for W19. Widening the real `beat`'s contract
+        # without widening this double made `_sweep_and_beat` raise
+        # TypeError -- which agent.py's belt-and-braces `except Exception`
+        # swallowed, so the beat silently never happened and the only
+        # symptom was `calls[0]` raising IndexError in the test.
+        #
+        # Worth knowing beyond this double: that same `except` means a
+        # misspelled kwarg at the real call site would kill the heartbeat
+        # permanently and leave only a logged warning. The guard is
+        # deliberate (a bug in the beat must not stop worker probing) but it
+        # makes a signature mismatch here a silent outage, which is why this
+        # double must track the real signature rather than absorb anything.
+        self.calls.append({"active_slug": active_slug,
+                           "active_slugs": active_slugs,
+                           "workers": workers})
         return True
 
 
