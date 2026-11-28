@@ -761,6 +761,32 @@ class PareTUI(App):
         reaped rather than orphaned. `reap` is blocking (bounded by its
         SIGTERM/SIGKILL timeouts), so it too runs on a thread. Any failure is
         logged and never crashes the exit."""
+        # A4: a cancel arriving at the shielded wait below used to escape
+        # here, because `except Exception` does not catch
+        # `asyncio.CancelledError` -- a BaseException. It skipped
+        # `_record_spawn(fut)` and the whole reap, which is the one outcome
+        # this method's docstring promises cannot happen.
+        #
+        # The shield makes that WORSE rather than better, and the shield is
+        # still right: without it a cancel would mark the executor future
+        # cancelled while the thread ran on, dropping the PID. With it the
+        # spawn is GUARANTEED to complete -- so if the only coroutine that
+        # would reap it dies, the daemon is started, running, in its own
+        # session, and unowned.
+        #
+        # So a cancel is recorded and RE-RAISED at the end rather than
+        # swallowed: this is a teardown path, and swallowing cancellation
+        # would be its own defect. `_record_spawn` is already idempotent
+        # (`_spawn_recorded` is set before the cancelled/exception check)
+        # and the `pid` swap below already makes the reap single-shot, so
+        # nothing else needed changing.
+        #
+        # Contrast the sibling shielded await in `_detect_or_spawn_daemon`,
+        # where `except Exception` is CORRECT: `on_unmount` cancels that
+        # task on purpose, the cancel must end it, and `on_unmount` then
+        # reaps the PID itself. This method is the backstop for everything
+        # else, which is why it needs one of its own.
+        cancelled: asyncio.CancelledError | None = None
         fut = self._daemon_spawn_future
         if fut is not None:
             if not fut.done():
@@ -769,6 +795,8 @@ class PareTUI(App):
                     # cancel reaching the executor future would mark it
                     # cancelled while the thread runs on, dropping the PID.
                     await asyncio.shield(fut)
+                except asyncio.CancelledError as exc:
+                    cancelled = exc
                 except Exception:
                     pass  # nothing is owned
             # The done-callback may not have run yet (it is scheduled one
@@ -776,16 +804,36 @@ class PareTUI(App):
             self._record_spawn(fut)
         pid, self._daemon_owned_pid = self._daemon_owned_pid, None
         if pid is None:
+            if cancelled is not None:
+                raise cancelled
             return
         try:
-            outcome = await asyncio.to_thread(reap, pid)
+            # Shielded for the same reason the spawn wait is: if this
+            # coroutine has already absorbed one cancel, a second delivery
+            # must not abandon a reap that is underway on a thread. The
+            # shield lets the SIGTERM/SIGKILL sequence finish.
+            outcome = await asyncio.shield(asyncio.ensure_future(
+                asyncio.to_thread(reap, pid)
+            ))
+        except asyncio.CancelledError as exc:
+            # The reap itself is still running behind the shield; the PID
+            # has already been taken out of _daemon_owned_pid, so it cannot
+            # be reaped twice.
+            logger.warning("cancelled while reaping pare-daemon PID %s; the "
+                           "reap continues on its thread", pid)
+            raise exc if cancelled is None else cancelled
         except Exception:
             logger.exception("failed to reap owned pare-daemon PID %s", pid)
+            if cancelled is not None:
+                raise cancelled
             return
         if outcome == "abandoned":
             logger.warning("pare-daemon PID %s survived SIGKILL; abandoned", pid)
         else:
             logger.info("reaped pare-daemon PID %s: %s", pid, outcome)
+        if cancelled is not None:
+            # Reaped first, then the cancel continues on its way.
+            raise cancelled
 
     def _write_transcript(self, text: str | Text) -> None:
         """Commit one plain line. Any reply still streaming is committed
