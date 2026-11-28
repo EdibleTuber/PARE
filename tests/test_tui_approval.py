@@ -18,6 +18,7 @@ critical tool additionally requires a non-empty justification to approve).
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 
 import pytest
@@ -117,6 +118,51 @@ async def test_pane_poller_keeps_making_progress_while_modal_is_open(monkeypatch
     "some progress happened somewhere in this pause" check would not, since
     a single tick sneaking in after a block released would still satisfy it.
     """
+    # Q10 -- A QUIET BOX IS A PRECONDITION OF THIS TEST, NOT A HOPE.
+    #
+    # The assertion below compares observed ticks against a NOMINAL rate
+    # over a window spanning the modal's mount. That measurement is the
+    # only one that detects the regression this test exists for, and it is
+    # inherently load-fragile, because the thing it measures and the thing
+    # load perturbs are the same thing. Three alternatives were measured
+    # and all three failed:
+    #
+    #   1. Widen the margin (this row's own suggestion). IMPOSSIBLE at any
+    #      value. At load avg ~20 the idle window holds 39-52 ticks/s while
+    #      the window spanning the mount collapses to 11-25 -- ratio
+    #      0.27-0.49 -- against ratio 0.55 for a deliberate 250 ms block on
+    #      an idle box. The load signal is LARGER than the defect signal.
+    #   2. Self-baseline two pure-idle windows, measuring after the mount.
+    #      Load-invariant (8/8 at load avg 15) and it LOSES THE CONTROL: a
+    #      blocking wait in the mount path, which the original catches 3/3,
+    #      passes 3/3, because `pilot.pause` waits the block out before
+    #      measurement begins and Textual's timer then catches up.
+    #   3. Max event-loop awakening gap, self-baselined. Clean modal
+    #      windows already show ~30 ms gaps from Textual's own rendering,
+    #      so clean runs sit at ratio 3.5-4.0 and a blocking mutant at
+    #      2.8-4.9. The distributions OVERLAP; no threshold exists.
+    #
+    # So the assertion stays exactly as written -- the row is right that it
+    # is the one test that would catch a synchronous block in the modal
+    # path, and deleting or blunting it is the wrong trade. What changes is
+    # that its precondition is now CHECKED rather than assumed. On a box
+    # too busy to sustain the nominal poll rate the test reports SKIPPED,
+    # which is visible in the summary, instead of FAILED, which is a lie
+    # about the code. The documented failure was exactly this: a full run
+    # on a box concurrently serving two llama-servers and a reviewer
+    # dispatch, while passing 3/3 alone.
+    load1 = os.getloadavg()[0]
+    cpus = os.cpu_count() or 1
+    if load1 > cpus * 0.75:
+        pytest.skip(
+            f"box too busy for a wall-clock poll-rate measurement: 1-minute "
+            f"load {load1:.1f} on {cpus} CPUs (threshold {cpus * 0.75:.1f}). "
+            "This test measures ticks against a nominal rate across the "
+            "modal mount, which load perturbs more than the defect it looks "
+            "for; running it here would produce a failure that says nothing "
+            "about the code. Re-run on an idle box."
+        )
+
     # Hermetic: the mounted app's UART pane must not resolve the
     # checkout's workers.yaml into a live bench connection while this
     # test measures wall-clock progress on a nominal-rate poller.
