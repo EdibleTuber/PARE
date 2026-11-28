@@ -7300,3 +7300,28 @@ real fact about the suite's shape, and only the inference is wrong.
     assertion is vacuous" from "the test never worked", because a reviewer
     reasoning from source alone will often merge them.
 
+65. **A sanitiser's SCOPE BOUNDARY is usually the hard part of the finding,
+    not the filter.** X3 reads as "widen the regex past `\x9f`", and the
+    real work was deciding where to stop. Measured: stripping U+200C/U+200D
+    along with the bidi controls splits a family emoji into two glyphs and
+    changes the spelling of a Persian word, and PARE renders strings pulled
+    out of APKs, so those codepoints are CONTENT. The attack class and the
+    content class are adjacent in the code chart and look identical to a
+    grep. **Before widening any character filter, construct a legitimate
+    input that the wider filter would corrupt, and keep it as a test.** If
+    no such input can be constructed, say so -- but construct it first.
+
+66. **Check the ENCODING of a security fix, not just its behaviour.** In a
+    Python 3 raw string `\uXXXX` IS processed while `\xXX` is NOT -- they
+    are not symmetric. So appending `\u202a-\u202e` to an existing
+    `r"[\x00-\x1f]"` writes literal invisible bidi characters into the
+    source file, which is the exact hazard the filter exists to remove, and
+    leaves a character class no reviewer can read. Build such a class from
+    integer codepoints, and keep a test asserting the tree is free of them.
+    The general rule: when the thing being filtered can also be written into
+    source, the fix can carry the attack. Also -- verify what the edit
+    actually wrote. The first trial of this fix reported a clean suite
+    against UNMODIFIED code because the substitution never landed; `grep -c`
+    on the inserted text caught it, and without that the whole measurement
+    would have been reported as evidence.
+
