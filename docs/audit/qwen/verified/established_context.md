@@ -7277,3 +7277,26 @@ real fact about the suite's shape, and only the inference is wrong.
     could not be is the kind of overstatement that makes the rest of a
     register untrustworthy.
 
+63. **Any test asserting that a filter PRESERVES something must contain, in
+    the same input, something the filter must REMOVE.** Otherwise it passes
+    against an empty implementation. Measured, not argued: the "legitimate
+    newlines and tabs survive" test fed only exempt characters, and a
+    renderer doing NO sanitisation at all passed it and three siblings. This
+    is the second dispatch running where the defective oracle was the one
+    guarding against OVER-fixing -- and that is not a coincidence. Such
+    tests are written with safe inputs by their nature, which is precisely
+    what blinds them to the fix being absent. Write the both-directions
+    assertion as one oracle: the tab survives AND the escape does not.
+
+64. **A relative oracle ("no worse than upstream", "no fewer than before")
+    is vacuous whenever the quantity it measures is empty -- which, in a
+    codebase that currently passes, is always.** `assert not leaked -
+    theirs_leaked` held for free because `leaked` was `set()`. Assert the
+    ABSOLUTE property, which is usually the one the finding was about, and
+    keep the relative form only as an explicitly labelled drift detector.
+    Note the honest qualifier: that test still caught the real defect when
+    run pre-fix, so the vacuity was a co-drift hazard rather than a failure
+    to catch the bug -- when adjudicating a reviewer's claim, separate "the
+    assertion is vacuous" from "the test never worked", because a reviewer
+    reasoning from source alone will often merge them.
+
