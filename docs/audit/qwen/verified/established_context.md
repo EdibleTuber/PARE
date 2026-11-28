@@ -7236,3 +7236,44 @@ real fact about the suite's shape, and only the inference is wrong.
     — the worse direction). What changed is that the function now has a
     stated bias where it had none. Record the reasoning on the row, or the
     next reader fixes the half that was left alone on purpose.
+
+60. **A fix scoped to "the one chokepoint" is scoped to ONE FRONT END. Count
+    ENTRY POINTS, not sinks.** X6 was filed, reviewed and fixed as "the TUI
+    has exactly ONE chokepoint for everything operator-visible in the chat
+    transcript" -- a true sentence, carefully measured, about one of PARE's
+    two front ends. `pare-cli` had no chokepoint at all, and raw ESC reached
+    the terminal byte-identically through it the whole time. The phrase "one
+    chokepoint" is what made the gap invisible: it sounds like completeness,
+    and it is a statement about a single entry point. The step-7a reviewer
+    (X6-SCOPE) insisted a second surface existed and was RIGHT about the
+    class while wrong about the location -- it named a command module when
+    the answer was a whole second front end. **When a sanitisation finding is
+    closed, enumerate the declared entry points (`[project.scripts]`) and
+    show that each one either funnels through the fix or renders nothing
+    untrusted.** A front end described in a docstring as "replaced" is still
+    live if it is still a console script.
+
+61. **The renderer/formatter hook of a library is usually the consuming
+    app's own chokepoint, so check for one before escalating to the
+    library.** This gap looked like an `agent_core` change -- the
+    unsanitised line is `agent_core/adapters/cli.py:108` -- and it was not:
+    `_TurnPrinter.emit` consults the app's `format_message` FIRST and uses
+    the default only on `None`. The fix belonged in PARE, in a class PARE
+    already owned. Before escalating anything display-shaped across a
+    package boundary, read the call site to see whether the library already
+    offers the override, and prefer sanitising the library's OUTPUT over
+    reimplementing its formatting: reimplementation duplicates wording that
+    drifts AND re-opens the hole for any type added upstream.
+
+62. **A test that passes against pre-fix code is not automatically
+    worthless, but it owes you a different proof.** Four tests in this round
+    passed before the fix. Two guard against the WRONG FIX (the half-fix
+    that duplicates every streamed turn; the over-fix that flattens UART
+    output), one guards a private cross-package import against a version
+    bump. None of them can be verified RED, so each was instead verified by
+    MUTATION -- install the plausible wrong fix, confirm the specific test
+    kills it. State which tests were red-verified and which were
+    mutation-verified; claiming "all tests verified failing first" when four
+    could not be is the kind of overstatement that makes the rest of a
+    register untrustworthy.
+
