@@ -14,8 +14,22 @@ from agent_core.protocol import register_message
 @dataclass
 class PaneActivityMessage:
     """One slice of operator-visible device activity, logged through the
-    daemon because the TUI cannot open the capture store itself — the daemon
-    holds an exclusive flock on it (pare/capture_store.py:59-69).
+    daemon because no TUI code path opens a capture store -- the TUI sends
+    this message instead, and the daemon owns every store write.
+
+    NOT because a lock prevents it. An earlier version of this docstring
+    said the daemon "holds an exclusive flock on it", which was wrong in
+    three ways: the flock is on a SIDECAR file (`.pare/daemon.lock`), not on
+    the store; it is taken only for a project cwd, so a non-project launch
+    resolving to the XDG fallback gets no lock at all; and an advisory flock
+    stops only another process that also asks for it, which is why its own
+    error text says "another PARE daemon holds ...". It could never have
+    stopped a TUI process from opening the db.
+
+    No line numbers: the old citation was exact when written and had already
+    drifted onto unrelated code, and correcting it would only reset the clock
+    until the next edit of capture_store.py. The mechanism is named instead,
+    which stays true.
 
     kind: "sent" (the operator wrote these bytes) or "observed" (they came
     back from the device). cursor_start/cursor_end locate the slice in the

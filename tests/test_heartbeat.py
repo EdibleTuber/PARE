@@ -168,3 +168,33 @@ def test_a_daemon_serving_nothing_reports_no_slugs():
 
     assert _payload(c)["active_slugs"] == []
     assert _payload(c)["active_slug"] is None
+
+
+def test_beat_never_raises_even_for_a_malformed_active_slugs():
+    """`beat`'s docstring promises it never raises, and W19's own change
+    weakened that without noticing.
+
+    Before W19 the payload was built from literals and dict lookups, none of
+    which can raise, so the promise held even though the payload is
+    constructed OUTSIDE the `try`. W19 added `list(active_slugs)` there -- a
+    call that raises TypeError on a non-iterable -- so a bad argument now
+    escaped the guard entirely.
+
+    Found by re-reading the whole docstring while fixing W4, which is the
+    point of reading the block rather than the cited line: the false
+    sentence W4 was filed for and the hole W19 had just opened were four
+    lines apart.
+
+    Not reachable from `PareAgent._active_slugs`, which always returns a
+    list. Asserted anyway, because "never raises" is a contract the sweep
+    loop is written against and a contract is not conditional on its
+    current callers.
+    """
+    c = _FakeClient()
+    bar = Heartbeat(c, boot_id="b1")
+
+    assert bar.beat(active_slug="p-1a2b3c4d", active_slugs=5) is False, (
+        "a malformed active_slugs must be reported as a failed beat, not "
+        "raised at the sweep loop"
+    )
+    assert bar.last_error, "the failure was swallowed without a reason"

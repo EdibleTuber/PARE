@@ -132,9 +132,20 @@ class Worker(Command):
         elif sub == "load":
             yield ResponseMessage(text=self._render_load(await mgr.load(target)))
         elif sub == "unload":
-            # Resolved BEFORE the unload: the worker is gone from status()
-            # afterwards, and the copy that depends on it describes what the
-            # unload just did.
+            # Resolved before the unload so the copy describes what the
+            # unload just did -- not because the worker becomes unavailable.
+            # It does not: `_unload_locked` drops the executor, the pool
+            # spec, the loaded-map entry and the reachable flag, and never
+            # touches `_registry`, which is what `status()` iterates -- so an
+            # unloaded worker is still listed (loaded=False, tool_count=0,
+            # transport set) and `_transport_of` would return the identical
+            # value afterwards. Verified by reading the installed manager.
+            #
+            # The ordering is therefore REDUNDANT HERE, and kept for symmetry
+            # with the reload branch below, where the equivalent snapshot is
+            # genuinely required. It is also the safe direction: a future
+            # manager that did drop the spec on unload would degrade this to
+            # None, which the wording over-warns for rather than under-warns.
             transport = self._transport_of(mgr, target)
             yield ResponseMessage(
                 text=self._render_unload(await mgr.unload(target), transport))
@@ -165,14 +176,25 @@ class Worker(Command):
                 "last error": s.last_error or "",
             })
         table = render_table(rows)
-        # Eight columns competing for render_table's 100-char budget clip
-        # `last error` down to the error's class — a realistic spawn_failed
-        # message (a stale `command:` path in workers.yaml, spec 8.4) is well
-        # over 100 chars on its own, so the table cell alone never shows the
-        # path an operator needs to fix it. This is the only place that path
-        # surfaces, so append it in full below the table — only when at least
-        # one worker actually has an error, so a healthy fleet stays a clean
-        # table.
+        # Eight columns competing for render_table's row budget clip
+        # `last error` down to about the error's class, so the table cell
+        # never shows the filesystem path an operator needs in order to fix a
+        # stale `command:` in workers.yaml. The footer is the only place that
+        # path surfaces in /worker list, so it is appended in full -- and only
+        # when at least one worker actually has an error, so a healthy fleet
+        # stays a clean table.
+        #
+        # NO LENGTH IS QUOTED HERE ON PURPOSE. An earlier version of this
+        # comment asserted that such a message is "well over 100 chars on its
+        # own"; measured, the production string is
+        # `str(FileNotFoundError)` = `[Errno 2] No such file or directory:
+        # '<path>'`, which is 91-93 chars for the current workers.yaml paths
+        # -- under the budget, not over it. The class-prefixed form that
+        # would exceed it is produced only by the BaseException rollback and
+        # the non-FileNotFoundError branch, neither of which a stale path
+        # reaches. The footer's justification never needed the number: it is
+        # that the CELL clips and the footer does not, which stays true at
+        # any message length and at any future budget.
         errors = [(s.name, s.last_error) for s in statuses if s.last_error]
         if not errors:
             return table
