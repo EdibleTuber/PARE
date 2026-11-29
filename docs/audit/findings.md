@@ -22,6 +22,62 @@ takes any non-empty value as the operator's explicit choice, and a dead one
 makes `McpConsoleSource.start` wait on `self._ready` forever (A3). That
 mistake turned a 75-second suite into a 15-minute timeout with no output.
 
+**LOW PHASE, 2026-11-29 — 15 Lows FIXED in three batches.** Batches, not
+rounds of one or two, because these are mostly false or stale COMMENT text
+where the risk is a wrong rationale rather than a wrong behaviour. The 1-2
+cap stays for anything behavioural.
+
+| batch | findings | fix | audit |
+|---|---|---|---|
+| 1 | W1, W2, W3, W4, W5, W7 | `0b1d687` | `5f1b742` |
+| 2 | W8, W9, W10, W11, W12 | `141ac60` | `3056e60` |
+| 3 | W13, W14, W15, W18 | `96e9337` | `13ad4d8` |
+
+**EVERY BATCH FOUND A FALSE SENTENCE NEXT TO THE ONE IT WAS FILED FOR, three
+for three.** Batch 1: `beat()`'s payload is built outside the `try` that makes
+"never raises" true, and W19 had just put a `list()` call in it -- four lines
+from W4's false sentence. Batch 2: W8 says both its quoted contents are still
+accurate; one had drifted, so "reproduced here" would have been a new false
+claim. Batch 3: "Mounted unconditionally, like static/frida" -- frida is
+`autoload: false`, and "mounted" names nothing in the code.
+
+The rule that found all three is to re-read the WHOLE comment block, not the
+cited line. Treat the remaining W-rows as undercounted as a class rather than
+individually wrong: each names one defect, and the evidence so far is that a
+block containing one false sentence contains another.
+
+Four rows were also CORRECTED by re-verification rather than merely closed
+(W8's content claim, W13's provenance, W14's "hard-checked", W18's count of
+eleven), and one note I wrote in batch 2 was corrected in batch 3. A row is
+evidence, not a finding of fact.
+
+## What remains
+
+**28 OPEN, 2 PARTIAL (Q12, S3), all Low.** Count it with the census note
+below rather than trusting this number.
+
+* **Behavioural** -- Q1, Q2, Q3, Q8, Q11, Q13. `Q13` is BLOCKED on an owner
+  decision about retention semantics and is not startable without it.
+* **Stale/false comment text** -- W16, W17, W20, W21, W22, W23, W25, W26,
+  W28, W29, W30, W31, W32. Same class as the 15 above, so the block-re-read
+  rule applies.
+* **Config and docs** -- D1, D2, D3, D4, D7, D8.
+* **Ops** -- S1, S4, S6.
+
+**AGENT_CORE BUNDLE, one release, not four:** W16's remaining half (the
+docstring still says "per active project" and PARE creates exactly one),
+W17, S3's remaining half, and S6 all need an `agent_core` change. PARE's pin
+is currently `@v1.13.1`. Bundling them means one pin bump instead of four --
+and per W9, a pin bump is exactly the commit that silently invalidates
+citations in this repo, so grep `agent_core/.*\.py:[0-9]` here as part of it.
+
+**CENSUS NOTE, because the obvious command gets it wrong.** Grepping rows for
+`FIXED` over-counts: it matches the word in ordinary prose, e.g. W23's "the
+bug it fixed" and W16's "half-fixed", which silently moved both rows out of
+the open set and reported 26. Match the annotation FORM instead -- `**FIXED
+<date> in \`<sha>\`**` -- and reconcile against the row total, which must
+equal fixed + partial + open.
+
 **MEDIUM PHASE, 2026-11-27 — all TEN Mediums addressed: nine FIXED, one
 PARTIAL.** Six rounds, each with its own suite run and most with their own
 adversarial dispatch. `Q9` went first and alone because it changed how every
