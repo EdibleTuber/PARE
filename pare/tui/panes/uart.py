@@ -1,14 +1,20 @@
 """The UART pane: renders device output AND what the capture did not get.
 
 This is the feature the whole project started from. `console_read`'s reply
-(`ConsoleSlice`, `pare.tui.sources.base`) carries more than bytes -- see
-`pare-hardware-mcp/src/pare_hardware_mcp/tools.py:181-186` --
+(`ConsoleSlice`, `pare.tui.sources.base`) carries more than bytes -- see the
+`capture_gaps` comment in `console_read` in
+`pare-hardware-mcp/src/pare_hardware_mcp/tools.py`. The line numbers this
+used to carry were exact when written and had drifted across a boundary, so
+following them landed a reader on an unrelated comment first and then
+truncated the intended one mid-sentence. Named instead; the worker's own
+comment is authoritative and this quotation can only lag it --
 
-    `dropped` counts only bytes evicted by ring-buffer wraparound; it cannot
-    see a capture that was SUSPENDED (a baud scan pausing the reader),
-    because that leaves no byte range in cursor space at all, only a hole
-    in time. `capture_gaps` exists so this byte-contiguous stream does not
-    read as an unbroken one.
+    `dropped` only ever counts bytes evicted by ring-buffer wraparound --
+    it cannot see a capture that was SUSPENDED (a baud scan pausing the
+    reader), because that leaves no byte range in cursor space at all,
+    only a hole in time. `capture_gaps` is the other half: any suspension
+    whose recorded cursor position falls inside the window just returned,
+    so this byte-contiguous stream does not read as an unbroken one.
 
 A pane that appends `for_display(slice.data)` to scrollback and ignores
 `dropped`, `capture_gaps`, `alive`, and a clamped `limit_applied` displays a

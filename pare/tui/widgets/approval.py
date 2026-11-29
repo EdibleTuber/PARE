@@ -30,12 +30,19 @@ from pare.tui.sanitize import clip_args, for_display_text
 class ApprovalModal(ModalScreen[ToolApprovalResponseMessage]):
     """Collects one approve/deny decision for a `ToolApprovalRequestMessage`.
 
-    The decision set mirrors exactly what the gate accepts
-    (`agent_core/workers/risk_pool.py:409-414`): approve once, approve for
-    session, approve with justification, deny. A `critical` request offers
-    neither approve-once nor approve-for-session -- the gate re-checks at
-    `risk_pool.py:481-482`: `if effective == "critical" and decision.approved
-    and not justification: decision = DENIED`. An approve-once click on a
+    The decision set mirrors exactly what the gate accepts -- the approval
+    branch of `RiskAwareToolPool.call_tool` in `agent_core/workers/risk_pool.py`
+    -- approve once, approve for session, approve with justification, deny. A
+    `critical` request offers neither approve-once nor approve-for-session,
+    because that same method's post-decision critical re-check does
+    `if effective == "critical" and decision.approved and not justification:
+    decision = DENIED`.
+
+    NAMES, NOT LINE NUMBERS. The spans this docstring used to cite were exact
+    when written against pin v1.10.0 and all of them broke at v1.12.0 -- by a
+    commit whose entire diff was one line of pyproject.toml. Nothing in such a
+    commit can surface a stale docstring in another file, so the citations are
+    anchored to method names, which survive a pin bump. An approve-once click on a
     critical request would be silently converted to a denial server-side
     with no signal anywhere in the UI, so it must not be offered at all
     (mirrors `agent_core/adapters/cli.py:64`'s `[n/j]` options for critical

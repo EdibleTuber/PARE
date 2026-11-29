@@ -685,7 +685,10 @@ class PareAgent(Agent):
     async def handle_other(self, msg: object, ctx: HandlerContext) -> None:
         """Route PaneActivityMessage into the capture store without blocking
         the daemon's read loop; anything else falls through to the framework
-        default (agent_core/agent.py:147's no-op) so other message types are
+        default (`Agent.handle_other`'s no-op in agent_core; named rather
+        than cited by line, because the line this used to give now lands on
+        `handle_command`, which raises NotImplementedError -- the opposite of
+        what the sentence claims) so other message types are
         never swallowed here (req. 3) -- there is exactly one non-PARE-specific
         thing routed through handle_other today (nothing; PAL's approval
         routing happens earlier, at daemon.py:128-129, before handle_other is

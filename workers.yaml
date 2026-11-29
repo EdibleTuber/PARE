@@ -125,7 +125,10 @@ workers:
     # guard. Rule: floor = max_bytes / measured_rate, re-measure when the drive
     # or host changes.
     # FLOOR — raised from medium. RiskAwareToolPool gates only high and
-    # critical (risk_pool.py:386), so a medium floor meant any hardware tool
+    # critical — the tier check in `RiskAwareToolPool.call_tool`; named
+    # rather than cited by line, because the line this comment used to give
+    # had drifted onto the tail of a telemetry record and a reader following
+    # it learned nothing. So a medium floor meant any hardware tool
     # that failed to advertise a wire tier — a half-wired dev build, or a
     # tampered one under-reporting — DISPATCHED WITH NO PROMPT AT ALL,
     # bypassing every approval surface. A floor of high means the worst case
@@ -202,8 +205,14 @@ risk_overrides:
   # to be reconciled against these patterns rather than shipped past them.
   #
   # critical means: prompts every time, can never be session-approved, and
-  # requires a typed justification (risk_pool.py:387, :454, :463). That is the
-  # correct posture for anything that writes to a target you cannot un-write.
+  # requires a typed justification — all three enforced in
+  # `RiskAwareToolPool.call_tool`, with the declared tier resolved by
+  # `_resolve_declared`. Named rather than cited by line: the three line
+  # numbers this used to carry were PARTLY stale, which is the hardest kind
+  # to notice — one had become a blank line while the other two still
+  # happened to be right.
+  # That posture is the correct one for anything that writes to a target you
+  # cannot un-write.
   - ["hardware_flash_*", "critical"]
   - ["hardware_erase_*", "critical"]
   - ["hardware_write_*", "critical"]
@@ -217,6 +226,20 @@ risk_overrides:
   - ["hardware_power_cycle", "high"]
   - ["hardware_console_detect_baud_cycling", "high"]
   - ["hardware_power_status", "high"]
+  # console_send writes bytes to the target's console, so the hardware design
+  # spec (section B6) states it is pinned high. It was not, and this line is
+  # that assertion made true rather than retracted.
+  #
+  # BEHAVIOURALLY INERT, verified rather than assumed: `risk_default: high`
+  # above is applied as a ratchet by `_resolve_declared`, so console_send
+  # already resolved to high without a pin, and a RiskGate override can only
+  # RAISE — measured, declared `critical` with this pin present stays
+  # critical. The pin's value is the OTHER purpose this section names: the
+  # tool names get reconciled against these patterns instead of being
+  # shipped past them, once the contract package is installed and "hardware"
+  # is added to the coverage test's _CONTRACT_MODULES. Until then this pin is
+  # unchecked like the rest of this section.
+  - ["hardware_console_send", "high"]
   - ["mitm_add_blocking_rule", "high"]
   - ["mitm_add_modification_rule", "high"]
   - ["mitm_replay_flow", "high"]

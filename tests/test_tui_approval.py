@@ -10,10 +10,15 @@ version 1.10.0):
     ToolApprovalResponseMessage(proposal_id, approved, justification=None,
                                  scope="once", type=...)
 
-The `critical`-never-session-approved rule mirrors
-agent_core/workers/risk_pool.py:414 (`if effective != "critical" and
-self.is_session_approved(...)`) and agent_core/adapters/cli.py:64-75 (a
-critical tool additionally requires a non-empty justification to approve).
+The `critical`-never-session-approved rule mirrors the session-approval
+condition in `RiskAwareToolPool.call_tool`
+(`if effective != "critical" and self.is_session_approved(...)`) and the
+critical branch of agent_core's CLI adapter, where a critical tool
+additionally requires a non-empty justification to approve.
+
+Cited by name rather than by line: the spans these used to give were exact
+against pin v1.10.0 and broke at v1.12.0, in a one-line pyproject bump that
+could not have surfaced them.
 """
 from __future__ import annotations
 
@@ -247,7 +252,9 @@ async def test_high_request_offers_session_approval_option():
 @pytest.mark.asyncio
 async def test_critical_request_offers_only_justify_and_deny():
     """Fix round 1, Important finding: a critical request must not offer
-    "Approve once" either -- risk_pool.py:481-482 re-checks `if effective ==
+    "Approve once" either -- call_tool's post-decision critical re-check
+    (named, not cited by line; see this file's module docstring) does
+    `if effective ==
     "critical" and decision.approved and not justification` and silently
     converts an approve-once decision to a denial server-side, with no
     signal anywhere in the UI. The decision set actually reachable for a
