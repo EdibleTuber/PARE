@@ -152,8 +152,24 @@ async def test_the_status_line_cannot_carry_a_raw_escape():
     seam, screen = await _painted(pane)
     assert ESC not in screen, f"raw ESC reached the status line: {screen!r}"
     assert ESC not in seam, f"raw ESC reached the render_for seam: {seam!r}"
-    assert "daemon:up channel:safe" in screen, (
-        "the concealed text must become visible, not be dropped")
+    # AMENDED FOR X9, and deliberately not weakened past the point that
+    # still discriminates. This assertion used to require the WHOLE payload
+    # (`daemon:up channel:safe`) on screen; X9 added a length bound to
+    # `last_error`, so the tail of a long error is now clipped with an
+    # ellipsis and the full payload no longer fits.
+    #
+    # What this test exists to catch is a filter that DROPS the concealed
+    # text instead of revealing it -- passing the ESC assertions above by
+    # deleting everything after the escape. A prefix of the formerly
+    # concealed text still catches exactly that: if the error were dropped,
+    # or the escape swallowed its remainder, "daemon:up" would not appear
+    # here at all. What is no longer asserted is that nothing is clipped,
+    # which is X9's job to decide and is tested there.
+    assert "daemon:up" in screen.split("FAIL:", 1)[-1], (
+        f"the concealed text was dropped rather than revealed: {screen!r}")
+    assert "…" in screen or "channel:safe" in screen, (
+        f"the error was truncated with no clip marker, so the operator "
+        f"cannot tell the message is partial: {screen!r}")
 
 
 async def test_a_benign_status_line_still_reads_correctly():
