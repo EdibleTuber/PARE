@@ -54,7 +54,7 @@ Beyond the base quickstart:
 - **The `pare-mitm-mcp` worker installed** into PARE's venv — **with
   `--no-deps`** (it is not a PARE dependency by default):
   ```bash
-  .venv/bin/pip install -e ~/Projects/pare-mitm-mcp --no-deps
+  .venv/bin/pip install -e /mnt/secondary/projects/pare-mitm-mcp --no-deps
   ```
 
   > **Why `--no-deps` (verified 2026-08-04).** The worker is a pure *client* of
@@ -73,7 +73,7 @@ Beyond the base quickstart:
 - **A separate environment that has `mitmweb`** to run the daemon. The
   `pare-mitm-mcp` repo's own venv already does:
   ```bash
-  ~/Projects/pare-mitm-mcp/.venv/bin/mitmweb --version   # -> Mitmproxy: 12.x
+  /mnt/secondary/projects/pare-mitm-mcp/.venv/bin/mitmweb --version   # -> Mitmproxy: 12.x
   ```
 - **A device or emulator you can route through an HTTP(S) proxy** — a
   physical phone/tablet on the same LAN as the PARE host, or an emulator/AVD
@@ -95,7 +95,7 @@ binary itself, trying in order:
 2. alongside the running interpreter (mitmproxy installed in the same venv);
 3. `PATH`;
 4. the worker repo's own venv — for an editable install it finds
-   `~/Projects/pare-mitm-mcp/.venv/bin/mitmweb`.
+   `/mnt/secondary/projects/pare-mitm-mcp/.venv/bin/mitmweb`.
 
 Step 4 is what makes `/mitm up` work from PARE even though PARE's venv
 deliberately has no mitmproxy (see `--no-deps` above). The startup line tells
@@ -110,7 +110,7 @@ It's **idempotent** — running it again while the daemon is up just prints
 run the launcher directly if you want its stdout in front of you:
 
 ```bash
-~/Projects/PARE/.venv/bin/pare-mitm-daemon up
+/mnt/secondary/projects/PARE/.venv/bin/pare-mitm-daemon up
 ```
 
 > **One requirement:** `/mitm up` shells out to the `pare-mitm-daemon` console
@@ -204,7 +204,7 @@ CA-untrusting or pinned app produces, and it **must** show up as
 `tls-errors`, not as silence. Now check the tools see it (from PARE's venv):
 
 ```bash
-~/Projects/PARE/.venv/bin/python -c "
+/mnt/secondary/projects/PARE/.venv/bin/python -c "
 import asyncio, json
 from pare_mitm_mcp import tools
 print(json.loads(asyncio.run(tools.capture_health())))
@@ -310,7 +310,7 @@ live capture, just a different lens on it.
 | No flows at all, `capture_health` shows `flows: 0, tls_errors: 0` | One of: daemon isn't up (`/mitm status`), device isn't actually routed through the proxy (check the device's proxy settings and that it's on the same network as the PARE host), or you just haven't triggered a request yet. Nothing wrong here yet — go drive the app. |
 | `capture_health` shows `tls_errors > 0` | **The diagnostic that distinguishes pinning from nothing-happened.** Either the app is pinning certificates (see step 4) or the device hasn't trusted the mitmproxy CA correctly (see step 3's Android 7+ footgun). `list_flows` will show `kind="error"` rows alongside/instead of real traffic. |
 | A tool call returns `{"error": true, "summary": "daemon not reachable — start it with /mitm up"}` | The worker is mounted but can't reach the control API — the daemon isn't running (or died). Run `/mitm up` (or `/mitm status`, which works even with the worker unmounted). |
-| `/mitm up`/`down` replies `pare-mitm-daemon not found — install the worker into this venv: pip install -e ~/Projects/pare-mitm-mcp` | The worker isn't installed into whatever venv the PARE daemon process is running with `PATH` set from. Install it (step 1) and make sure the daemon's shell has that venv activated/on `PATH`. |
+| `/mitm up`/`down` replies `pare-mitm-daemon not found — install the worker into this venv: pip install -e /mnt/secondary/projects/pare-mitm-mcp` | The worker isn't installed into whatever venv the PARE daemon process is running with `PATH` set from. Install it (step 1) and make sure the daemon's shell has that venv activated/on `PATH`. |
 | `/mitm up` prints `mitmweb not found — is mitmproxy installed in this env?` | Same root cause as above, but for the `mitmweb` binary specifically — confirm `.venv/bin/mitmweb --version` runs. |
 | `/mitm up` prints `mitm daemon did not come up within 5s — check the port isn't held (:8080/:8081/:8788)` | Another process already has one of the three ports. Free it, or move the daemon's ports with `PARE_MITM_PROXY_PORT` / `PARE_MITM_WEB_PORT` / `PARE_MITM_CONTROL_PORT` (and set the same values before starting the worker, so the two sides still agree). |
 
