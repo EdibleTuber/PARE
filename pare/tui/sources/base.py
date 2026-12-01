@@ -8,8 +8,14 @@ against a stub alone (see `tests/test_tui_pane_dock.py`), and the real MCP
 source (Task 8's fake, Task 10's concrete `mcp_console.py`) is built to this
 Protocol rather than the other way around.
 
-`ConsoleSlice` mirrors `console_read`'s reply field-for-field
-(`pare-hardware-mcp/src/pare_hardware_mcp/tools.py:194-198`):
+`ConsoleSlice` mirrors `console_read`'s reply field-for-field -- the `_ok`
+return in `console_read` in `pare-hardware-mcp/src/pare_hardware_mcp/tools.py`.
+NO LINE NUMBERS, deliberately: the span cited here was exact when written and
+drifted four times as the worker's own file changed, each time silently, and
+no commit in either repo can keep two repos' line numbers in sync. The block
+below is quoted from it and was re-verified character-for-character against
+worker HEAD; the worker's own source is authoritative and this copy can only
+lag it, but it is self-identifying enough to find by content:
 
     return _ok(session=session,
                data_b64=base64.b64encode(data).decode("ascii"),

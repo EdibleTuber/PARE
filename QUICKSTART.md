@@ -53,10 +53,34 @@ start. PARE runs without any worker. You get the chat and the vault, and
 
 ## 3. Configure
 
+**PARE reads its configuration from the process environment and from nowhere
+else.** There is no `.env` loader: `agent_core/config.py` looks each
+`PARE_*` variable up in `os.environ` directly, and nothing in PARE or
+`agent_core` imports `python-dotenv` (it is present in the venv only as a
+transitive dependency of other packages, so finding it installed proves
+nothing). A `.env` file you create will be read by nobody, and because
+every value has a default you will get no error — you will simply be
+running on defaults.
+
+So export them. For the manual run in §4:
+
 ```bash
-cp .env.example .env
-$EDITOR .env
+export PARE_INFERENCE_URL=http://192.168.1.14:11434
+export PARE_MODEL=...            # must match what the server has loaded
+export PARE_COLLECTION_ID=vault
 ```
+
+Or, if you keep your settings in a file, load it into the environment
+yourself before starting the daemon:
+
+```bash
+set -a; . ./my-pare-env; set +a
+```
+
+For anything long-lived, pin them in the systemd unit instead of a shell —
+see `DEPLOY.md`. An environment pinned in a unit cannot drift from whatever
+someone happened to have exported, which is the failure the unit's own
+header records.
 
 Minimum to set:
 
@@ -170,4 +194,31 @@ Two things look like a broken install but are not:
 | No Frida tools | The `frida` worker is networked and declared `autoload: false`. Run `/worker load frida`; setup is in [`docs/frida-quickstart.md`](docs/frida-quickstart.md). |
 | Model narrates calling tools but nothing happens (e.g. `<\|tool\|>` text, made-up note names) | The model isn't emitting structured tool calls. Load one that does on the server, and set `PARE_MODEL` to exactly its name. |
 | `search_vault` returns nothing | The inference server's `vault` collection isn't populated/indexed, or `PARE_COLLECTION_ID` doesn't match. Re-check step 1. |
-| Connecting `pare-cli` errors | Start the daemon first; confirm the socket path matches (`PARE_SOCKET_PATH`). |
+| Connecting `pare-cli` errors | Start the daemon first; confirm the socket path matches (`PARE_SOCKET_PATH`). **The default location is load-bearing — see below before moving it.** |
+
+## A note on `PARE_SOCKET_PATH`
+
+The daemon's control socket carries no authentication: anything that can
+`connect(2)` to it can send chat messages and slash commands, which means
+model prompts and gated tool dispatch. Nothing between `accept()` and
+decoding a message checks who is on the other end.
+
+What protects it by default is the socket's LOCATION, not the socket:
+`$XDG_RUNTIME_DIR` (`/run/user/<uid>`) is mode 0700 and owned by you, so no
+other account can reach anything inside it. **`PARE_SOCKET_PATH` moves the
+socket out from behind that.** There is no constraint on the value — point
+it at `/tmp/foo/pare.sock` and the daemon will create the directory and
+socket there, group-reachable, with the 0700 barrier gone.
+
+Two consequences worth knowing before you set it:
+
+- Put the socket somewhere other accounts can write and you have given
+  every one of them an unauthenticated channel into the agent. The systemd
+  unit sets `UMask=0077` to close this, but a daemon you start by hand uses
+  your shell's umask instead.
+- **The daemon unlinks whatever already exists at that path on startup**,
+  without checking what it is. A mistyped `PARE_SOCKET_PATH` deletes the
+  file you mistyped it as.
+
+If you only need the client and daemon to agree, prefer leaving this unset
+and letting both default to `$XDG_RUNTIME_DIR`.

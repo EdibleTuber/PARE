@@ -3284,3 +3284,99 @@ inference-server audit. This file is the handoff state for a fresh session.
   `qwen/verified/step4_test_baseline.1.verified.md`. Proof that the dependency
   bump is not implicated: a bare Textual 8.2.8 app enters `run_test()` in 0.01s
   in this same venv.
+
+## 2026-11-27 — FIX PHASE: the five High X-findings
+
+**First phase of this audit to change product code.** Three rounds, one commit
+each: `f801c16` X7, `ec03c4b` X6+X5, `70d751f` X4+X1. The partition was the
+register's, not a convenience — X6's row states that X4 is a different sink
+needing its own fix, and the two turned out to need different remedies on
+different axes. Full working in `qwen/verified/fix-phase.1.verified.md`.
+
+Every regression test was verified FAILING pre-fix, and each round carries one
+test for the case the fix must KEEP, which passes before and after — so no
+round can be satisfied by blanking its sink.
+
+**Suite, and a correction to the recipe recorded above.** The entry above gives
+`PARE_WORKERS_YAML_PATH=/dev/null`. Use an ABSENT PATH and leave
+`PARE_TUI_HARDWARE_ENDPOINT` UNSET — that is the suite's own recipe
+(`tests/test_tui_approval.py:123-124`). Pointing
+`PARE_TUI_HARDWARE_ENDPOINT` at a harmless-looking dead port is WORSE than
+leaving the bench unreachable: `hardware_endpoint` (`app.py:142-144`) takes any
+non-empty value as the operator's explicit choice, so a dead one makes
+`McpConsoleSource.start` wait on `self._ready` forever (A3). Measured this
+session: that mistake turned a 75-second suite into a 15-minute timeout, and
+because the run was piped through `tail -30` the SIGTERM left ZERO diagnostic
+output — both halves of this repo's own "never filter diagnostic output before
+you have read it once" rule, in one command.
+
+With the correct environment: 2 failed, 670+ passed. Both failures are
+pre-existing `ModuleNotFoundError: No module named 'pare_frida_mcp'` in
+`tests/test_risk_overrides_coverage.py`, whose `_WORKERS_YAML` is a HARDCODED
+path, so no env var affects them. Confirmed pre-existing by stashing the fix
+and re-running: the same two and nothing else.
+`test_pane_poller_keeps_making_progress_while_modal_is_open` is LOAD-sensitive
+— it failed only in runs made while an `opencode` dispatch was active, and
+passed 3/3 in isolation, in the unloaded post-fix run, and in the pre-fix
+baseline. Isolation measured first, per rule 10.
+
+**Two sinks found during the phase, measured, NOT fixed, escalated to the
+owner** — both falsify the SINK INVENTORY's "No other Rich/Textual display sink
+exists in `pare/`", which is now struck in `findings.md`: the in-progress reply
+`Markdown(id="live-reply")` (`app.py:465`), fed raw from `self._turn.live`
+(`:846`); and `StatusBar` (`widgets/statusbar.py:28`), a `Static` SUBCLASS that
+a `Static(` grep cannot see, which additionally has a LIVE non-security defect
+— `[fake cursor=0]` parses as a markup tag and is CONSUMED, so pane health and
+the `fake` safety marker never reach the operator's screen.
+
+**One dispatch:** FIX-1-2, `reviewer-egpu`, 1126s, exit 0. It could not break
+either invariant. Four of its six findings refuted, one refuted on its premise
+(it invented `Text.meta`), one re-framed; its one new fact was the `_HOST_RE`
+citation, now on X7's row. Its two [High] findings were both "there is no
+regression test", about tests the brief had deliberately withheld — new rule 53.
+
+## 2026-11-27 — FIX PHASE round 4: the two escalated sinks, on the owner's go-ahead
+
+`b95ddb8`. `StatusBar` (both axes) and the in-progress reply `Markdown`
+(byte axis only). Re-measured both from scratch before touching them, and
+both re-measurements changed the picture:
+
+- The StatusBar defect was WORSE than the register had it. Not just the
+  `fake` marker: `[fake cursor=0]` AND `[ok cursor=12]` are valid markup
+  and both consumed, while `[FAIL:timeout cursor=3]` is unparseable and
+  survives. Pane health and cursor were absent in both NORMAL states and
+  present only on failure.
+- The live reply is NARROWER than the register had it. One axis, not two —
+  Textual's `Markdown` renders `[link=...]`, `[bold red]` and `[dim]`
+  literally, so `markup=False` there would answer an axis never open.
+  Measuring per sink rather than inferring from the base class is what
+  stopped a wrong fix from shipping.
+
+**One dispatch:** fix4, `reviewer-egpu`, 825s, exit 0. It broke neither
+invariant and independently confirmed all three measurements the fix rests
+on, including the negative one about `Markdown` not parsing markup. Both its
+findings REFUTED on one arithmetic error: it claimed `\r` is unfiltered
+because "the gap between `\x08` and `\x0b` ... includes `\x0d`". `\x0d` is
+13, inside `\x0b-\x1f`. Measured filtered. Its F2 ("no test would catch
+removing `\r`") is false independently of that premise —
+`tests/test_tui_sanitize.py:11` is exactly that test.
+
+**Rule 53 CORRECTED, not confirmed.** The fix4 brief explicitly forbade
+coverage findings, in the words rule 53 prescribed, and the reviewer filed
+one anyway — having read both test files by name. A prohibition in the brief
+does not prevent the finding, it only makes it cheap to dismiss. Do not
+count a prohibition as a control.
+
+**Two of my own claims retracted by measurement in this round**, both before
+they shipped: that a per-chunk filter "would be defeated by an escape
+straddling a chunk boundary" (false — every `_UNSAFE` member is a single
+character, and per-chunk is byte-identical to accumulated), and that a long
+`last_error` pushes the daemon state off the status row (false — it is
+composed first and always survives; it is the TAIL that is lost). The second
+became X9 [Low].
+
+**X9 filed**, and the way it was found is the lesson: the fix4 brief asked
+whether either sink had a length/layout attack rather than a byte attack,
+the reviewer silently did not answer, and I noticed only while writing down
+the unanswered question. A long confident report reads as having covered the
+brief. Unanswered brief questions need a checklist.

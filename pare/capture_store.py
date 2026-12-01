@@ -32,7 +32,42 @@ class CaptureStoreManager:
         self._xdg_state = Path(xdg_state)
         self._cache: dict[Path, CaptureStore] = {}
         self._locks: dict[Path, IO[str]] = {}
+        # Q12 bookkeeping. `_project_paths` marks entries exempt from the
+        # non-project ceiling; `_evicted` remembers paths that WERE resolved
+        # and were later closed, so `write_async` can tell an evicted path
+        # (reopen it) from one nobody ever resolved (a programming mistake,
+        # which still raises).
+        self._project_paths: set[Path] = set()
+        self._evicted: set[Path] = set()
         self.last_db_path: Path | None = None
+        # Recorded BESIDE last_db_path because the two are only meaningful
+        # together: a non-project fallback db is a perfectly real path, so a
+        # caller holding the path alone cannot tell whether a project was
+        # served. W27 is what that cost -- `_active_slug` read the path,
+        # found it non-None, and reported a project that did not exist.
+        self.last_db_is_project: bool = False
+
+    # Q12: the ceiling on NON-PROJECT stores.
+    #
+    # Outside a project the db is keyed per CHANNEL, not per root
+    # (`agent_core/capture/project.py:19`), and `pare/cli.py` mints a fresh
+    # channel id per launch. Each resolve therefore opened a NEW store, and
+    # each disk-backed store starts its own `capture-store-writer` thread
+    # with its own sqlite connection. The cache had no eviction, no ceiling
+    # and no TTL, so a daemon with `Restart=always` retained a thread, a
+    # connection and a db file for every `pare-cli` launch it had ever
+    # served. MEASURED before this fix: 20 launches from a marker-less cwd
+    # gave 20 cache entries, 20 writer threads and 20 db files.
+    #
+    # A small number rather than a tuned one: these stores exist to serve
+    # the handful of launches currently attached, and a channel that goes
+    # quiet has no further writes. PROJECT stores are exempt and never
+    # evicted -- they hold the advisory flock that makes a second daemon
+    # fail loudly, and every channel under one root collapses to a single
+    # db_path anyway, so there is nothing there to bound. The TEST asserts
+    # the RELATIONSHIP (thread count does not grow with N) rather than this
+    # constant, so retuning it cannot silently un-fix the finding.
+    _MAX_NON_PROJECT_STORES = 8
 
     def resolve_db_path(self, cwd: str | None, channel_id: str) -> Path:
         """Pure resolution of cwd -> db_path, with no I/O beyond the marker
@@ -58,8 +93,13 @@ class CaptureStoreManager:
         )
         db_path = Path(db_path).resolve()
         self.last_db_path = db_path
+        self.last_db_is_project = is_project
         cached = self._cache.get(db_path)
         if cached is not None:
+            # Move to the end so insertion order is LRU, not open order:
+            # a channel still in use must not be evicted ahead of one that
+            # has gone quiet.
+            self._cache[db_path] = self._cache.pop(db_path)
             return cached
         store = CaptureStore.open(db_path)          # 0o700 dir / 0o600 db (Plan 1)
         pare_dir = db_path.parent
@@ -71,7 +111,42 @@ class CaptureStoreManager:
             store.close()  # don't leak the handle if gitignore/lock fails (e.g. lock contested)
             raise
         self._cache[db_path] = store
+        if is_project:
+            self._project_paths.add(db_path)
+        else:
+            self._evict_non_project_overflow(keep=db_path)
         return store
+
+    def _evict_non_project_overflow(self, *, keep: Path) -> None:
+        """Close the oldest non-project stores past the ceiling.
+
+        Insertion order in `_cache` is the eviction order: a dict preserves
+        it, and `resolve` re-inserts on a cache HIT (see there), so the
+        order is least-recently-used rather than merely oldest-opened.
+
+        `keep` is the store `resolve` is about to hand back, which must
+        never be the victim however full the cache is -- evicting it would
+        return a closed store to the caller.
+
+        `CaptureStore.close()` puts a shutdown sentinel on the writer queue
+        and joins the thread (`agent_core/capture/store.py:259-268`), so
+        rows already enqueued are drained before the connection closes. A
+        write that arrives AFTER eviction is handled by `write_async`,
+        which reopens an evicted path rather than raising.
+        """
+        victims = [
+            p for p in self._cache
+            if p not in self._project_paths and p != keep
+        ]
+        overflow = len(victims) + 1 - self._MAX_NON_PROJECT_STORES
+        for path in victims[:max(0, overflow)]:
+            store = self._cache.pop(path)
+            self._evicted.add(path)
+            try:
+                store.close()
+            except Exception:
+                logger.warning("capture store %s failed to close on eviction",
+                               path, exc_info=True)
 
     @staticmethod
     def _write_gitignore(pare_dir: Path) -> None:
@@ -120,9 +195,35 @@ class CaptureStoreManager:
         """
         store = self._cache.get(db_path)
         if store is None:
-            raise RuntimeError(f"write_async before resolve for {db_path}")
+            if db_path not in self._evicted:
+                raise RuntimeError(f"write_async before resolve for {db_path}")
+            # Q12: this path WAS resolved and was then evicted by the
+            # non-project ceiling. The guard above exists to catch a
+            # programming mistake -- writing to a path nobody resolved --
+            # and must not turn a bounded cache into a lost write. Reopen
+            # and cache it; it becomes the most recent entry, so it will
+            # not be evicted again before this write lands.
+            store = CaptureStore.open(db_path)
+            self._cache[db_path] = store
+            self._evicted.discard(db_path)
+            self._evict_non_project_overflow(keep=db_path)
         ref = await store.write(record)   # returns once enqueued, not once committed
         await store.get(ref)              # awaits the pending-writes future -> commit (or raises)
+
+    def project_db_paths(self) -> list[Path]:
+        """Every PROJECT store currently open, for reporting (W19).
+
+        Public because the heartbeat needs it: `last_db_path` answers "which
+        project went last", and for a daemon built to serve several at once
+        that is not the same question as "which projects are being served".
+
+        Project paths only -- `_project_paths` already excludes the
+        non-project fallback stores, which are keyed per channel and name
+        PARE's own state directory rather than any project (the mistake W27
+        was). Returned sorted so a status surface does not reorder between
+        beats for no reason; `_cache` order is LRU and would.
+        """
+        return sorted(p for p in self._cache if p in self._project_paths)
 
     def close_all(self) -> None:
         for store in self._cache.values():

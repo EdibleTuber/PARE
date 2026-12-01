@@ -126,3 +126,131 @@ async def test_write_async_propagates_write_failure(tmp_path):
     with pytest.raises(sqlite3.OperationalError):
         await mgr.write_async(db_path, record)
     mgr.close_all()
+
+
+# --- Q12: unbounded retention of per-channel stores ----------------------
+
+def _writer_threads() -> int:
+    import threading
+    return sum(1 for t in threading.enumerate() if t.name == "capture-store-writer")
+
+
+def test_resolving_many_channels_outside_a_project_does_not_grow_without_bound(tmp_path):
+    """Q12. Outside a project the capture db is keyed per CHANNEL, not per
+    root (`agent_core/capture/project.py:19`), and `pare/cli.py` mints a
+    fresh channel id per launch. Each resolve opened a store, each
+    disk-backed store starts its own `capture-store-writer` thread with its
+    own sqlite connection, and the manager's cache had no eviction, no
+    ceiling and no TTL -- so a long-lived daemon retained a thread, a
+    connection and a db file for every `pare-cli` launch it had ever
+    served.
+
+    ASSERTS THE RELATIONSHIP, NOT A TUNED NUMBER, as the row prescribes:
+    the live writer-thread count must not grow with N. It is checked
+    against the count BEFORE the loop, so an unrelated thread belonging to
+    another test cannot make this pass or fail by accident.
+    """
+    mgr = CaptureStoreManager(marker=".pare", home=tmp_path / "home",
+                              xdg_state=tmp_path / "xdg")
+    (tmp_path / "home").mkdir(parents=True, exist_ok=True)
+    cwd = tmp_path / "home" / "nowhere"      # no .pare marker anywhere up to home
+    cwd.mkdir(parents=True, exist_ok=True)
+
+    before = _writer_threads()
+    paths = set()
+    try:
+        for i in range(40):
+            mgr.resolve(str(cwd), f"cli-2026-{i:04d}")
+            paths.add(mgr.last_db_path)
+
+        assert len(paths) == 40, (
+            "sanity: these channels must resolve to DISTINCT db paths, or "
+            "this test is not exercising the growth it exists to bound"
+        )
+        grew_by = _writer_threads() - before
+        assert grew_by < 40, (
+            f"the daemon retained {grew_by} writer threads for 40 channel "
+            "launches -- retention is still unbounded"
+        )
+        assert len(mgr._cache) < 40, f"cache holds {len(mgr._cache)} of 40 stores"
+    finally:
+        mgr.close_all()
+
+
+def test_a_project_store_is_never_evicted(tmp_path):
+    """Project stores hold an advisory flock for the process lifetime
+    (`_take_lock`, held in `self._locks`), so evicting one would drop the
+    guard that makes a second daemon fail loudly. Every channel inside a
+    project collapses to one db_path anyway, so there is nothing to bound."""
+    home = tmp_path / "home"
+    proj = home / "proj"
+    (proj / ".pare").mkdir(parents=True)
+    mgr = CaptureStoreManager(marker=".pare", home=home, xdg_state=tmp_path / "xdg")
+    try:
+        first = mgr.resolve(str(proj), "tui-0000")
+        for i in range(40):
+            mgr.resolve(str(proj), f"cli-2026-{i:04d}")
+        assert mgr.resolve(str(proj), "tui-9999") is first, (
+            "the project store was replaced or evicted"
+        )
+    finally:
+        mgr.close_all()
+
+
+def test_a_write_still_lands_after_its_store_was_evicted(tmp_path):
+    """THE HAZARD THE FIX INTRODUCES, pinned.
+
+    `write_async` looked the store up in the cache and raised
+    `RuntimeError("write_async before resolve")` on a miss. With eviction
+    that guard would start firing for a legitimate sequence -- resolve a
+    channel, serve many others, then write to the first -- turning a leak
+    into a lost write. The guard still exists for genuine misuse (a path
+    never resolved at all), but an EVICTED path must be reopened and
+    written, not rejected.
+    """
+    import asyncio
+
+    from agent_core.capture import CaptureRecord
+
+    mgr = CaptureStoreManager(marker=".pare", home=tmp_path / "home",
+                              xdg_state=tmp_path / "xdg")
+    (tmp_path / "home").mkdir(parents=True, exist_ok=True)
+    cwd = tmp_path / "home" / "nowhere"
+    cwd.mkdir(parents=True, exist_ok=True)
+    try:
+        mgr.resolve(str(cwd), "cli-first")
+        victim = mgr.last_db_path
+        for i in range(40):
+            mgr.resolve(str(cwd), f"cli-2026-{i:04d}")
+        assert victim not in mgr._cache, "sanity: the first store was not evicted"
+
+        rec = CaptureRecord(worker="w", tool="t", session_id="s",
+                            launch_ts=0.0, summary="sum", body="hello",
+                            rows=1, addrs=[])
+        asyncio.run(mgr.write_async(victim, rec))
+
+        store = mgr.resolve(str(cwd), "cli-first")
+        assert store.recent(limit=1), "the write did not land"
+    finally:
+        mgr.close_all()
+
+
+def test_write_async_still_rejects_a_path_that_was_never_resolved(tmp_path):
+    """The eviction fallback must not become a blanket 'open anything'."""
+    import asyncio
+
+    import pytest
+    from agent_core.capture import CaptureRecord
+
+    mgr = CaptureStoreManager(marker=".pare", home=tmp_path / "home",
+                              xdg_state=tmp_path / "xdg")
+    try:
+        with pytest.raises(RuntimeError, match="before resolve"):
+            asyncio.run(mgr.write_async(
+                tmp_path / "never" / "resolved.db",
+                CaptureRecord(worker="w", tool="t", session_id="s",
+                              launch_ts=0.0, summary="s", body="x",
+                              rows=1, addrs=[]),
+            ))
+    finally:
+        mgr.close_all()

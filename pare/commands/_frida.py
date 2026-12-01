@@ -49,6 +49,24 @@ async def call(ctx, tool: str, args: dict | None = None) -> dict:
     if getattr(result, "isError", False):
         return {"error": True, "summary": f"{tool} call failed"}
     try:
-        return json.loads(result_text(result))
+        parsed = json.loads(result_text(result))
     except (json.JSONDecodeError, ValueError):
         return {"error": True, "summary": f"{tool} returned no/invalid JSON"}
+    # W5: valid non-OBJECT JSON parses fine and used to be returned as-is --
+    # a list, str, int or None -- while every caller in `frida_views.py`
+    # does `data.get("error")` and so raised AttributeError. The docstring
+    # above already promised a dict or an error-shaped dict, so the CODE is
+    # what was wrong, not the contract: narrowing the docstring to match
+    # would have documented the bug and left the AttributeError for the
+    # three call sites written against the contract.
+    #
+    # Not reachable through the shipped worker (`pare_frida_mcp`'s
+    # `_ok`/`_err` both json.dumps a dict); it needs a non-conforming one,
+    # possible only because this worker speaks streamable_http to a remote
+    # endpoint. Which is exactly why the envelope is checked rather than
+    # assumed.
+    if not isinstance(parsed, dict):
+        return {"error": True,
+                "summary": f"{tool} returned {type(parsed).__name__}, not a "
+                           f"JSON object"}
+    return parsed

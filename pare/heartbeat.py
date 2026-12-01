@@ -54,23 +54,67 @@ class Heartbeat:
         self._ensured = False
 
     def beat(self, *, active_slug: str | None,
+             active_slugs: list[str] | None = None,
              workers: dict[str, bool] | None = None) -> bool:
         """Write one beat. Returns whether it landed; never raises.
 
-        Never raises because this runs inside the worker sweep loop: an
-        exception here would take worker liveness down with it, so the
-        heartbeat would have broken the daemon it exists to report on.
+        Never raises because the `try` below wraps everything this method
+        does -- building the payload as well as the conditional
+        `ensure_workbench` and the `upsert` -- and its handler records
+        `last_error`, resets `_ensured` so the next beat re-ensures, and
+        returns False. That in-file guard is the whole of the guarantee, and
+        it is what a caller may rely on.
+
+        The guarantee is NOT load-bearing for the daemon's survival, which an
+        earlier version of this docstring claimed: it said an exception here
+        "would take worker liveness down with it". It would not. The call
+        site wraps `beat` in its own belt-and-braces `except Exception`, and
+        the sweep loop body wraps that in a catch-all which logs and probes
+        again on the next interval. MEASURED: with `beat` raising,
+        `_sweep_and_beat` still returns True and probing continues. Only
+        CancelledError stops the loop, which is the shutdown path.
+
+        So this is defence in depth, not the last line of it -- stated
+        accurately because "the daemon dies otherwise" is the kind of reason
+        that makes a later reader afraid to touch correct code.
         """
-        now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-        payload = {
-            "boot_id": self.boot_id,
-            "active_slug": active_slug,
-            "ts": now,
-            "workers": workers or {},
-            "beat_interval_seconds": BEAT_INTERVAL_SECONDS,
-            "stale_after_seconds": STALE_AFTER_SECONDS,
-        }
+        # THE PAYLOAD IS BUILT INSIDE THE TRY, and it has to be. For a long
+        # time everything here was literals and dict lookups, which cannot
+        # raise, so "never raises" held even with the construction outside
+        # the guard. W19 added `list(active_slugs)` -- a call that raises
+        # TypeError on a non-iterable -- and quietly moved a raise outside
+        # the only thing protecting callers. Keeping the construction in
+        # here means the guarantee does not depend on every future field
+        # being raise-free.
         try:
+            now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+            payload = {
+                "boot_id": self.boot_id,
+                # W19: `active_slug` is the most recently served project and is
+                # KEPT unchanged -- it is honestly named and something may read
+                # it. What it cannot do is answer the question an operator
+                # actually has of a daemon built to serve several projects at
+                # once: WHICH ones. It is derived from a single
+                # last-writer-wins field, so "the daemon serves P2" and "the
+                # daemon serves P1 and P2, and P2 went last" are
+                # indistinguishable in it.
+                #
+                # `active_slugs` is therefore additive rather than a
+                # replacement, and OPTIONAL: `beat` runs inside the worker
+                # sweep loop and must never raise, so a caller that has not
+                # been updated has to keep working. Absent, it degrades to the
+                # single slug rather than to an empty list, so a reader can
+                # always use it and never has to special-case the older shape.
+                "active_slug": active_slug,
+                "active_slugs": (
+                    list(active_slugs) if active_slugs is not None
+                    else ([active_slug] if active_slug else [])
+                ),
+                "ts": now,
+                "workers": workers or {},
+                "beat_interval_seconds": BEAT_INTERVAL_SECONDS,
+                "stale_after_seconds": STALE_AFTER_SECONDS,
+            }
             if not self._ensured:
                 self._client.ensure_workbench(self._workbench, "PARE daemon status")
                 self._ensured = True

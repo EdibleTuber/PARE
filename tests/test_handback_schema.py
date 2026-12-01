@@ -36,7 +36,8 @@ def _registered_tool_specs() -> dict[str, object]:
     static = pytest.importorskip(
         "pare_static_mcp.contract",
         reason="pare-static-mcp not installed in this venv — install it "
-               "(pip install -e ~/Projects/pare-static-mcp) to run the "
+               "(pip install -e /mnt/secondary/projects/pare-static-mcp) "
+               "to run the "
                "schema-drift guard against the real static contract.",
     )
     for spec in static.TOOL_SPECS:

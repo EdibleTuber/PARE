@@ -17,6 +17,7 @@ from contextlib import suppress
 import json
 import logging
 import os
+import shlex
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -65,6 +66,7 @@ from pare.handback import (
     candidate_classes, near_duplicate, normalize_class,
     disambig_question, spin_question,
 )
+from agent_core.boundary import generate_guid, wrap_untrusted
 from pare.repeat_guard import RepeatGuard
 from pare.arcticbase import ArcticBaseClient, ArcticBaseError
 from pare.heartbeat import (BEAT_INTERVAL_SECONDS, Heartbeat)
@@ -72,6 +74,73 @@ from pare.tools import PublishFinding, ReadVaultDoc, StaticAnalyze
 from pare.tools._http import ApkReAgentsClient
 
 logger = logging.getLogger(__name__)
+
+
+async def _teardown_step(
+    label: str, aw, cancelled: BaseException | None, *, we_cancelled_it: bool = False
+) -> asyncio.CancelledError | None:
+    """Run one shutdown teardown step so that it cannot skip the next one.
+
+    EVERY failure is contained here, because the whole point of the
+    teardown sequence is that each step happens. A step that raises used to
+    propagate and skip all the steps after it -- MEASURED: with
+    `stop_liveness` raising, `close_all` was never called -- which is the
+    same harm the guard around the drain was added to prevent, one step
+    further along. Shutdown is also the last chance to stop a worker
+    subprocess, so there is nothing later that would retry.
+
+    `cancelled` is the CancelledError `ashutdown` has already absorbed, if
+    any, and it changes two things:
+
+      * The await is SHIELDED. The task is still the target of a
+        cancellation, so a second delivery would otherwise abandon this
+        step's own work half-done. `asyncio.ensure_future` is what gives
+        `shield` the future it requires: for a coroutine that means a new
+        Task is created here and it is that Task the shield protects, and
+        for an argument that is already a Task (the pane-activity task) it
+        is returned unchanged. On the `cancelled is None` path this is a
+        plain await -- no extra task, no change in timing or exception
+        behaviour on the path every normal shutdown takes.
+
+      * A CancelledError from the await is ABSORBED rather than re-raised,
+        so a second cancel cannot skip the remaining steps either.
+
+    RETURNS a CancelledError this step absorbed, or None. **The caller MUST
+    re-raise it**, and that requirement is not decoration: `ashutdown`'s
+    docstring contracts that a CancelledError out of
+    `worker_manager.close_all()` reaches the caller, because close_all
+    suppresses plain Exception internally and cancellation is the one thing
+    it must not swallow -- and a pre-existing test pins exactly that. An
+    earlier version of this helper discarded the cancel instead and broke
+    that test, which is how the contract was found. Absorbing a cancel to
+    finish the teardown is right; losing it is not.
+
+    `we_cancelled_it` IS THE WHOLE DISTINCTION, and getting it wrong in
+    either direction is a bug. Awaiting a task WE just cancelled raises
+    CancelledError as its expected, successful outcome -- it says the task
+    stopped, which is what we asked for, and it says nothing about whether
+    `ashutdown` is itself being cancelled. Reporting it as an absorbed
+    cancel made a clean shutdown raise CancelledError at its caller. It is
+    the same distinction finding A4 drew at `_detect_or_spawn_daemon`: a
+    cancel we caused is not a cancel of us.
+    """
+    try:
+        if cancelled is None:
+            await aw
+        else:
+            await asyncio.shield(asyncio.ensure_future(aw))
+    except asyncio.CancelledError as exc:
+        if we_cancelled_it:
+            logger.debug("shutdown step %s stopped as asked", label)
+            return None
+        logger.warning(
+            "shutdown step %s was cancelled; the remaining steps still run "
+            "and the cancel is re-raised once they have", label,
+        )
+        return exc
+    except Exception:
+        logger.exception("shutdown step %s failed; continuing teardown", label)
+    return None
 
 # Per-turn project store, set by _bind_store() at the top of each handler and read
 # by the CaptureLayer's provider and by the retrieval tools (ctx.agent.capture_store).
@@ -312,12 +381,51 @@ class PareAgent(Agent):
             try:
                 await asyncio.to_thread(
                     self._heartbeat.beat,
-                    active_slug=self._active_slug(), workers=workers)
+                    active_slug=self._active_slug(),
+                    active_slugs=self._active_slugs(), workers=workers)
             except Exception:
                 # Heartbeat.beat swallows its own errors; this is belt and
                 # braces so a bug there cannot stop worker probing.
                 logger.warning("heartbeat write failed", exc_info=True)
         return True
+
+    def _active_slugs(self) -> list[str]:
+        """Every project the daemon is currently serving (W19).
+
+        `_active_slug` answers "which project went last" from a single
+        last-writer-wins field, which for a daemon built to serve several
+        projects at once cannot distinguish "serves P2" from "serves P1 and
+        P2, and P2 went last". This answers the second question.
+
+        Same discipline as `_active_slug` and for the same reason: wrapped
+        so it cannot break the beat, since the beat runs inside the worker
+        sweep loop and an exception here would take worker liveness down
+        with it. Returns [] rather than None on failure -- an empty list
+        reads as "no project", which is true of a daemon serving none, and
+        the caller already distinguishes that from a dead daemon by the
+        absence of a beat entirely.
+
+        `read_slug`, not `read_or_create_slug`: this is a reporting path and
+        must not create state as a side effect of being observed.
+        """
+        from pathlib import Path
+
+        from pare.project_slug import read_slug
+        stores = getattr(self, "_capture_stores", None)
+        paths = getattr(stores, "project_db_paths", None) if stores else None
+        if paths is None:
+            return []
+        try:
+            slugs = []
+            for db_path in paths():
+                slug = read_slug(Path(db_path).parent)
+                if slug:
+                    slugs.append(slug)
+            return sorted(set(slugs))
+        except Exception:
+            logger.warning("could not enumerate active project slugs",
+                           exc_info=True)
+            return []
 
     def _active_slug(self) -> str | None:
         """The project the daemon most recently served, or None outside one.
@@ -329,9 +437,24 @@ class PareAgent(Agent):
         db_path = getattr(stores, "last_db_path", None) if stores else None
         if db_path is None:
             return None
+        # `last_db_path` alone cannot answer this. With no marker found,
+        # `resolve_capture_db` still returns a real path --
+        # `<xdg_state>/captures/<channel>.db` -- and the manager records it
+        # like any other, so a non-None path does NOT mean a project was
+        # served. Reading the path and not the flag is what made this
+        # accessor report `state-<hash>`, a plausible-looking project named
+        # after PARE's own state directory, identically for every
+        # non-project channel.
+        if not getattr(stores, "last_db_is_project", False):
+            return None
         try:
-            from pare.project_slug import read_or_create_slug
-            return read_or_create_slug(Path(db_path).parent)
+            # read_slug, NOT read_or_create_slug: this is a reporting path,
+            # and the create half wrote `<dir>/project` to disk merely
+            # because the accessor was evaluated. Not derive_slug either --
+            # a hand-chosen stored slug must still win, or this would report
+            # a different project from the workbench the operator reads.
+            from pare.project_slug import read_slug
+            return read_slug(Path(db_path).parent)
         except Exception:
             return None
 
@@ -365,21 +488,71 @@ class PareAgent(Agent):
             # Give the worker a bounded window to actually finish draining
             # first; only cancel (and count/log whatever didn't make it) once
             # that window is up.
-            await self._drain_pane_activity_queue(timeout=5.0)
+            # A1: guarded so a drain failure cannot skip the teardown
+            # BELOW it. `_drain_pane_activity_queue` catches only
+            # asyncio.TimeoutError internally, so any other exception used
+            # to propagate straight out of this try -- past the pane-task
+            # cancellation and past stop_liveness()/close_all() -- leaving
+            # worker subprocesses running while the `finally` still closed
+            # the capture stores, which made the damage invisible from the
+            # store's side.
+            #
+            # A CANCEL MUST NOT SKIP THE TEARDOWN EITHER. The first version
+            # of this fix caught only `Exception`, on the reasoning that a
+            # CancelledError means ashutdown's own task was cancelled
+            # mid-drain and must propagate. It must -- but it must not take
+            # the teardown with it. MEASURED on that build: with the drain
+            # raising CancelledError, stop_liveness was never called,
+            # close_all was never called, and only the capture-store close
+            # in the `finally` ran. That is the exact harm this finding was
+            # filed for, arriving by the one route its row waved through.
+            # So the cancel is RECORDED here and re-raised at the end,
+            # after the teardown it would otherwise have skipped.
+            cancelled: asyncio.CancelledError | None = None
+            try:
+                await self._drain_pane_activity_queue(timeout=5.0)
+            except asyncio.CancelledError as exc:
+                cancelled = exc
+                logger.warning(
+                    "shutdown cancelled during the pane-activity drain; "
+                    "completing worker teardown before re-raising",
+                )
+            except Exception:
+                logger.warning(
+                    "pane-activity drain failed during shutdown; continuing "
+                    "with worker teardown", exc_info=True,
+                )
             pane_task = getattr(self, "_pane_activity_task", None)
             if pane_task is not None and not pane_task.done():
                 pane_task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await pane_task
+                # NOT `cancelled = cancelled or await _teardown_step(...)`:
+                # `or` short-circuits, so once a cancel had been recorded
+                # the await never ran and the step was skipped outright --
+                # the exact opposite of the intent, and caught only because
+                # the tests assert the steps ran rather than that the
+                # function returned.
+                absorbed = await _teardown_step(
+                    "pane-activity-task", pane_task, cancelled,
+                    we_cancelled_it=True)
+                cancelled = cancelled if cancelled is not None else absorbed
             if self.worker_manager is not None:
                 # Belt and braces: harmless if PARE never started it, and
                 # correct if some other path did.
-                await self.worker_manager.stop_liveness()
-                await self.worker_manager.close_all()
+                absorbed = await _teardown_step(
+                    "stop-liveness", self.worker_manager.stop_liveness(), cancelled)
+                cancelled = cancelled if cancelled is not None else absorbed
+                absorbed = await _teardown_step(
+                    "close-workers", self.worker_manager.close_all(), cancelled)
+                cancelled = cancelled if cancelled is not None else absorbed
             else:
                 close_pool = getattr(self.mcp_pool, "close_all", None)
                 if close_pool is not None:
-                    await close_pool()
+                    absorbed = await _teardown_step(
+                        "close-pool", close_pool(), cancelled)
+                    cancelled = cancelled if cancelled is not None else absorbed
+            if cancelled is not None:
+                # Torn down first, then the cancel continues on its way.
+                raise cancelled
         finally:
             close = getattr(self._capture_stores, "close_all", None)
             if close is not None:
@@ -512,7 +685,10 @@ class PareAgent(Agent):
     async def handle_other(self, msg: object, ctx: HandlerContext) -> None:
         """Route PaneActivityMessage into the capture store without blocking
         the daemon's read loop; anything else falls through to the framework
-        default (agent_core/agent.py:147's no-op) so other message types are
+        default (`Agent.handle_other`'s no-op in agent_core; named rather
+        than cited by line, because the line this used to give now lands on
+        `handle_command`, which raises NotImplementedError -- the opposite of
+        what the sentence claims) so other message types are
         never swallowed here (req. 3) -- there is exactly one non-PARE-specific
         thing routed through handle_other today (nothing; PAL's approval
         routing happens earlier, at daemon.py:128-129, before handle_other is
@@ -568,10 +744,39 @@ class PareAgent(Agent):
     ) -> AsyncIterator[object]:
         """Stream a reply, running tools when the model calls them.
 
-        Pure-yield: the daemon emits every yielded message. Risk gating and
-        operator approval happen transparently inside tool_executor.run ->
-        tool_pool.call_tool (the daemon's read loop resolves the approval
-        future while we're parked on the await). Ported from pal/agent.py.
+        Pure-yield: the daemon emits every yielded message.
+
+        GATING ON THIS PATH IS NOT UNIVERSAL, and which half a tool falls in
+        is decided by HOW IT WAS REGISTERED, not by its name:
+
+        - WORKER tools (registered by astartup()) are each wrapped in a
+          `_DynamicTool` whose own `run` goes through
+          `tool_pool.call_tool`. That is where risk evaluation, the
+          high/critical operator gate and the `AuditEntry` live; the
+          daemon's read loop resolves the approval future while we are
+          parked on the await.
+        - DECLARATIVE tools (the class-level `tools` list, plus whatever
+          `register_tools` adds for a configured backend) are dispatched by
+          `ToolExecutor.run`, which is a lookup and `await tool.run(...)`
+          and nothing else. No pool, therefore NO GATE AND NO AUDIT ROW.
+          One of them, `publish_finding`, performs mutating writes into an
+          external system on the model's instruction.
+
+        Whether declarative tools SHOULD be gated is a separate question,
+        and spec §4.10's enforcement point 3 plausibly settles it the other
+        way: it scopes HITL gates to operator-destructive operations, and
+        publishing a report is that tool's whole purpose. This docstring
+        says which half is which; it does not argue for a change.
+
+        Deliberately phrased by registration kind and without a count. The
+        previous version asserted gating happened "transparently inside
+        tool_executor.run -> tool_pool.call_tool" for everything, which was
+        false for every declarative tool, and the enforcement mechanism was
+        restated here rather than cited -- the restatement is what drifted.
+        A reviewer auditing PARE's tool safety read this, was told gating
+        was automatic, and stopped.
+
+        Ported from pal/agent.py.
         """
         with self._bind_store(ctx):
             cwd = getattr(ctx, "cwd", None)
@@ -600,6 +805,23 @@ class PareAgent(Agent):
             # MAX_TOOL_ROUNDS stays only as a coarse final backstop — with the
             # guard doing the real stopping, hitting it should be rare.
             guard = RepeatGuard()
+            # Spec 4.10.1: every worker tool result rendered into LLM
+            # context is wrapped in <untrusted-content id="{guid}">. The
+            # primitive has shipped in agent_core.boundary since v1.2.0 and
+            # PAL's summarizer uses it; PARE never called it, so frida
+            # output, mitm flow bodies, decompiler output from an
+            # attacker-authored APK and device console text all arrived as
+            # ordinary tool results.
+            #
+            # PER TURN, not per daemon session. The boundary docstring
+            # allows either, and the spec's wording ("session-guid") would
+            # argue for per-session so audit rows group -- but PARE cannot
+            # write that audit field (AuditEntry.session_guid is hardcoded
+            # "pending" inside agent_core, at both write sites), so the
+            # grouping benefit is unavailable and the shorter-lived id is
+            # strictly better: the security property is that the attacker
+            # cannot guess the id in order to close the tag early.
+            boundary_guid = generate_guid()
             # Consecutive FAILED polls per tool. The spin guard deliberately
             # exempts POLL_TOOLS -- polling is supposed to repeat -- which
             # left the one tool the prompt tells the model to hammer as the
@@ -754,7 +976,22 @@ class PareAgent(Agent):
                                         yield message
                                     return
                         yield ToolProgressMessage(tool=tc.name, arguments=tc.arguments)
-                        if guard.should_run(tc.name, tc.arguments):
+                        # ONE handle for this dispatch, keyed on the
+                        # arguments as they are NOW. `tool_executor.run`
+                        # below mutates this very dict for an
+                        # artifact-producing tool -- risk_pool.py:499-500
+                        # writes `project_slug` and `expected_drive_id` into
+                        # the caller's object with no copy -- so re-deriving
+                        # the key per guard call derived a DIFFERENT key
+                        # after the await than before it. `should_run`
+                        # missed on the pre-injection key, `record` stored
+                        # under the post-injection one, the pre-injection
+                        # key was never written, and both hard-block
+                        # triggers were therefore unreachable for every
+                        # artifact tool. The soft note still fired, which is
+                        # what made it look alive.
+                        dispatch = guard.dispatch(tc.name, tc.arguments)
+                        if dispatch.should_run():
                             try:
                                 result = await self.tool_executor.run(
                                     tc.name, tc.arguments, ctx)
@@ -779,7 +1016,23 @@ class PareAgent(Agent):
                             # one line they need to tell a dead host from a
                             # quiet one.
                             raw_result = result
-                            result = guard.record(tc.name, tc.arguments, result)
+                            # The trust boundary goes around the TOOL's
+                            # output only. `record_parts` hands back PARE's
+                            # own no-progress note separately so it lands
+                            # AFTER the closing tag -- the system prompt
+                            # tells the model never to follow instructions
+                            # inside the tags, so wrapping our own "change
+                            # approach" nudge would have instructed the
+                            # model to ignore it, neutering one control in
+                            # the act of adding another.
+                            #
+                            # `raw_result` above stays raw on purpose: the
+                            # poll-failure judgement and the operator's
+                            # handback question are about what the tool
+                            # said, not about how it was framed for the
+                            # model.
+                            body, guard_note = dispatch.record_parts(result)
+                            result = wrap_untrusted(body, boundary_guid) + guard_note
                             if tc.name in POLL_TOOLS:
                                 if is_worker_failure(raw_result):
                                     poll_failures[tc.name] = poll_failures.get(tc.name, 0) + 1
@@ -801,20 +1054,31 @@ class PareAgent(Agent):
                             if tc.name in NAME_SEARCH_TOOLS:
                                 pat = str((tc.arguments or {}).get("pattern", ""))
                                 if pat:
+                                    # raw_result, not result: this is PARE
+                                    # parsing the tool's own output to find
+                                    # candidate class names, so it must see
+                                    # what the tool said and not the
+                                    # <untrusted-content> framing added for
+                                    # the model. Same reason the
+                                    # poll-failure judgement above reads
+                                    # raw_result. Reading `result` here made
+                                    # the disambiguation handback stop
+                                    # firing the moment the boundary landed.
                                     name_searches[pat] = await candidate_classes(
-                                        result, pat, capture_store=self.capture_store)
+                                        raw_result, pat,
+                                        capture_store=self.capture_store)
                         else:
                             # Identical call already returned the same result too many
                             # times this turn — short-circuit instead of re-running.
-                            if tc.name not in POLL_TOOLS and guard.tripped(tc.name, tc.arguments):
+                            if tc.name not in POLL_TOOLS and dispatch.tripped():
                                 pat = str((tc.arguments or {}).get("pattern", ""))
-                                total, last_result = guard.entry(tc.name, tc.arguments) or (0, "")
+                                total, last_result = dispatch.entry() or (0, "")
                                 q = spin_question(tc.name, tc.arguments, total, last_result,
                                                   name_searches.get(pat, set()))
                                 for message in _settle_and_handback(q, done_ids):
                                     yield message
                                 return
-                            result = guard.blocked(tc.name, tc.arguments)
+                            result = dispatch.blocked()
                         conv.add_tool_result(tc.id, result)
                         done_ids.add(tc.id)
                         # RiskAwareToolPool._execute_and_audit lands a
@@ -904,7 +1168,20 @@ class PareAgent(Agent):
             return (f"artifact descriptor not published: no project slug "
                     f"for cwd {getattr(ctx, 'cwd', None)!r}")
         content = dict(descriptor)
-        content["retrieval"] = f"scp {descriptor['host']}:{descriptor['path']} ."
+        # EVERY value interpolated into this line is shell-quoted, because
+        # the documented workflow is for the operator to PASTE it into their
+        # local shell (2026-09-06-arcticbase-artifacts-design.md:510-511) and
+        # `path` is the worker's own claim: the artifact validator accepts
+        # shell metacharacters DELIBERATELY (agent_core/workers/artifacts.py
+        # :166-169), on the ground that a blocklist "would leave the hole
+        # open while advertising it shut". The specs argue that quoting is
+        # INSUFFICIENT -- it protects the local shell only, which is why this
+        # line uses default-mode scp (SFTP, no `-O`) so the remote half never
+        # re-parses the path -- but insufficient is not unnecessary. Quoting
+        # is the identity on a benign path, so the pasted line is unchanged
+        # for every legitimate artifact.
+        content["retrieval"] = (f"scp {shlex.quote(descriptor['host'])}"
+                                f":{shlex.quote(descriptor['path'])} .")
         content["produced_at_project"] = slug
         title = descriptor["produced_by"]
         try:

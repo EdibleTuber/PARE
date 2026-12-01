@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+import subprocess
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -569,3 +571,108 @@ async def test_publish_finding_survives_a_project_file_it_cannot_read(
         {"title": "t", "markdown": "x"}, _finding_ctx(tmp_path)))
 
     assert out["status"] == "error"
+
+
+# --- X7: the retrieval line is a shell command the operator is told to paste ------
+
+def _artifact_turn_with(agent, descriptor):
+    """As _artifact_turn(rounds=1), but lands the descriptor it is given."""
+    call = ToolCall(id="t1", name="dump_proc_mem", arguments={"pid": 121})
+    agent.inference.stream = MagicMock(return_value=_Stream([[call]]))
+    agent.inference.complete = AsyncMock(side_effect=[
+        CompletionResult(type="text", content="final answer", usage=None)])
+
+    def run(name, args, ctx):
+        ctx.artifact_descriptor = copy.deepcopy(descriptor)
+        return TOOL_BODY
+
+    agent.tool_executor.run = AsyncMock(side_effect=run)
+
+
+def _paste_into_a_real_shell(line, workdir):
+    """Paste `line` into /bin/sh with a recording `scp` first on PATH.
+
+    Returns (runs, sentinels): one argv list per scp invocation, and the
+    names of any `injected*` files the line managed to create.
+
+    A REAL SHELL is the only honest oracle here. `shlex.split` is not a
+    shell -- it treats `;` as an ordinary word character -- so a payload
+    with no whitespace parses into the very same three tokens before and
+    after a quoting fix, while a shell runs the injected command. An
+    oracle that cannot distinguish the two would be vacuous in exactly the
+    way `EXPECTED_RETRIEVAL` (:68) already is.
+    """
+    bindir = workdir / "bin"
+    bindir.mkdir()
+    record = workdir / "scp-argv"
+    scp = bindir / "scp"
+    scp.write_text("#!/bin/sh\n"
+                   f'for a in "$@"; do printf "%s\\n" "$a"; done >> "{record}"\n'
+                   f'printf "%s\\n" "--" >> "{record}"\n')
+    scp.chmod(0o755)
+    env = dict(os.environ, PATH=f"{bindir}:{os.environ.get('PATH', '')}")
+    subprocess.run(["/bin/sh", "-c", line], cwd=workdir, env=env,
+                   capture_output=True, timeout=30)
+
+    runs, current = [], []
+    for recorded in (record.read_text().splitlines() if record.exists() else []):
+        if recorded == "--":
+            runs.append(current)
+            current = []
+        else:
+            current.append(recorded)
+    sentinels = sorted(p.name for p in workdir.iterdir()
+                       if p.name.startswith("injected"))
+    return runs, sentinels
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("hostile_field", ["path", "host"])
+async def test_the_pasted_retrieval_line_cannot_execute_a_worker_s_payload(
+        tmp_path, monkeypatch, hostile_field):
+    """X7 regression. `path` is the worker's own claim and the artifact
+    validator ACCEPTS shell metacharacters deliberately
+    (agent_core/workers/artifacts.py:166-169, in capitals), so a
+    compromised worker chooses these bytes; the documented workflow is for
+    the operator to paste the published line into their local shell
+    (2026-09-06-arcticbase-artifacts-design.md:510-511). `host` is
+    daemon-substituted and not a vector today -- it is parametrised here
+    because the invariant is about the INTERPOLATION, not about which
+    field is currently trusted, and :907 has two of them.
+
+    This asserts the PROPERTY, not a rendered literal: pasting the line
+    must invoke scp exactly once, with `host:path` as ONE argument
+    carrying the hostile bytes verbatim, and must execute nothing else.
+    Any quoting style that holds that is acceptable, so the test survives
+    a change from quoting the parts to quoting the whole.
+
+    Cannot be an edit to test_a_landed_descriptor_is_published_exactly_once:
+    EXPECTED_RETRIEVAL (:68) is built by the same f-string, from the same
+    dict, as the code under test, so with respect to quoting it is a
+    tautology -- green for any path value, before a fix and after.
+    """
+    payload = {
+        "path": "/mnt/bench-store/d;touch injected;x.bin",
+        "host": "bench.example;touch injected;x",
+    }[hostile_field]
+    descriptor = {**DESCRIPTOR, hostile_field: payload}
+
+    agent = _make_agent()
+    made = _fake_clients(monkeypatch)
+    ctx = _ctx(_project(tmp_path))
+    _artifact_turn_with(agent, descriptor)
+
+    out = await _collect(agent, ctx)
+
+    assert out[-1].text == "final answer"
+    _, _, content = made[0].publish_calls[0]
+    line = content["retrieval"]
+
+    paste = tmp_path / "paste"
+    paste.mkdir()
+    runs, sentinels = _paste_into_a_real_shell(line, paste)
+
+    assert sentinels == [], \
+        f"the pasted line executed an injected command: {line!r}"
+    assert runs == [[f"{descriptor['host']}:{descriptor['path']}", "."]], \
+        f"scp did not get host:path as one literal argument: {line!r}"

@@ -553,3 +553,73 @@ async def test_bare_name_against_a_prefixed_worker_fails_closed():
                 await source.attach()
         finally:
             await source.stop()
+
+
+@pytest.mark.asyncio
+async def test_a_raising_client_factory_surfaces_instead_of_hanging_forever():
+    """A3. `_own` called `self._client_factory(self.endpoint)` OUTSIDE its
+    `try`, so a factory exception never set `_connect_error` and never
+    reached either `_ready.set()` path -- and `start()`'s
+    `await self._ready.wait()` has NO timeout, so it never completed.
+
+    The failure was also invisible: `start()` holds the failed task in
+    `self._owner` for the source's lifetime, so asyncio never emits "Task
+    exception was never retrieved", and `_own` logs nothing on that path. In
+    production the pane's `on_mount` -> `attach()` -> `start()` hung
+    permanently with nothing displayed.
+
+    WRAPPED IN `wait_for` ON PURPOSE: without it a regression here does not
+    fail this test, it HANGS THE WHOLE SUITE, which is how this class of
+    defect avoids being noticed. The timeout turns a hang into a failure.
+    """
+    boom = RuntimeError("factory refused the endpoint")
+
+    def _raising_factory(endpoint):
+        raise boom
+
+    source = McpConsoleSource(endpoint="ws://nowhere",
+                              client_factory=_raising_factory)
+
+    with pytest.raises(RuntimeError, match="factory refused"):
+        await asyncio.wait_for(source.start(), timeout=5.0)
+
+
+@pytest.mark.asyncio
+async def test_start_is_still_retryable_after_a_factory_failure():
+    """`start()`'s docstring promises it is "safe to call again after a
+    failed `start()`". A fix that set `_connect_error` but left the event or
+    the owner task in a state that short-circuits the next call would break
+    that promise silently, so it is asserted rather than assumed: the second
+    attempt uses a working factory and must connect."""
+    class _InertClient:
+        """Minimal stand-in: this test is about start()'s retry contract,
+        not about transport behaviour, so it deliberately does NOT wrap a
+        real MCPClient the way _TaskRecordingClient does -- that needs a
+        live endpoint and would make a lifecycle assertion depend on the
+        network."""
+
+        async def connect(self) -> None:
+            return None
+
+        async def initialize(self):
+            return None
+
+        async def close(self) -> None:
+            return None
+
+    calls = {"n": 0}
+
+    def _factory(endpoint):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("first attempt refused")
+        return _InertClient()
+
+    source = McpConsoleSource(endpoint="ws://nowhere", client_factory=_factory)
+
+    with pytest.raises(RuntimeError, match="first attempt refused"):
+        await asyncio.wait_for(source.start(), timeout=5.0)
+
+    await asyncio.wait_for(source.start(), timeout=5.0)
+    assert calls["n"] == 2, "the second start() never reached the factory"
+    await source.stop()

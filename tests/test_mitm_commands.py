@@ -101,3 +101,60 @@ async def test_unknown_subcommand_yields_usage_and_makes_no_calls(monkeypatch):
     assert "up" in msgs[-1].text and "down" in msgs[-1].text and "status" in msgs[-1].text
     assert agent.tool_pool.calls == []  # no worker call
     assert "ran" not in called  # no subprocess launch
+
+
+# --- W15: the install path handed to the operator ---------------------------
+
+def test_the_install_hint_points_at_a_directory_that_exists():
+    """W15. `_NOT_FOUND` is yielded verbatim on the `/mitm up` path when the
+    daemon executable is missing, so it is the one command an operator reads
+    at the exact moment nothing works. It named `~/Projects/pare-mitm-mcp`,
+    which does not exist on this host: a dead end at the worst moment.
+
+    Asserts the PROPERTY -- whatever path the message carries must be a real
+    directory with a pyproject.toml, so `pip install -e` on it can succeed --
+    rather than pinning today's path, which would have to be edited by the
+    next host migration instead of failing it. This is the check the earlier
+    migration lacked: it moved the machine-read `command:` paths and left the
+    human-read hints behind, and nothing noticed because nothing read them.
+    """
+    import re
+    from pathlib import Path
+
+    from pare.commands.mitm import _NOT_FOUND
+
+    paths = re.findall(r"pip install -e (\S+)", _NOT_FOUND)
+    assert paths, f"no install path found in the hint: {_NOT_FOUND!r}"
+    for raw in paths:
+        p = Path(raw).expanduser()
+        assert p.is_dir(), (
+            f"the install hint operators are given points at {raw!r}, which "
+            f"is not a directory on this host — the command cannot run"
+        )
+        assert (p / "pyproject.toml").is_file(), (
+            f"{raw!r} has no pyproject.toml, so `pip install -e` on it fails"
+        )
+
+
+def test_the_quickstart_quotes_the_live_error_message():
+    """The troubleshooting table in docs/mitm-quickstart.md reproduces this
+    message so an operator can match what they saw against a row. That makes
+    it a copy of a literal in another file, which is the rotting-citation
+    class this audit keeps finding.
+
+    Asserted as a RELATIONSHIP -- the doc contains whatever the constant
+    currently says -- so changing the message fails this test instead of
+    silently desynchronising the table. It does not pin the text, so the
+    message stays free to change.
+    """
+    from pathlib import Path
+
+    from pare.commands.mitm import _NOT_FOUND
+
+    doc = (Path(__file__).resolve().parents[1]
+           / "docs" / "mitm-quickstart.md").read_text(encoding="utf-8")
+    assert _NOT_FOUND in doc, (
+        "docs/mitm-quickstart.md no longer quotes the live _NOT_FOUND text, "
+        "so its troubleshooting row cannot be matched against what the "
+        "operator actually sees"
+    )

@@ -72,7 +72,8 @@ workers:
   # (current count and names: `/worker tools static`), all wire tier low →
   # auto-execute + audited, none gated. Tools surface to the
   # model as static_* (agent_core prefixes by worker name). Requires the worker
-  # installed into this venv: `pip install -e ~/Projects/pare-static-mcp`, plus an
+  # installed into this venv: `pip install -e
+  # /mnt/secondary/projects/pare-static-mcp`, plus an
   # external jadx binary on PATH (or JADX_PATH) for the Java decompile path (the
   # smali path works without jadx). See docs/superpowers/ for the design + plan.
   static:
@@ -82,17 +83,40 @@ workers:
     autoload: true
     capability_tags: [static, apk, android]
 
-  # In-house HTTPS-traffic worker (pare-mitm-mcp). ELEVEN tools over a localhost
-  # control API served by an operator-launched mitmproxy daemon — NOT read-only:
-  # five reads plus list_rules are wire tier low, but delete_rule/clear_rules are
-  # also low (they mutate), add_blocking_rule/add_modification_rule/replay_flow
-  # are high, and inject_request is critical. risk_overrides pins those four at
-  # the same tiers, so their gating does not rest on wire metadata alone;
-  # delete_rule/clear_rules are unpinned. Tools surface as mitm_*.
-  # Mounted unconditionally, like
-  # static/frida. Requires the worker installed into this venv (`pip install -e
-  # ~/Projects/pare-mitm-mcp`) and the daemon started via `/mitm up`. See
-  # docs/superpowers/ for the design + plan.
+  # In-house HTTPS-traffic worker (pare-mitm-mcp) over a localhost control API
+  # served by an operator-launched mitmproxy daemon. NOT read-only: some tools
+  # mutate the rule set, and one forges a request.
+  #
+  # NO TOOL COUNT AND NO ENUMERATION HERE, deliberately. Run
+  # `/worker tools mitm` for the live list and tiers. What stood here was
+  # "ELEVEN tools ... five reads plus list_rules ... delete_rule/clear_rules
+  # also low ...", which enumerated TWELVE against its own count of eleven --
+  # `list_rules` was counted both as one of the "five reads" and again by
+  # name. The contract has 11 tools, 7 low, 3 high, 1 critical (re-counted
+  # from `pare-mitm-mcp/src/pare_mitm_mcp/contract.py`), and FOUR of those 11
+  # are reads.
+  #
+  # This literal was WRONG WHEN WRITTEN, not drifted: the commit that
+  # introduced it was itself titled "correct the mitm worker's tool count and
+  # risk profile", and the contract had already carried 11 tools / 7 low for
+  # two weeks. A count written down here is a second source of truth for
+  # something `status()` reports live, which is the rule the project already
+  # states for itself in the dynamic-worker-loading design.
+  #
+  # Which tools are PINNED is a separate question from how many exist, and
+  # the answer lives in `risk_overrides` below, where it can be read off the
+  # patterns directly.
+  #
+  # `autoload: true` below, so the daemon loads it at startup -- like static,
+  # but NOT like frida, which this comment used to claim: frida and hardware
+  # are both `autoload: false` and the operator loads them deliberately. (The
+  # word the old sentence used, "mounted", is not a concept anywhere in the
+  # code; `autoload` is what the mechanism is actually called, and
+  # `WorkerManager.load_autoload` is what reads it.)
+  # Requires the worker installed
+  # into this venv (`pip install -e /mnt/secondary/projects/pare-mitm-mcp`)
+  # and the daemon started via `/mitm up`. See docs/superpowers/ for the
+  # design + plan.
   mitm:
     command: /mnt/secondary/projects/PARE/.venv/bin/pare-mitm-mcp
     transport: stdio
@@ -125,7 +149,10 @@ workers:
     # guard. Rule: floor = max_bytes / measured_rate, re-measure when the drive
     # or host changes.
     # FLOOR — raised from medium. RiskAwareToolPool gates only high and
-    # critical (risk_pool.py:386), so a medium floor meant any hardware tool
+    # critical — the tier check in `RiskAwareToolPool.call_tool`; named
+    # rather than cited by line, because the line this comment used to give
+    # had drifted onto the tail of a telemetry record and a reader following
+    # it learned nothing. So a medium floor meant any hardware tool
     # that failed to advertise a wire tier — a half-wired dev build, or a
     # tampered one under-reporting — DISPATCHED WITH NO PROMPT AT ALL,
     # bypassing every approval surface. A floor of high means the worst case
@@ -191,7 +218,21 @@ risk_overrides:
   # mitm is not read-only: these four mutate or forge traffic. Pinned so their
   # gating does not rest solely on what the worker advertises over the wire —
   # which a half-wired dev build may not advertise at all.
+  #
+  # ALL FOUR SIT HERE NOW. Three of them used to be filed below the hardware
+  # section's "FORWARD-DECLARED" heading, whose body says its pins are
+  # "reported as unchecked rather than failing" and tells the reader to
+  # install a package to "turn this section into a hard check" — both false
+  # for a mitm pin, since `_CONTRACT_MODULES` has a mitm entry. `fnmatch`
+  # matches on the pattern and not on where in the file it sits, so nothing
+  # about gating changed when they moved; what changes is that the comment a
+  # reader finds above them is now true of them. The hazard was pruning: a
+  # live pin sitting under a heading that calls it unchecked is one a tidy-up
+  # deletes.
   - ["mitm_inject_request", "critical"]
+  - ["mitm_add_blocking_rule", "high"]
+  - ["mitm_add_modification_rule", "high"]
+  - ["mitm_replay_flow", "high"]
 
   # --- hardware (pare-hardware-mcp), FORWARD-DECLARED ---------------------
   # The worker is deployed on pare-bench, but its contract package is not
@@ -202,8 +243,14 @@ risk_overrides:
   # to be reconciled against these patterns rather than shipped past them.
   #
   # critical means: prompts every time, can never be session-approved, and
-  # requires a typed justification (risk_pool.py:387, :454, :463). That is the
-  # correct posture for anything that writes to a target you cannot un-write.
+  # requires a typed justification — all three enforced in
+  # `RiskAwareToolPool.call_tool`, with the declared tier resolved by
+  # `_resolve_declared`. Named rather than cited by line: the three line
+  # numbers this used to carry were PARTLY stale, which is the hardest kind
+  # to notice — one had become a blank line while the other two still
+  # happened to be right.
+  # That posture is the correct one for anything that writes to a target you
+  # cannot un-write.
   - ["hardware_flash_*", "critical"]
   - ["hardware_erase_*", "critical"]
   - ["hardware_write_*", "critical"]
@@ -217,6 +264,17 @@ risk_overrides:
   - ["hardware_power_cycle", "high"]
   - ["hardware_console_detect_baud_cycling", "high"]
   - ["hardware_power_status", "high"]
-  - ["mitm_add_blocking_rule", "high"]
-  - ["mitm_add_modification_rule", "high"]
-  - ["mitm_replay_flow", "high"]
+  # console_send writes bytes to the target's console, so the hardware design
+  # spec (section B6) states it is pinned high. It was not, and this line is
+  # that assertion made true rather than retracted.
+  #
+  # BEHAVIOURALLY INERT, verified rather than assumed: `risk_default: high`
+  # above is applied as a ratchet by `_resolve_declared`, so console_send
+  # already resolved to high without a pin, and a RiskGate override can only
+  # RAISE — measured, declared `critical` with this pin present stays
+  # critical. The pin's value is the OTHER purpose this section names: the
+  # tool names get reconciled against these patterns instead of being
+  # shipped past them, once the contract package is installed and "hardware"
+  # is added to the coverage test's _CONTRACT_MODULES. Until then this pin is
+  # unchecked like the rest of this section.
+  - ["hardware_console_send", "high"]

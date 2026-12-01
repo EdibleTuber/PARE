@@ -11,7 +11,18 @@ from agent_core.protocol.messages import ResponseMessage
 
 _NOT_FOUND = (
     "pare-mitm-daemon not found — install the worker into this venv: "
-    "pip install -e ~/Projects/pare-mitm-mcp")
+    "pip install -e /mnt/secondary/projects/pare-mitm-mcp")
+# W15: the path above was `~/Projects/pare-mitm-mcp`, which does not exist on
+# this host -- so the one command handed to the operator at the moment the
+# worker is missing could not run. It was correct when written; a later commit
+# migrated the three MACHINE-read `command:` paths in workers.yaml to
+# /mnt/secondary and left the HUMAN-read install hints in the same file alone.
+# The migration fixed what a program reads and skipped what a person reads,
+# which is why no test and no startup failure ever surfaced it.
+#
+# Verified by the read-only half of the command rather than by running it:
+# /mnt/secondary/projects/pare-mitm-mcp/pyproject.toml exists, so
+# `pip install -e` on that directory has something to install.
 
 
 class DaemonNotFound(Exception):
