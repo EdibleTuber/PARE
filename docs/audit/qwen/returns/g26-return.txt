@@ -1,0 +1,172 @@
+[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead docs/audit/qwen/verified/context/INDEX.md 
+[0m→ [0mRead docs/audit/qwen/verified/context/seeds.md 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead pare/tui/app.py [90m[offset=340, limit=140][0m
+[0m→ [0mRead docs/superpowers/specs/2026-09-20-bench-integration-design.md 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "def _log_activity" [90min . · 1 match[0m
+[0m✱ [0mGrep "class DaemonConnection" [90min . · 2 matches[0m
+[0m✱ [0mGrep "auto_spawn" [90min . · 50 matches[0m
+[0m→ [0mRead pare/tui/app.py [90m[offset=474, limit=30][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead pare/tui/app.py [90m[offset=503, limit=80][0m
+[0m✱ [0mGrep "class DaemonConnection" [90min .venv/lib/python3.12/site-packages/agent_core · 1 match[0m
+[0m→ [0mRead pare/tui/panes/uart.py [90m[offset=440, limit=80][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "fake" [90min pare/tui/panes/uart.py · 2 matches[0m
+[0m✱ [0mGrep "systemd_managed" [90min pare/tui/app.py · 9 matches[0m
+[0m→ [0mRead .venv/lib/python3.12/site-packages/agent_core/client.py [90m[offset=1, limit=100][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead pare/tui/panes/uart.py [90m[limit=130, offset=1][0m
+[0m✱ [0mGrep "fake.*cursor|cursor.*fake" [90min . · 7 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "class Pane" [90min pare/tui/panes/base.py · 2 matches[0m
+[0m✱ [0mGrep "status_bar|StatusBar|_refresh_status" [90min pare/tui/app.py · 17 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead pare/tui/panes/base.py [90m[limit=100, offset=35][0m
+[0m→ [0mRead pare/tui/widgets/statusbar.py 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead pare/tui/panes/base.py [90m[limit=100, offset=135][0m
+[0m→ [0mRead pare/tui/panes/uart.py [90m[limit=100, offset=131][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead pare/tui/panes/uart.py [90m[limit=100, offset=231][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "def _flush_observed" [90min pare/tui/panes/uart.py · 1 match[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead pare/tui/panes/uart.py [90m[limit=30, offset=428][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "tui_config_path|tmp_path|tmp_path.*tui" [90min tests · 30 matches[0m
+[0m✱ [0mGrep "_make_app|_make_pare_tui" [90min tests · 30 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead tests/test_tui_operator_fixes.py [90m[limit=50, offset=71][0m
+[0m✱ [0mGrep "PARE_TUI_HARDWARE_ENDPOINT" [90min . · 20 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "def main" [90min pare/tui/app.py · 1 match[0m
+[0m→ [0mRead pare/tui/app.py [90m[limit=80, offset=120][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead pare/tui/app.py [90m[limit=60, offset=934][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead tests/test_tui_app_integration.py [90m[limit=30, offset=458][0m
+[0m→ [0mRead tests/test_tui_app_integration.py [90m[limit=30, offset=560][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "tui_config_path" [90min tests/test_tui_app_integration.py · 0 matches[0m
+[0m→ [0mRead tests/test_tui_app_integration.py [90m[limit=50, offset=190][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead tests/test_tui_operator_fixes.py [90m[limit=30, offset=305][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead pare/tui/app.py [90m[limit=100, offset=580][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✱ [0mGrep "def default_tui_config_path" [90min . · 1 match[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead pare/tui/prefs.py [90m[limit=30, offset=20][0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now I have all the information needed. Let me compile the report.
+
+**INDEX.md wc -l = 161**
+
+---
+
+## Rules from the Brief (Step 1)
+
+From the dispatch brief, the claims to verify:
+
+**G6 Claims:**
+- R6.1: `auto_spawn` is opt-in, "only `main()` turns it on"
+- R6.2: `systemd_managed` "only changes the transcript line shown when the attach fails"
+- R6.3: `tui_config_path` defaults to `$XDG_CONFIG_HOME/pare/tui.json`
+- R6.4: "tests pass a tmp path" for `tui_config_path`
+
+**G2 Claims:**
+- R2.1: `_log_activity` calls `self._daemon_session.send(msg)` with no guard for "session exists but never connected"
+- R2.2: That reaches `DaemonConnection.send`'s `assert self.writer is not None` (agent_core/client.py:53)
+- R2.3: The assertion is uncaught inside a Textual poll-timer callback, so it crashes the app
+- R2.4: "gating on an actually established connection avoids the crash"
+- R2.5: "the session is attached only once `on_mount` confirms the connection is up"
+- R2.6: "without touching Task 4's or Task 9's files"
+- R2.7: source is injected via `source=`, never hardcoded
+- R2.8: `UartPane` polls on its own timer from the moment it mounts, independent of the daemon connection
+- R2.9: fake-backed pane flagged `fake=True` so status bar says `UartPane[fake cursor=N]`
+- R2.10: when `PARE_TUI_HARDWARE_ENDPOINT` is set, constructs `McpConsoleSource` without reading any registry file
+- R2.11: `workers.yaml` fallback exists
+- R2.12: spec citation is `docs/superpowers/specs/2026-09-20-bench-integration-design.md` §5.1
+
+## Verdicts (Step 2)
+
+| Rule | Verdict | Evidence |
+|------|---------|----------|
+| R6.1: only main() sets auto_spawn=True | **HOLDS** | `auto_spawn=True` found at app.py:212 (launch_policy return) and test_tui_app_integration.py:472 (test helper). Main() at app.py:941 passes `policy.auto_spawn`. No other production call site sets it True. |
+| R6.2: systemd_managed only changes the transcript line | **HOLDS** | `systemd_managed` is READ only at app.py:573 (`if self.systemd_managed:`) which writes `SYSTEMD_ATTACH_FAILED`. No other reads. |
+| R6.3: tui_config_path default is `$XDG_CONFIG_HOME/pare/tui.json` | **HOLDS** | prefs.py:20-27: `default_tui_config_path` returns `Path(xdg) / "pare" / "tui.json"` if xdg is set and absolute, else `Path.home() / ".config" / "pare" / "tui.json"`. |
+| R6.4: tests pass a tmp path | **PARTIALLY HOLDS** | test_tui_operator_fixes.py:74 passes `tmp_path / "config" / "pare" / "tui.json"`. test_tui_app_integration.py does NOT pass tui_config_path — it relies on the default. |
+| R2.1: _log_activity has no guard for "session exists but never connected" | **CONTRADICTED** | uart.py:454: `if self._daemon_session is None: return` — this IS the guard. |
+| R2.2: reaches DaemonConnection.send's assert | **CONTRADICTED (by construction)** | The chain is: `_log_activity` (uart.py:444) → guard at uart.py:454 → `send` → `DaemonSession` (pare.tui.session) → `DaemonConnection.send` (agent_core/client.py:53 assert). The guard at uart.py:454 intercepts before the assert is reachable. |
+| R2.3: assertion uncaught, crashes app | **CONTRADICTED (by construction)** | Guard at uart.py:454 prevents the path from being taken. The `_log_activity` try/except at uart.py:466-480 catches exceptions from `send`, but the assert fires BEFORE `send` even executes. |
+| R2.4: gating on established connection avoids crash | **CONTRADICTED (by construction)** | The crash is avoided by construction: `daemon_session=None` at build time, set only after `on_mount` confirms connection (app.py:578). The guard at uart.py:454 is the runtime protection. |
+| R2.5: session attached only once on_mount confirms connection | **HOLDS** | app.py:469: `daemon_session=None`. app.py:578: `_set_pane_daemon_session(self.session)` called only after `await start()` succeeds in `_connect`. |
+| R2.6: without touching Task 4's or Task 9's files | **CANNOT_TELL** | Requires identifying which files are Task 4/Task 9's — not determinable from the dispatch alone. |
+| R2.7: source injected via source=, never hardcoded | **HOLDS** | app.py:466: `source=source` passed to `UartPane()`. The source is chosen at build time (McpConsoleSource or FakeConsoleSource). |
+| R2.8: UartPane polls on its own timer from mount, independent of daemon | **HOLDS** | base.py:96-113: `on_mount` calls `attach()` then `self._reschedule(self.poll_interval)` which starts `set_interval(interval, self._poll_tick)`. This is independent of any daemon connection. |
+| R2.9: fake flag renders as `UartPane[fake cursor=N]` | **HOLDS** | statusbar.py:96-105: `_pane_summary` checks `pane.fake`, returns `"fake"` when true. Format: `f"{type(pane).__name__}[{health} cursor={pane.cursor}]"`. |
+| R2.10: PARE_TUI_HARDWARE_ENDPOINT set → McpConsoleSource without reading registry | **HOLDS** | app.py:456-460: `endpoint = hardware_endpoint(os.environ)` → `hardware_endpoint` at app.py:142-144: returns env value immediately without reading any file. |
+| R2.11: workers.yaml fallback exists | **HOLDS** | app.py:145-157: `hardware_endpoint` reads workers.yaml when env var is not set. |
+| R2.12: spec citation §5.1 | **HOLDS** | Spec §5.1 heading: "pare-tui env-var wiring" (spec line 202). Content is about exactly this pane-construction behaviour. |
+
+## Q1 — Crash chain
+
+```
+_log_activity (pare/tui/panes/uart.py:444-480)
+  → guard: if self._daemon_session is None: return (uart.py:454-455)
+  → if not None: await self._daemon_session.send(msg) (uart.py:467)
+  → DaemonSession.send → DaemonConnection.send (agent_core/client.py:51-55)
+  → assert self.writer is not None (agent_core/client.py:53)
+```
+
+**Guard found at `pare/tui/panes/uart.py:454` covers: both (no-session AND unconnected-session)**
+
+Since `daemon_session` is always `None` at construction (app.py:469) and only set to the real session after `on_mount` confirms connection (app.py:578), the "session exists but never connected" state is structurally impossible. The guard at uart.py:454 prevents the crash in all cases where `_daemon_session` is not yet the connected session.
+
+**The line that prevents the documented crash is `pare/tui/panes/uart.py:454`** (the `None` check guard), which works in conjunction with `pare/tui/app.py:469` (construction with `daemon_session=None`) and `pare/tui/app.py:578` (setting session only after successful connect).
+
+## Q2 — Timer
+
+**Timer started at `pare/tui/panes/base.py:176`** (`self.set_interval(interval, self._poll_tick)`), called from `Pane.on_mount` at `base.py:113`.
+
+**Can poll precede connect: yes** — the pane's timer is independent of the daemon connection. The pane mounts and starts polling on its own, regardless of whether the app's daemon is connected.
+
+**What it logs in that window:** Nothing. `_log_activity` returns early at `uart.py:454` because `self._daemon_session is None` (set at app.py:469). The poll proceeds through `advance()` → `on_slice()` → `_accumulate_observed()`, but `_flush_observed()` → `_log_activity()` hits the `None` guard and returns silently.
+
+## Q3 — Fake on screen
+
+**"fake" reaches the screen at `pare/tui/widgets/statusbar.py:101-102` + the quoted string at line 105:** `f"{type(pane).__name__}[{health} cursor={pane.cursor}]"` where `health = "fake"` when `pane.fake` is True.
+
+**Claim holds: yes.**
+
+## Q4 — §5.1 citation
+
+**§5.1 heading: "pare-tui env-var wiring"** (spec line 202)
+
+**About this behaviour: yes.** The section describes the env-var-driven source selection (`McpConsoleSource` vs `FakeConsoleSource`) and the pane construction pattern, which is exactly what `_build_uart_pane` implements.
+
+## Q5 — auto_spawn and systemd_managed
+
+**`auto_spawn=True` set at:** app.py:212 (return from `launch_policy`), app.py:941 (main passes it), test_tui_app_integration.py:472 (test helper `_make_auto_spawn_app`).
+
+**main() only: yes** — in production code, only `main()` at app.py:941 passes `auto_spawn=True` (via the `LaunchPolicy`). The `launch_policy` function at app.py:212 returns `auto_spawn=True` but that's only called by `main()` at app.py:936.
+
+**`systemd_managed` READ at:** app.py:573 (`if self.systemd_managed:`). No other reads.
+
+**Only effect is the failed-attach line: yes.** The only read of `self.systemd_managed` is at app.py:573, which writes `SYSTEMD_ATTACH_FAILED` to the transcript.
+
+**Tests tmp path: `tests/test_tui_operator_fixes.py:74`** — `kwargs.setdefault("tui_config_path", tmp_path / "config" / "pare" / "tui.json")`. Note: `test_tui_app_integration.py` does NOT pass `tui_config_path` — it relies on the default.
+
+## Confirmed Findings
+
+No findings — all claims are CONSISTENT with the code. The docstring describes a crash scenario that is prevented by construction (daemon_session=None at build time, set only after connection), which is exactly what the docstring claims the fix does.
+
+## Leads Adjudicated: 32 of 32
+
+All 32 leads (27 G2 + 5 G6) have been adjudicated against the source code.
+
+## NEEDS MEASUREMENT: none

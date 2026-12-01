@@ -1,0 +1,131 @@
+[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead docs/audit/qwen/verified/context/INDEX.md 
+[0m→ [0mRead docs/audit/qwen/verified/context/seeds.md 
+[0m→ [0mRead docs/audit/qwen/verified/context/W19.md 
+[0m→ [0mRead docs/audit/qwen/verified/context/W24.md 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now let me read the main source file and the related files for the seven leads.
+[0m→ [0mRead pare/agent.py 
+[0m→ [0mRead pare/capture_store.py 
+[0m→ [0mRead .venv/lib/python3.12/site-packages/agent_core/capture/project.py 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now let me check the tests and the project_slug module for completeness.
+[0m→ [0mRead pare/project_slug.py 
+[0m✱ [0mGrep "_active_slug" [90min . · 17 matches[0m
+[0m✱ [0mGrep "read_or_create_slug" [90min . · 14 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead tests/test_heartbeat.py 
+[0m✱ [0mGrep "last_db_path" [90min . · 18 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead tests/test_capture_store_manager.py 
+[0m✱ [0mGlob "tests/*agent*" [90min . · 3 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now I have all the source material. Let me check if there are tests for `_active_slug`:
+[0m✱ [0mGrep "_active_slug|read_or_create_slug" [90min tests · 8 matches[0m
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+Now I have all the information needed. Let me write the report.
+[0m✗ [0mWrite docs/audit/qwen/returns/task7-returns.md failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mls -la /mnt/secondary/projects/PARE/docs/audit/qwen/returns/ 2>&1 || echo "DIR_NOT_FOUND" failed
+[91m[1mError: [0mPermission denied: shell
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite docs/audit/qwen/returns/task7-returns.md failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead docs/audit/qwen 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m→ [0mRead docs/audit/qwen/returns 
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite docs/audit/qwen/returns/task7-returns.md failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite docs/audit/qwen/returns/task7-returns.txt failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite docs/audit/qwen/returns/task7-returns.txt failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+[0m✗ [0mWrite task7-test.md failed
+[91m[1mError: [0mPermission denied: edit
+> reviewer-egpu · Qwen3.6-35B-A3B-UD-IQ4_NL_XL
+The write tool is being denied for all paths. I cannot write the report file to disk. Here is the complete report inline:
+
+---
+
+INDEX.md wc -l = 149
+
+**Report written: NO** — write tool denied for all paths under `/mnt/secondary/projects/PARE/`.
+
+## Verdicts
+
+- **U1: CONSISTENT** — `pare/agent.py:166` "audits every dispatch" — the RiskAwareToolPool does audit every dispatch that reaches `call_tool`; the claim is true for its subject (the pool).
+- **U2: CONSISTENT** — `pare/agent.py:221` "Worker tools are registered by astartup()" — `register_tools()` only handles declarative tools; `astartup()` handles workers.
+- **U3: CONSISTENT** — `pare/agent.py:239` "connects every autoload worker" — code calls `load_autoload()` which connects all autoload workers.
+- **U4: CONSISTENT** — `pare/agent.py:299` "returns whether the sweep succeeded" — returns False on failure (line 310), True on success (line 320).
+- **U5: CONTRADICTED** — `pare/agent.py:323` "or None outside one" — returns a slug derived from the xdg_state fallback path when outside a project (see F1).
+- **U6: CONSISTENT** — `pare/agent.py:339` "closes project capture stores" — calls `close_all()` in finally block (line 386).
+- **U7: CONTRADICTED** — `pare/agent.py:571` "tool_executor.run -> tool_pool.call_tool" — declarative tools bypass `tool_pool` entirely (see F2).
+
+**Leads adjudicated: 7 of 7**
+
+## Q1
+
+**Subject of the sentence:** "a RiskAwareToolPool that ... audits every dispatch" — the RiskAwareToolPool (constructed at `pare/agent.py:205`).
+
+**Universal holds for it:** yes. The pool's `call_tool` audits every dispatch that reaches it.
+
+**Second W24 instance:** no. W24 was about a handler docstring claiming a chain not taken by some tools. U1 is about the pool's own behavior — the pool genuinely does audit everything it receives. The docstring is in `setup()` which constructs the pool, so a reader might conflate "the pool audits every dispatch" with "PARE audits every dispatch." This is an ambiguity, not a falsehood — captured in F3.
+
+## Q2
+
+**(a) returns:** a slug derived from the xdg_state fallback path (e.g., `"state-<hash>"`), **NOT None**. `pare/agent.py:329-334` calls `read_or_create_slug(Path(db_path).parent)` where `db_path` is the xdg_state fallback (e.g., `~/.local/state/pare/captures/cli-xyz.db`).
+
+**(b) side effect:** **yes** — `read_or_create_slug` creates `xdg_state/captures/.pare/project` if absent — `pare/project_slug.py:100-108` (O_WRONLY | O_CREAT | O_EXCL write).
+
+**(c) consumed by:** `pare/agent.py:315` — passed as `active_slug` to `self._heartbeat.beat()`.
+
+## NEEDS MEASUREMENT: none
+
+---
+
+## Findings for triage
+
+### F1 [W][Medium] _active_slug() docstring promises None outside a project, but returns a derived slug from the xdg_state fallback path
+
+`pare/agent.py:323` — docstring: "The project the daemon most recently served, or None outside one."
+
+`pare/capture_store.py:60` — `resolve()` unconditionally sets `self.last_db_path = db_path` even when `is_project == False` (xdg_state fallback).
+
+`pare/agent.py:329` — `_active_slug()` reads `last_db_path` and, when non-None, calls `read_or_create_slug(Path(db_path).parent)`.
+
+`pare/project_slug.py:85-109` — `read_or_create_slug()` derives a slug from the directory name and creates `.pare/project` in that directory if absent.
+
+When the daemon is outside a project, `resolve()` sets `last_db_path` to the xdg_state fallback (e.g., `~/.local/state/pare/captures/cli-xyz.db`). `_active_slug()` then returns a slug derived from `xdg_state` (the parent of the captures directory), **not None**. The docstring's promise of `None` is contradicted.
+
+Side effect: evaluating `_active_slug()` outside a project creates `xdg_state/captures/.pare/project` — a file in the xdg_state directory, not in any project. The `read_or_create_slug` name promises slug creation for a project, but here it creates one for the capture fallback directory.
+
+Consumed by: `pare/agent.py:315` — passed as `active_slug` to `self._heartbeat.beat()`.
+
+### F2 [W][Medium] handle_chat() docstring repeats W24: claims a universal risk-gating chain that does not exist for declarative tools
+
+`pare/agent.py:571-573` — docstring: "Risk gating and operator approval happen transparently inside tool_executor.run -> tool_pool.call_tool."
+
+`agent_core/tools/executor.py` — `ToolExecutor.run` calls `await tool.run(arguments, ctx)` directly — **no pool, no gate, no approval**. The chain exists only for worker tools whose `_DynamicTool.run` delegates to `risk_pool.call_tool`.
+
+Declarative tools (ReadVaultDoc, SearchCapture, ReadCapture at `pare/agent.py:87`, plus StaticAnalyze and PublishFinding conditionally appended at `pare/agent.py:229-235`) are dispatched via `self.tool_executor.run` (line 759) but **never enter `tool_pool.call_tool`**. This is the same defect as W24: a blanket security assurance in a docstring that names a chain not taken by all tools.
+
+### F3 [W][Low] setup() docstring overstates: "audits every dispatch" — only applies to dispatches through RiskAwareToolPool.call_tool, not declarative tools
+
+`pare/agent.py:166` — docstring: "a RiskAwareToolPool that gates high/critical tool calls on operator approval and audits every dispatch."
+
+The RiskAwareToolPool (`agent_core/workers/risk_pool.py`) does audit every dispatch that goes through its `call_tool` method. However, declarative tools are dispatched through `tool_executor.run` (line 759), bypassing `call_tool` entirely. The docstring's "every dispatch" is true for the pool's own domain but misleading if read as covering all PARE tool dispatches.
+
+Unlike W24/U7, this is a claim about the pool (not about the handler), and the pool does audit everything it receives. The risk is lower — the pool's behavior is correct — but the docstring's scope is ambiguous.
+
+---
+
+**Summary:** 3 findings filed (F1, F2, F3). F1 is new — no earlier finding addressed the `_active_slug`/`xdg_state fallback` behavior. F2 confirms W24 as a second instance at the same site. F3 is a low-severity scope ambiguity in U1.
+
+**Found only by you:** F1 (the `_active_slug`/`last_db_path` contradiction when outside a project — W19 addressed multi-project ambiguity but not this specific claim). F3 (the setup() docstring scope ambiguity — distinct from W24/U7).
