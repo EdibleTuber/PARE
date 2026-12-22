@@ -534,3 +534,120 @@ async def test_d49_project_path_is_directory_none(tmp_path):
     [m async for m in agent.handle_chat(msg, ctx)]
 
     assert ctx.project_slug is None
+
+
+@pytest.mark.asyncio
+async def test_the_repeat_guard_still_blocks_when_the_library_injects_reserved_args():
+    """O1 regression. THE GUARD'S TWO HARD-BLOCK TRIGGERS WERE UNREACHABLE
+    FOR ANY ARTIFACT-PRODUCING TOOL.
+
+    `RepeatGuard` keys every entry on `_signature(name, arguments)`, which
+    includes the WHOLE argument dict. `handle_chat` calls the guard twice
+    around one dispatch with the same object -- `should_run` before,
+    `record` after -- and in between, for a tool whose `produces` is
+    `artifact`, `agent_core/workers/risk_pool.py:499-500` writes into that
+    very dict:
+
+        arguments[RESERVED_SLUG_ARG] = slug
+        arguments[RESERVED_DRIVE_ID_ARG] = spec.artifact_drive_id
+
+    It is the caller's dict, passed through with no copy. So `should_run`
+    computed signature S1 from the pre-injection dict and found nothing;
+    `record` stored the entry under the post-injection S2. S1 was never
+    written, so every later identical call missed again and BOTH triggers --
+    `hard_after` and `call_ceiling` -- could never fire. The soft
+    no-progress note still worked, because `record` is self-consistent on
+    S2, which is what made the guard look alive.
+
+    This test is the sibling of
+    `test_repeat_guard_short_circuits_a_spinning_tool_call`, which is its
+    CONTROL: identical scenario without the injection, blocking at the hard
+    limit. The only difference between the two is the side effect, which is
+    what makes the side effect the cause.
+
+    THE ORACLE IS THE BACKEND CALL COUNT, not the guard's internals: the
+    whole point of the guard is that it stops spending backend round-trips,
+    and `await_count` is the only thing that measures that. Reserved-arg
+    names are imported from `agent_core` rather than written as literals, so
+    this test follows a rename instead of silently stopping testing.
+    """
+    from agent_core.workers.artifacts import RESERVED_DRIVE_ID_ARG, RESERVED_SLUG_ARG
+
+    agent = _make_agent(mode="on")
+
+    def _fresh_round(*_a, **_k):
+        # A FRESH dict per round, which is what the real path does: every
+        # completion is parsed off the wire into new objects. Reusing ONE
+        # ToolCall makes this test VACUOUS -- the injected keys stay in the
+        # dict, so from round 2 on both guard calls agree on the
+        # post-injection signature by accident and the guard blocks even
+        # unfixed. Measured: that version passed against the pre-fix code.
+        return CompletionResult(
+            type="tool_calls",
+            tool_calls=[ToolCall(id="t1", name="console_capture",
+                                 arguments={"duration_s": 5})],
+            usage=None)
+
+    agent.inference.complete = AsyncMock(side_effect=_fresh_round)
+
+    async def _run_and_inject(name, arguments, ctx):
+        # Exactly what risk_pool does to the caller's dict, in place.
+        arguments[RESERVED_SLUG_ARG] = "proj-abc123"
+        arguments[RESERVED_DRIVE_ID_ARG] = "2f1a9c6e-0000-4000-8000-000000000000"
+        return "0 bytes captured"
+
+    agent.tool_executor.run = AsyncMock(side_effect=_run_and_inject)
+    ctx = _ctx()
+    msg = MagicMock(); msg.text = "capture the console"
+
+    out = [m async for m in agent.handle_chat(msg, ctx)]
+
+    assert agent.tool_executor.run.await_count <= 3, (
+        "the guard never blocked: the backend was hit "
+        f"{agent.tool_executor.run.await_count} times for one identical "
+        "call, so both hard-block triggers are unreachable")
+    assert isinstance(out[-1], ResponseMessage)
+    assert "stuck" in out[-1].text.lower(), (
+        "the spin never escalated to the operator, so `tripped` is keyed "
+        "on a signature the dispatch no longer has")
+
+
+@pytest.mark.asyncio
+async def test_injection_does_not_merge_two_genuinely_different_calls():
+    """The other side of O1, so the fix cannot be "ignore the arguments".
+    The argument dict is part of the key ON PURPOSE -- two different calls
+    to the same tool must stay distinct, or the guard would block a
+    legitimate second query. Two distinct calls, each issued twice, must all
+    four reach the backend: four is below the hard limit for either
+    signature, and would be above it if they shared one.
+    """
+    from agent_core.workers.artifacts import RESERVED_SLUG_ARG
+
+    agent = _make_agent(mode="on")
+    def _round(duration):
+        # Fresh dict per round, for the reason given in the test above.
+        return CompletionResult(
+            type="tool_calls",
+            tool_calls=[ToolCall(id=f"t{duration}", name="console_capture",
+                                 arguments={"duration_s": duration})],
+            usage=None)
+
+    seq = [_round(5), _round(9), _round(5), _round(9),
+           CompletionResult(type="text", content="done", usage=None)]
+    agent.inference.complete = AsyncMock(side_effect=seq)
+
+    seen: list[int] = []
+
+    async def _run_and_inject(name, arguments, ctx):
+        seen.append(arguments["duration_s"])
+        arguments[RESERVED_SLUG_ARG] = "proj-abc123"
+        return f"captured {arguments['duration_s']}s"
+
+    agent.tool_executor.run = AsyncMock(side_effect=_run_and_inject)
+    ctx = _ctx()
+    msg = MagicMock(); msg.text = "capture twice at two durations"
+
+    [m async for m in agent.handle_chat(msg, ctx)]
+
+    assert sorted(seen) == [5, 5, 9, 9], (
+        f"the two distinct calls were not kept distinct: {seen}")

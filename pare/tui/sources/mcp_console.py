@@ -129,7 +129,28 @@ class McpConsoleSource:
         Connect, publish, park, close -- all in this one task, which is
         what makes teardown legal. Mirrors `MCPClientPool._own`.
         """
-        client = self._client_factory(self.endpoint)
+        # A3: the factory call needs its OWN guard, and it needs to be a
+        # separate try from the one below.
+        #
+        # This line used to sit outside the try, so a factory exception set
+        # neither `_connect_error` nor `_ready` -- and `start()`'s
+        # `await self._ready.wait()` has no timeout, so it never completed.
+        # The hang was also SILENT: `start()` holds the failed task in
+        # `self._owner` for the source's lifetime, so asyncio never emits
+        # "Task exception was never retrieved", and nothing logged here. In
+        # production the pane's on_mount -> attach() -> start() hung
+        # permanently with nothing displayed.
+        #
+        # A separate try rather than widening the one below, because the
+        # handler below closes `client` -- which does not exist when the
+        # factory itself raised. There is nothing to close on this path,
+        # and the module's same-task-close invariant is untouched.
+        try:
+            client = self._client_factory(self.endpoint)
+        except BaseException as exc:  # noqa: BLE001 - surfaced to start()
+            self._connect_error = exc
+            self._ready.set()
+            return
         try:
             await client.connect()
             await client.initialize()

@@ -4,6 +4,8 @@ Hypothesize -> Verify -> Re-orient), plus vault + live-session mechanics.
 Phrase assertions run against a whitespace-collapsed, lowercased copy of the
 prompt (`_flat`) so prose can be re-wrapped without breaking tests; beat names
 are checked on the raw text (they are distinct capitalized tokens)."""
+import re
+from pathlib import Path
 from unittest.mock import MagicMock
 
 from pare.agent import PareAgent
@@ -154,3 +156,98 @@ def test_hardware_mutating_tools_gate_for_approval():
     f = _flat()
     assert "approval" in f
     assert "never run unattended" in f
+
+
+# --- W18: the prompt names tools the model is never offered ----------------
+
+def _worker_names() -> set[str]:
+    """Worker names from the live workers.yaml, not a list here: a worker
+    added later must widen the allowed prefixes without anyone editing this
+    test."""
+    import yaml
+    data = yaml.safe_load(
+        (Path(__file__).resolve().parents[1] / "workers.yaml").read_text(
+            encoding="utf-8"))
+    return set((data.get("workers") or {}).keys())
+
+
+def _declarative_tool_names() -> set[str]:
+    """PARE's own declarative tools, read from the classes rather than listed
+    here: these are registered directly and are legitimately UNPREFIXED, so a
+    hardcoded copy of the set would be a second place to update."""
+    from pare.tools.publish_finding import PublishFinding
+    from pare.tools.read_vault_doc import ReadVaultDoc
+    from pare.tools.static_analyze import StaticAnalyze
+    return {PublishFinding.name, ReadVaultDoc.name, StaticAnalyze.name}
+
+
+# Backticked snake_case names in the prompt that are NOT worker tools, so they
+# are correctly unprefixed. Framework builtins come from agent_core and never
+# pass through `tool_factory`'s prefixing; `session_id` is a field name, not a
+# tool. Short and deliberate: adding to it should be a conscious act, which is
+# the point of the check.
+_FRAMEWORK_BUILTIN_TOOLS = {"search_vault", "search_capture", "read_capture"}
+_NOT_TOOLS = {"session_id"}
+
+
+def test_every_tool_name_in_the_prompt_is_one_the_model_is_actually_offered():
+    """W18. Worker tools reach the model under `{worker}_{tool}` --
+    `tool_factory.py` sets `_DynamicTool.name = f"{worker.name}_{tool_name}"`
+    and that name is what the schemas carry. The prompt named frida's tools
+    BARE at fourteen places, while naming all eight of hardware's WITH the
+    prefix in the same file, and never stated the convention anywhere, so
+    nothing told the model to prepend `frida_` itself.
+
+    Asserts the PROPERTY rather than re-spelling the fourteen sites, which is
+    the whole point: a tool renamed or a worker added later fails this test
+    instead of rotting into the prompt. The allowlists are of things that are
+    NOT worker tools, so they stay small and adding to one is deliberate.
+
+    GAP STATED RATHER THAN IMPLIED: this catches only names containing an
+    underscore. `attach` is a real frida tool whose bare form is an ordinary
+    English word, so no regex can flag it without the worker's contract
+    installed -- and no contract package is installed in this venv (measured:
+    `test_risk_overrides_coverage` fails at `assert installed`). After the fix
+    it reads `frida_attach` and passes here; a future regression to the bare
+    form would not be caught by this test.
+    """
+    prompt = _prompt()
+    workers = _worker_names()
+    allowed = (_FRAMEWORK_BUILTIN_TOOLS | _NOT_TOOLS
+               | _declarative_tool_names())
+
+    tokens = set(re.findall(r"`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`", prompt))
+    unprefixed = sorted(
+        t for t in tokens
+        if t not in allowed
+        and not any(t.startswith(f"{w}_") for w in workers)
+    )
+
+    assert not unprefixed, (
+        "the system prompt names these tools in a form the model is never "
+        f"offered: {unprefixed}. Worker tools are exposed as "
+        f"{{worker}}_{{tool}} (workers here: {sorted(workers)}), so a model "
+        "following the prompt emits a name absent from the schemas. Either "
+        "prefix the name or, if it is not a worker tool, add it to the "
+        "allowlist in this file with a reason."
+    )
+
+
+def test_the_prompt_states_the_worker_prefix_convention():
+    """W18's other half. Correcting the fourteen names fixes today's prompt;
+    it does not tell the model the RULE, so the next tool named in prose is
+    one coin-flip away from the same defect. MEASURED before this was added:
+    `grep -niE "prefix|worker_|\\{worker\\}|named after|qualified"` over the
+    prompt returned exactly one line, about `/`-prefixed slash commands.
+
+    Asserts the NOTATION rather than a sentence -- `{worker}_{tool}` is what
+    the mechanism itself is written in (`tool_factory.py`'s own docstring
+    uses it), so it is the most stable string available to assert on. Added
+    because deleting the convention paragraph was measured to pass every
+    other test in this file.
+    """
+    assert "{worker}_{tool}" in _prompt(), (
+        "the prompt no longer explains that worker tools are exposed as "
+        "{worker}_{tool}; a model naming a tool from prose has nothing "
+        "telling it to prepend the worker name"
+    )

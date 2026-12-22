@@ -61,7 +61,34 @@ class Snapshot(Command):
     def _render(self, row: dict | None, query: str = "") -> str:
         if row is None:
             return "capture read failed"
-        rows = infer_rows(json.loads(row["body"]))
+        # The capture layer DELIBERATELY stores non-JSON bodies: it sets
+        # `text = stringify_result(result)`, which concatenates the MCP
+        # result's text blocks and does not produce JSON, and stores that raw
+        # text after its own parse fails. Error results are stored and never
+        # stubbed, and those are plain text, so an unguarded `json.loads`
+        # here raised JSONDecodeError for a routine class of capture.
+        #
+        # This is layer.py's own guard, mirrored deliberately rather than
+        # reinvented, including its exception tuple: TypeError and
+        # RecursionError are there because `json.loads` raises them for a
+        # non-str body and for pathological nesting respectively, neither of
+        # which is a ValueError.
+        body = row["body"]
+        if isinstance(body, bytes):
+            # A bytes body survives the round trip through SQLite as bytes
+            # (measured), and `render_table` stringifies each cell with
+            # `str()`, which would show the operator `b'ERROR: device not
+            # found'` -- the Python repr, quotes and prefix included --
+            # instead of the text. Decoded here rather than left to the
+            # renderer because the renderer cannot know this was text.
+            # `errors="replace"` for the same reason `for_display` uses it:
+            # a capture body is arbitrary bytes, not guaranteed UTF-8.
+            body = body.decode("utf-8", errors="replace")
+        try:
+            value = json.loads(body)
+        except (ValueError, TypeError, RecursionError):
+            value = body  # opaque blob / error text -> degenerate row
+        rows = infer_rows(value)
         if query:
             q = query.lower()
             rows = [r for r in rows if any(q in str(v).lower() for v in r.values())]

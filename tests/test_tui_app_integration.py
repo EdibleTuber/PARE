@@ -984,3 +984,52 @@ async def test_sighup_handler_really_restores_sig_dfl_after_exit(monkeypatch, tm
         assert signal.getsignal(signal.SIGHUP) == signal.SIG_DFL
     finally:
         signal.signal(signal.SIGHUP, inherited)
+
+
+async def test_a_cancel_during_an_in_flight_spawn_still_reaps_the_daemon(monkeypatch, tmp_path):
+    """A4. THE ORPHAN BACKSTOP HAD NO BACKSTOP.
+
+    `_reap_owned_daemon`'s docstring promises that a spawn still in flight
+    "is waited out first ... so its PID, if any, is recorded and reaped
+    rather than orphaned". That wait is `await asyncio.shield(fut)` guarded
+    by `except Exception:` -- which does NOT catch `asyncio.CancelledError`,
+    a BaseException. A cancel delivered there propagated out, skipping
+    `_record_spawn(fut)` and the entire reap.
+
+    `asyncio.shield` makes the outcome WORSE rather than better, which is
+    what makes this worth a test: the shield is correct for its stated
+    purpose -- a cancel reaching the executor future would mark it cancelled
+    while the thread ran on, dropping the PID -- but it also GUARANTEES the
+    spawn completes while the only coroutine that would reap it dies. The
+    daemon ends up started, running, in its own session, and unowned.
+
+    The cancel must still propagate: this is a teardown path and swallowing
+    cancellation would be its own defect. So the assertion is both halves --
+    the PID is reaped AND the CancelledError still comes out.
+    """
+    from pare.tui.daemon_lifecycle import DaemonSpawnResult
+
+    _, reap_calls, _ = _patch_lifecycle(monkeypatch, None)
+    app = _make_auto_spawn_app(tmp_path, start_ok=True)
+    fut = asyncio.get_running_loop().create_future()
+    fut.add_done_callback(app._record_spawn)
+    app._daemon_spawn_future = fut
+
+    task = asyncio.create_task(app._reap_owned_daemon())
+    await asyncio.sleep(0)          # let it reach the shielded await
+    task.cancel()
+    # The shield means the spawn still completes even though the waiter was
+    # cancelled -- this is the exact sequence that produced the orphan.
+    fut.set_result(
+        DaemonSpawnResult(mode="spawned", pid=4242, log_path=None, error=None)
+    )
+
+    import pytest
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert reap_calls == [4242], (
+        "the spawn completed behind the shield but was never reaped: the "
+        f"daemon is running and unowned. reap_calls={reap_calls!r}"
+    )

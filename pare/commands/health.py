@@ -60,7 +60,20 @@ async def _arcticbase_lines(ctx) -> list[str]:
     try:
         health = await asyncio.to_thread(client.health)
         state = f"ok (v{health.get('version', '?')})"
-    except NotConfigured as exc:            # cannot happen given the guard above
+    # REACHABLE, despite the guard above, which rejects only a FALSY url.
+    # A set-but-empty-after-stripping value such as `PARE_ARCTICBASE_URL=///`
+    # passes that guard, and `ArcticBaseClient.__init__` does no I/O and does
+    # not raise -- `(base_url or "").rstrip("/")` just leaves `_base` empty.
+    # The raise happens here instead, inside the try, when `client.health`
+    # reaches `_api`'s `if not self._base`. Measured: `///` yields exactly
+    # this handler.
+    #
+    # The ordering is correct and must stay: NotConfigured is a subclass of
+    # ArcticBaseError, so this clause has to precede the one below or it
+    # would never be reached. What the operator sees is slightly odd rather
+    # than wrong -- "not configured" for a URL that WAS set -- and the
+    # message carries the reason.
+    except NotConfigured as exc:
         state = f"not configured: {exc}"
     except ArcticBaseError as exc:
         state = f"UNREACHABLE — {exc}"
