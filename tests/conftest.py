@@ -12,29 +12,31 @@ def _isolated_xdg_config_home(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_live_bench_endpoint(tmp_path_factory, monkeypatch):
-    """No mounted PareTUI may connect to the real bench Pi.
+def _no_bench_hardware(monkeypatch):
+    """Q9: no test may dial the bench Pi.
 
-    `PareTUI._build_uart_pane` resolves its console source with
-    `hardware_endpoint(os.environ)`, whose default registry is the
-    checkout's own `workers.yaml` -- and that file names the bench Pi's
-    real endpoint. Every test that mounts the app would then attach an
-    `McpConsoleSource` to it; when the Pi is unreachable the connect never
-    returns, and Textual's `run_test` times out after 60s per test.
+    `hardware_endpoint` (pare/tui/app.py:121-150) falls back to the
+    `hardware` entry's `endpoint` in `workers.yaml` when
+    `PARE_TUI_HARDWARE_ENDPOINT` is unset, and that entry names the real
+    bench Pi. Without this fixture every test that mounts the app builds a
+    REAL `McpConsoleSource` against it, so the suite's result depends on
+    whether a remote host is powered on -- measured at 65 failed / 583
+    passed with the host down, versus 3 failed / 660 passed once isolated.
+    Pinned by tests/test_suite_isolation.py.
 
-    Only the DEFAULT root changes, to an empty directory. A test that
-    passes `repo_root=` itself, sets `PARE_WORKERS_YAML_PATH`, or sets
-    `PARE_TUI_HARDWARE_ENDPOINT` (after this fixture clears any value
-    inherited from the operator's shell) still gets exactly what it asks
-    for. `PARE_WORKERS_YAML_PATH` itself is left alone: the daemon's
-    config and `resolve_spawn_cwd` read it too."""
-    import pare.tui.app as tui_app
+    THE TWO LEVERS ARE NOT INTERCHANGEABLE, and the wrong one is worse than
+    nothing. Setting `PARE_TUI_HARDWARE_ENDPOINT` to a dead port does NOT
+    isolate: step 1 of the resolver takes any non-empty value as the
+    operator's explicit choice, selects a real `McpConsoleSource`, and
+    `start` then waits on `self._ready` forever (finding A3) -- a hang, not
+    a failure. Measured: it turned a 75-second suite into a 15-minute
+    timeout killed with no output. So the endpoint var is DELETED and the
+    registry path is pointed at an absent file, which `hardware_endpoint`
+    is deliberately lenient about and answers `None` for, selecting
+    `FakeConsoleSource`.
 
-    real = tui_app.hardware_endpoint
-    empty_root = tmp_path_factory.mktemp("no-workers-yaml")
-
-    def hardware_endpoint(env, repo_root=None):
-        return real(env, repo_root=empty_root if repo_root is None else repo_root)
-
+    A test that wants a specific registry sets `PARE_WORKERS_YAML_PATH`
+    itself; its own monkeypatch runs after this fixture and wins.
+    """
     monkeypatch.delenv("PARE_TUI_HARDWARE_ENDPOINT", raising=False)
-    monkeypatch.setattr(tui_app, "hardware_endpoint", hardware_endpoint)
+    monkeypatch.setenv("PARE_WORKERS_YAML_PATH", "/nonexistent/pare-workers.yaml")

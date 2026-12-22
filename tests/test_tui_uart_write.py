@@ -353,3 +353,124 @@ async def test_log_send_failure_marker_resets_after_recovery():
         f"a recovered-then-failed streak must produce two markers; "
         f"got {len(log_markers)}"
     )
+
+
+async def test_the_send_failure_marker_survives_a_logging_failure():
+    """A2. `submit`'s `finally`-await was unguarded.
+
+    The write attempt's `except` captured the send failure into `error`
+    without re-raising, but the `await self._log_activity("sent", ...)` in
+    the `finally` was NOT covered by it. If `_log_activity` raised, the
+    operator's "send failed" marker was skipped and the captured send
+    exception was lost from the pane entirely -- the logging exception
+    surfaced through Textual's handler machinery instead, so the operator
+    saw neither what they tried to send nor that it failed.
+
+    The mirror of A1: there a MISSING except skipped daemon cleanup, here an
+    UNGUARDED finally-await skipped the error display. Both are defensive
+    today -- `PaneActivityMessage` is a plain dataclass with no validation
+    and `_log_activity`'s only await is itself guarded -- which is why the
+    trigger has to be injected.
+    """
+    pane, src, log = await _attached_pane()
+    src.fail_next_send(RuntimeError("device gone"))
+
+    async def _boom(*args, **kwargs):
+        raise RuntimeError("activity log unavailable")
+
+    pane._log_activity = _boom
+
+    # submit must not raise: a logging fault is not the operator's problem,
+    # and swallowing their send failure to report it would be worse.
+    await pane.submit("hello")
+
+    markers = [text for text, is_marker in pane._lines if is_marker]
+    assert any("device gone" in m for m in markers), (
+        "the send failure was never shown to the operator; a fault in "
+        f"activity logging erased it. markers={markers!r}"
+    )
+
+
+async def test_the_send_failure_marker_outranks_a_failing_marker_call():
+    """A2 again, after the `a12` reviewer dispatch found (F3) that the first
+    fix moved the gap rather than closing it.
+
+    The fix reported the logging fault with `self._mark(...)` from inside
+    the `finally`'s except handler -- but `_mark` -> `_append` ->
+    `log.write` (`uart.py:338-341`) is NOT inside any guard; `_append`
+    catches only `NoMatches`, for the unmounted case. A RichLog that exists
+    but raises on write therefore propagated out of the `finally` and
+    skipped the "send failed" marker below, so the operator again learned
+    neither fact.
+
+    Fixed by PRIORITY rather than by another layer of guards: the
+    operator's own failed write is marked FIRST, because it is the thing
+    they are waiting to learn, and the lower-priority logging fault is
+    marked after and cannot pre-empt it.
+
+    `_lines` is the pane's durable record and `_append` writes to it before
+    touching the widget (`uart.py:333`), so asserting there sees what the
+    operator's record contains even when the display is broken.
+    """
+    pane, src, log = await _attached_pane()
+    src.fail_next_send(RuntimeError("device gone"))
+
+    async def _boom(*args, **kwargs):
+        raise RuntimeError("activity log unavailable")
+
+    pane._log_activity = _boom
+
+    real_mark = pane._mark
+
+    def _mark_but_break_on_the_log_fault(text: str) -> None:
+        if text.startswith("activity log failed"):
+            raise RuntimeError("RichLog write failed")
+        real_mark(text)
+
+    pane._mark = _mark_but_break_on_the_log_fault
+
+    await pane.submit("hello")
+
+    markers = [text for text, is_marker in pane._lines if is_marker]
+    assert any("device gone" in m for m in markers), (
+        "a failing marker call for the LOW-priority logging fault erased the "
+        f"operator's send failure. markers={markers!r}"
+    )
+
+
+async def test_a_failing_observed_log_does_not_strand_the_batch():
+    """The class sweep the `a12` brief asked for turned up a third instance
+    (F6): `_flush_observed` awaits `_log_activity` with no guard of its own
+    (`uart.py:452`), and `_log_activity` builds its `PaneActivityMessage`
+    BEFORE its internal try/except.
+
+    This one is worse than "silent". The three lines AFTER that await reset
+    the batch -- `_observed_buf.clear()`, `_observed_start = None`,
+    `_observed_polls_since_flush = 0`. An exception skips all three, so the
+    buffer keeps the bytes it just tried to emit, the next poll appends to
+    them, and the same data is re-sent with a `cursor_start` that no longer
+    describes it. The caller is `advance`, driven by a Textual timer, so
+    the operator sees nothing and it repeats every poll.
+
+    Asserts the PROPERTY -- the batch does not grow across a failed flush
+    -- rather than the buffer's exact contents, so it survives a change in
+    how the batch is represented.
+    """
+    pane, src, log = await _attached_pane()
+
+    async def _boom(*args, **kwargs):
+        raise RuntimeError("daemon session exploded before the send")
+
+    pane._log_activity = _boom
+
+    pane._observed_buf.extend(b"first")
+    pane._observed_start = 0
+    pane._observed_end = 5
+    pane._observed_should_flush = True
+
+    await pane._flush_observed()
+
+    assert not pane._observed_buf, (
+        "the observed batch was stranded by a failed flush: these bytes will "
+        f"be re-sent with a stale cursor on the next poll. buf={bytes(pane._observed_buf)!r}"
+    )

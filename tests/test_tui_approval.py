@@ -10,14 +10,20 @@ version 1.10.0):
     ToolApprovalResponseMessage(proposal_id, approved, justification=None,
                                  scope="once", type=...)
 
-The `critical`-never-session-approved rule mirrors
-agent_core/workers/risk_pool.py:414 (`if effective != "critical" and
-self.is_session_approved(...)`) and agent_core/adapters/cli.py:64-75 (a
-critical tool additionally requires a non-empty justification to approve).
+The `critical`-never-session-approved rule mirrors the session-approval
+condition in `RiskAwareToolPool.call_tool`
+(`if effective != "critical" and self.is_session_approved(...)`) and the
+critical branch of agent_core's CLI adapter, where a critical tool
+additionally requires a non-empty justification to approve.
+
+Cited by name rather than by line: the spans these used to give were exact
+against pin v1.10.0 and broke at v1.12.0, in a one-line pyproject bump that
+could not have surfaced them.
 """
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 
 import pytest
@@ -117,6 +123,51 @@ async def test_pane_poller_keeps_making_progress_while_modal_is_open(monkeypatch
     "some progress happened somewhere in this pause" check would not, since
     a single tick sneaking in after a block released would still satisfy it.
     """
+    # Q10 -- A QUIET BOX IS A PRECONDITION OF THIS TEST, NOT A HOPE.
+    #
+    # The assertion below compares observed ticks against a NOMINAL rate
+    # over a window spanning the modal's mount. That measurement is the
+    # only one that detects the regression this test exists for, and it is
+    # inherently load-fragile, because the thing it measures and the thing
+    # load perturbs are the same thing. Three alternatives were measured
+    # and all three failed:
+    #
+    #   1. Widen the margin (this row's own suggestion). IMPOSSIBLE at any
+    #      value. At load avg ~20 the idle window holds 39-52 ticks/s while
+    #      the window spanning the mount collapses to 11-25 -- ratio
+    #      0.27-0.49 -- against ratio 0.55 for a deliberate 250 ms block on
+    #      an idle box. The load signal is LARGER than the defect signal.
+    #   2. Self-baseline two pure-idle windows, measuring after the mount.
+    #      Load-invariant (8/8 at load avg 15) and it LOSES THE CONTROL: a
+    #      blocking wait in the mount path, which the original catches 3/3,
+    #      passes 3/3, because `pilot.pause` waits the block out before
+    #      measurement begins and Textual's timer then catches up.
+    #   3. Max event-loop awakening gap, self-baselined. Clean modal
+    #      windows already show ~30 ms gaps from Textual's own rendering,
+    #      so clean runs sit at ratio 3.5-4.0 and a blocking mutant at
+    #      2.8-4.9. The distributions OVERLAP; no threshold exists.
+    #
+    # So the assertion stays exactly as written -- the row is right that it
+    # is the one test that would catch a synchronous block in the modal
+    # path, and deleting or blunting it is the wrong trade. What changes is
+    # that its precondition is now CHECKED rather than assumed. On a box
+    # too busy to sustain the nominal poll rate the test reports SKIPPED,
+    # which is visible in the summary, instead of FAILED, which is a lie
+    # about the code. The documented failure was exactly this: a full run
+    # on a box concurrently serving two llama-servers and a reviewer
+    # dispatch, while passing 3/3 alone.
+    load1 = os.getloadavg()[0]
+    cpus = os.cpu_count() or 1
+    if load1 > cpus * 0.75:
+        pytest.skip(
+            f"box too busy for a wall-clock poll-rate measurement: 1-minute "
+            f"load {load1:.1f} on {cpus} CPUs (threshold {cpus * 0.75:.1f}). "
+            "This test measures ticks against a nominal rate across the "
+            "modal mount, which load perturbs more than the defect it looks "
+            "for; running it here would produce a failure that says nothing "
+            "about the code. Re-run on an idle box."
+        )
+
     # Hermetic: the mounted app's UART pane must not resolve the
     # checkout's workers.yaml into a live bench connection while this
     # test measures wall-clock progress on a nominal-rate poller.
@@ -201,7 +252,9 @@ async def test_high_request_offers_session_approval_option():
 @pytest.mark.asyncio
 async def test_critical_request_offers_only_justify_and_deny():
     """Fix round 1, Important finding: a critical request must not offer
-    "Approve once" either -- risk_pool.py:481-482 re-checks `if effective ==
+    "Approve once" either -- call_tool's post-decision critical re-check
+    (named, not cited by line; see this file's module docstring) does
+    `if effective ==
     "critical" and decision.approved and not justification` and silently
     converts an approve-once decision to a denial server-side, with no
     signal anywhere in the UI. The decision set actually reachable for a
@@ -289,9 +342,24 @@ async def test_approve_once_sends_approved_response_with_once_scope():
 
 @pytest.mark.asyncio
 async def test_arguments_are_rendered_through_clip_args_not_raw():
-    """Escape bytes in a request argument must not reach the rendered output
-    raw -- the modal must render arguments through clip_args, exactly as the
-    CLI does (agent_core/adapters/cli.py:31-46)."""
+    """The modal must render arguments through clip_args, exactly as the CLI
+    does (agent_core/adapters/cli.py:31-46), rather than
+    str(request.arguments).
+
+    SCOPE, and it is narrower than the name suggests. This asserts on
+    `Static.content` -- the SOURCE string -- and compares it to
+    `clip_args(dangerous_arguments)`, the same function that built it. With
+    respect to markup that is true by construction, and the payload's
+    ESC/BEL leaves the literal text `[31m`, which is not a valid Rich tag,
+    so nothing is interpreted and nothing would be detected if it were.
+
+    So this test is VACUOUS for X1/X4 and must not be cited as coverage for
+    them. It still earns its place: it kills the mutant that renders
+    `str(request.arguments)` directly. What it cannot see -- the renderer
+    being handed a LANGUAGE, and raw bytes in the title -- is covered by
+    tests/test_tui_approval_escapes.py, which asserts on the RENDERED
+    visual and on each axis separately.
+    """
     app = _make_app()
     dangerous_arguments = {"payload": "abc\x1b[31mRED\x1b[0mdef\x07"}
     request = _make_request(arguments=dangerous_arguments)

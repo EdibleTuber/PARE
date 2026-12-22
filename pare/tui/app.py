@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import logging
+import secrets
 import os
 import signal
 import subprocess
@@ -39,13 +40,19 @@ from pare.tui.widgets.approval import ApprovalModal
 from pare.tui.widgets.statusbar import StatusBar
 from pare.tui.widgets.transcript import Committed, TranscriptLog, TurnRenderer
 
+from pare.tui.sanitize import for_display_text
+
 logger = logging.getLogger(__name__)
 
 
 def _new_channel_id() -> str:
     """A fresh channel per launch, so a session starts clean instead of
-    replaying cli-default. Mirrors pare/cli.py:_new_channel_id."""
-    return datetime.now().strftime("tui-%Y%m%d-%H%M%S")
+    replaying cli-default. Mirrors pare/cli.py:_new_channel_id, including
+    its sub-second entropy -- see the reasoning there (W6). The timestamp
+    alone is one-second granularity, and two launches inside one second
+    minted the same id and therefore shared a replayed conversation and a
+    transcript."""
+    return datetime.now().strftime("tui-%Y%m%d-%H%M%S-") + secrets.token_hex(4)
 
 
 #: Cycles the chat / pane-dock split. Unbound in Textual 8.2.8's App, Screen
@@ -246,6 +253,64 @@ async def parse_input(session, line: str) -> None:
         await session.send_command(name, args)
         return
     await session.send_chat(line)
+
+
+def _transcript_safe(
+    content: str | Text | RichMarkdown,
+) -> str | Text | RichMarkdown | None:
+    """Make one transcript entry safe to render, or None to refuse it.
+
+    Applied at `_write_entry`, the single funnel: ~30 upstream call sites
+    across 8 modules reach the transcript through its two `log.write` lines,
+    so this is the only place where "nothing operator-visible carries a
+    terminal escape" can be made to hold. Sanitising at the call sites would
+    leave the next new command to reintroduce it, and
+    `widgets/transcript.py:56` already shows that shape failing in the
+    field: it renders `f"  [{msg.tool}({clip_args(msg.arguments)})]"`, so on
+    one line the ARGUMENTS are sanitised and the TOOL NAME is not.
+
+    Each of the three declared types needs its own handling, and two of them
+    have a wrong fix that looks right:
+
+    - `RichMarkdown` must be REBUILT. `rich.markdown.Markdown.__init__`
+      parses the source into `self.parsed` and renders from that, so
+      assigning `.markup` alone leaves every escape in the parsed tokens
+      and changes nothing on screen.
+    - `Text` is mutated through `.plain`, which keeps the style spans. That
+      is only safe because `for_display_text` is length-preserving; a filter
+      that DELETED the escapes would shift every span. `app.py:807`'s
+      `Text.assemble` echo is the live caller.
+    - `str` is the remaining case, and covers both the `/`-command output
+      and the TUI's own status lines.
+
+    Anything else is refused rather than written: the annotation admits only
+    these three, and an unsanitisable renderable reaching the operator's
+    terminal is the defect this function exists to prevent. Dropping it is
+    not silent -- it is logged -- and `_write_entry`'s own `except` already
+    establishes that a transcript write must never take the turn down.
+    """
+    if isinstance(content, RichMarkdown):
+        cleaned = for_display_text(content.markup)
+        if cleaned == content.markup:
+            return content
+        return RichMarkdown(
+            cleaned,
+            code_theme=content.code_theme,
+            justify=content.justify,
+            style=content.style,
+            hyperlinks=content.hyperlinks,
+            inline_code_lexer=content.inline_code_lexer,
+            inline_code_theme=content.inline_code_theme,
+        )
+    if isinstance(content, Text):
+        copied = content.copy()
+        copied.plain = for_display_text(copied.plain)
+        return copied
+    if isinstance(content, str):
+        return for_display_text(content)
+    logger.error("refusing to render unsanitisable transcript entry of type %s",
+                 type(content).__name__)
+    return None
 
 
 class PareTUI(App):
@@ -701,6 +766,32 @@ class PareTUI(App):
         reaped rather than orphaned. `reap` is blocking (bounded by its
         SIGTERM/SIGKILL timeouts), so it too runs on a thread. Any failure is
         logged and never crashes the exit."""
+        # A4: a cancel arriving at the shielded wait below used to escape
+        # here, because `except Exception` does not catch
+        # `asyncio.CancelledError` -- a BaseException. It skipped
+        # `_record_spawn(fut)` and the whole reap, which is the one outcome
+        # this method's docstring promises cannot happen.
+        #
+        # The shield makes that WORSE rather than better, and the shield is
+        # still right: without it a cancel would mark the executor future
+        # cancelled while the thread ran on, dropping the PID. With it the
+        # spawn is GUARANTEED to complete -- so if the only coroutine that
+        # would reap it dies, the daemon is started, running, in its own
+        # session, and unowned.
+        #
+        # So a cancel is recorded and RE-RAISED at the end rather than
+        # swallowed: this is a teardown path, and swallowing cancellation
+        # would be its own defect. `_record_spawn` is already idempotent
+        # (`_spawn_recorded` is set before the cancelled/exception check)
+        # and the `pid` swap below already makes the reap single-shot, so
+        # nothing else needed changing.
+        #
+        # Contrast the sibling shielded await in `_detect_or_spawn_daemon`,
+        # where `except Exception` is CORRECT: `on_unmount` cancels that
+        # task on purpose, the cancel must end it, and `on_unmount` then
+        # reaps the PID itself. This method is the backstop for everything
+        # else, which is why it needs one of its own.
+        cancelled: asyncio.CancelledError | None = None
         fut = self._daemon_spawn_future
         if fut is not None:
             if not fut.done():
@@ -709,6 +800,8 @@ class PareTUI(App):
                     # cancel reaching the executor future would mark it
                     # cancelled while the thread runs on, dropping the PID.
                     await asyncio.shield(fut)
+                except asyncio.CancelledError as exc:
+                    cancelled = exc
                 except Exception:
                     pass  # nothing is owned
             # The done-callback may not have run yet (it is scheduled one
@@ -716,16 +809,36 @@ class PareTUI(App):
             self._record_spawn(fut)
         pid, self._daemon_owned_pid = self._daemon_owned_pid, None
         if pid is None:
+            if cancelled is not None:
+                raise cancelled
             return
         try:
-            outcome = await asyncio.to_thread(reap, pid)
+            # Shielded for the same reason the spawn wait is: if this
+            # coroutine has already absorbed one cancel, a second delivery
+            # must not abandon a reap that is underway on a thread. The
+            # shield lets the SIGTERM/SIGKILL sequence finish.
+            outcome = await asyncio.shield(asyncio.ensure_future(
+                asyncio.to_thread(reap, pid)
+            ))
+        except asyncio.CancelledError as exc:
+            # The reap itself is still running behind the shield; the PID
+            # has already been taken out of _daemon_owned_pid, so it cannot
+            # be reaped twice.
+            logger.warning("cancelled while reaping pare-daemon PID %s; the "
+                           "reap continues on its thread", pid)
+            raise exc if cancelled is None else cancelled
         except Exception:
             logger.exception("failed to reap owned pare-daemon PID %s", pid)
+            if cancelled is not None:
+                raise cancelled
             return
         if outcome == "abandoned":
             logger.warning("pare-daemon PID %s survived SIGKILL; abandoned", pid)
         else:
             logger.info("reaped pare-daemon PID %s: %s", pid, outcome)
+        if cancelled is not None:
+            # Reaped first, then the cancel continues on its way.
+            raise cancelled
 
     def _write_transcript(self, text: str | Text) -> None:
         """Commit one plain line. Any reply still streaming is committed
@@ -734,6 +847,9 @@ class PareTUI(App):
         self._write_entry(text)
 
     def _write_entry(self, content: str | Text | RichMarkdown) -> None:
+        content = _transcript_safe(content)
+        if content is None:
+            return
         try:
             log = self.query_one("#transcript", RichLog)
         except Exception:
@@ -775,7 +891,32 @@ class PareTUI(App):
             scroll = self.query_one("#live-scroll", VerticalScroll)
             while self._live_dirty:
                 self._live_dirty = False
-                text, generation = self._turn.live, self._live_generation
+                # The live block is a sink `_write_entry` never sees, so the
+                # transcript funnel's filter does not reach it: for the
+                # whole time a reply is streaming -- which is exactly when
+                # the operator is watching -- this widget showed raw model
+                # output. Measured: `Markdown` emits ESC verbatim.
+                #
+                # Filtered on the ACCUMULATED text, which is where the text
+                # is actually read for rendering. Not because a per-chunk
+                # filter would be unsafe -- it would not be: every member of
+                # `_UNSAFE` is a single character, so no unsafe character
+                # can straddle a chunk boundary, and MEASURED, filtering
+                # `['Scan complete.\x1b', '[8m ...']` per chunk gives a
+                # byte-identical result. It is here because this is the one
+                # place the live text is read, so the filter cannot be
+                # missed by a future second producer of chunks.
+                #
+                # ONE axis only. `markup=False` is deliberately NOT applied
+                # here and would be the wrong answer: measured on the
+                # installed Textual, this widget renders `[link=...]`,
+                # `[bold red]` and `[dim]` literally, because `Markdown`
+                # parses markdown and not Textual markup.
+                #
+                # `for_display_text` is length-preserving, so the `if text`
+                # check below means exactly what it did before.
+                text = for_display_text(self._turn.live)
+                generation = self._live_generation
                 # update(), not append(): append() computes its offsets
                 # before taking the widget lock, so overlapping un-awaited
                 # appends corrupt the document. A whole-text update is

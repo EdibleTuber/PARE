@@ -43,10 +43,16 @@ The loop as the model actually runs it lives in
 - **Repeat-guard** (`pare/repeat_guard.py`) — a no-progress floor. A tool call
   that repeats with the same result is short-circuited instead of spinning to
   the round cap.
-- **Operator-handback checkpoints** (`pare/handback.py`) — PARE ends its turn
-  with a question when it is stuck, or when it is about to commit to one of
-  several near-duplicate candidates. That turns a silent wrong commit into a
-  one-line correction.
+- **Operator-handback checkpoints** (`pare/handback.py`) — wherever PARE would
+  otherwise have to guess, it ends its turn with a question instead. That turns
+  a silent wrong commit into a one-line correction.
+
+  Stated as a property rather than a list of triggers on purpose: an earlier
+  version of this bullet named two of them, there are currently four, and the
+  two it left out — an unavailable worker, and a poll that keeps failing —
+  are the ones most likely to strand an operator who does not know a handback
+  is coming. A list of four would rot on the fifth; `pare/handback.py` and its
+  call sites in `pare/agent.py` are the enumeration.
 
 ## The capture store: context spent on what the model asks for
 

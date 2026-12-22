@@ -73,7 +73,7 @@ Beyond the base quickstart:
 - **A separate environment that has `mitmweb`** to run the daemon. The
   `pare-mitm-mcp` repo's own venv already does:
   ```bash
-  ~/Projects/pare-mitm-mcp/.venv/bin/mitmweb --version   # -> Mitmproxy: 12.x
+  /home/edible/Projects/pare-mitm-mcp/.venv/bin/mitmweb --version   # -> Mitmproxy: 12.x
   ```
 - **A device or emulator you can route through an HTTP(S) proxy** — a
   physical phone/tablet on the same LAN as the PARE host, or an emulator/AVD
@@ -95,7 +95,7 @@ binary itself, trying in order:
 2. alongside the running interpreter (mitmproxy installed in the same venv);
 3. `PATH`;
 4. the worker repo's own venv — for an editable install it finds
-   `~/Projects/pare-mitm-mcp/.venv/bin/mitmweb`.
+   `/home/edible/Projects/pare-mitm-mcp/.venv/bin/mitmweb`.
 
 Step 4 is what makes `/mitm up` work from PARE even though PARE's venv
 deliberately has no mitmproxy (see `--no-deps` above). The startup line tells
@@ -110,7 +110,7 @@ It's **idempotent** — running it again while the daemon is up just prints
 run the launcher directly if you want its stdout in front of you:
 
 ```bash
-~/Projects/PARE/.venv/bin/pare-mitm-daemon up
+/home/edible/Projects/PARE/.venv/bin/pare-mitm-daemon up
 ```
 
 > **One requirement:** `/mitm up` shells out to the `pare-mitm-daemon` console
@@ -204,7 +204,7 @@ CA-untrusting or pinned app produces, and it **must** show up as
 `tls-errors`, not as silence. Now check the tools see it (from PARE's venv):
 
 ```bash
-~/Projects/PARE/.venv/bin/python -c "
+/home/edible/Projects/PARE/.venv/bin/python -c "
 import asyncio, json
 from pare_mitm_mcp import tools
 print(json.loads(asyncio.run(tools.capture_health())))

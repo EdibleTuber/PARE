@@ -12,6 +12,9 @@ from agent_core.protocol.messages import ResponseMessage
 _NOT_FOUND = (
     "pare-mitm-daemon not found — install the worker into this venv: "
     "pip install -e ~/Projects/pare-mitm-mcp")
+# W15: this path has to exist on the operator's host, because the message is
+# read when the worker is missing. It changes whenever the checkouts move, and
+# tests/test_mitm_commands.py checks it.
 
 
 class DaemonNotFound(Exception):

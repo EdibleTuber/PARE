@@ -102,3 +102,99 @@ def test_the_workbench_is_ensured_once_not_on_every_beat():
         hb.beat(active_slug=None)
     assert c.workbenches == [HEARTBEAT_WORKBENCH]
     assert len(c.writes) == 5
+
+
+# --- W19: one slug for a daemon designed to serve several projects --------
+
+def test_the_beat_reports_every_live_project_not_just_the_last_one():
+    """W19. `active_slug` is derived from `last_db_path`, a plain instance
+    attribute assigned on EVERY resolution by EVERY channel -- so for a
+    daemon serving P1 and P2 the beat reports whichever had a turn most
+    recently, and an operator reading a status surface cannot tell "the
+    daemon serves P2" from "the daemon serves P1 and P2, and P2 went last".
+
+    The contrast is the diagnostic and it is fourteen lines away in the same
+    file: the per-turn store is deliberately a ContextVar "so concurrent
+    channels on the one daemon never see each other's store", while the
+    project IDENTITY -- which answers the same "whose turn is this"
+    question -- is deliberately global. One of those two models has to be
+    wrong for a multi-project daemon, and the capture-store module docstring
+    says multi-project is the designed-for case.
+
+    `active_slug` is KEPT and unchanged, because it is honestly named and
+    something may read it; the fix is the additive `active_slugs`.
+    """
+    c = _FakeClient()
+    Heartbeat(c, boot_id="b1").beat(active_slug="p2-1a2b3c4d",
+                                    active_slugs=["p1-aaaabbbb", "p2-1a2b3c4d"])
+
+    assert _payload(c)["active_slugs"] == ["p1-aaaabbbb", "p2-1a2b3c4d"]
+    # and the single field keeps its old meaning, unchanged
+    assert _payload(c)["active_slug"] == "p2-1a2b3c4d"
+
+
+def test_an_older_caller_still_gets_a_usable_active_slugs():
+    """The additive half must not become required, and absent it must
+    DEGRADE to the single slug rather than to an empty list -- so a reader
+    can always use `active_slugs` and never has to special-case the older
+    shape.
+
+    `beat` runs inside the worker sweep loop and its own docstring says it
+    never raises, because an exception there would take worker liveness down
+    with it, so a caller that has not been updated has to keep working.
+
+    CAUGHT BY MUTATION TESTING, TWICE. The first version asserted
+    `beat(...) is not None`, true of every implementation. The second tried
+    to string-match the rendered JSON and got the escaping wrong, so it also
+    passed against the mutant. This one parses the payload with the
+    `_payload` helper that was already in this file -- which is what both
+    earlier attempts should have used.
+    """
+    c = _FakeClient()
+    Heartbeat(c, boot_id="b1").beat(active_slug="solo-1a2b3c4d")
+
+    assert _payload(c)["active_slugs"] == ["solo-1a2b3c4d"], (
+        "active_slugs must degrade to the single slug, not to an empty list"
+    )
+
+
+def test_a_daemon_serving_nothing_reports_no_slugs():
+    """The other side of the degradation: `None` must not become `[None]`,
+    which a status surface would render as a project named "None". A daemon
+    serving no project is a real state -- it is why `_active_slug` returns
+    None at all."""
+    c = _FakeClient()
+    Heartbeat(c, boot_id="b1").beat(active_slug=None)
+
+    assert _payload(c)["active_slugs"] == []
+    assert _payload(c)["active_slug"] is None
+
+
+def test_beat_never_raises_even_for_a_malformed_active_slugs():
+    """`beat`'s docstring promises it never raises, and W19's own change
+    weakened that without noticing.
+
+    Before W19 the payload was built from literals and dict lookups, none of
+    which can raise, so the promise held even though the payload is
+    constructed OUTSIDE the `try`. W19 added `list(active_slugs)` there -- a
+    call that raises TypeError on a non-iterable -- so a bad argument now
+    escaped the guard entirely.
+
+    Found by re-reading the whole docstring while fixing W4, which is the
+    point of reading the block rather than the cited line: the false
+    sentence W4 was filed for and the hole W19 had just opened were four
+    lines apart.
+
+    Not reachable from `PareAgent._active_slugs`, which always returns a
+    list. Asserted anyway, because "never raises" is a contract the sweep
+    loop is written against and a contract is not conditional on its
+    current callers.
+    """
+    c = _FakeClient()
+    bar = Heartbeat(c, boot_id="b1")
+
+    assert bar.beat(active_slug="p-1a2b3c4d", active_slugs=5) is False, (
+        "a malformed active_slugs must be reported as a failed beat, not "
+        "raised at the sweep loop"
+    )
+    assert bar.last_error, "the failure was swallowed without a reason"
