@@ -24,7 +24,7 @@ from agent_core.workers.registry import WorkerRegistry
 from agent_core.workers.risk import RiskGate
 from agent_core.workers.tool_approval import ToolApprovalRegistry
 
-WORKERS_YAML = "/mnt/secondary/projects/PARE/workers.yaml"
+WORKERS_YAML = "/home/edible/Projects/PARE/workers.yaml"
 # Run-scoped, not a fixed path: AuditLog names its file by calendar date, so a
 # fixed directory accumulates rows across same-day reruns and step 10's
 # count-based checks (worker_loaded rows == 3) fail spuriously against

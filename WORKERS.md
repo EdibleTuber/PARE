@@ -72,7 +72,7 @@ Declaring a worker in `workers.yaml` is still the first step. A stdio worker
 ```yaml
 workers:
   static:
-    command: /mnt/secondary/projects/PARE/.venv/bin/pare-static-mcp   # absolute: this host's venv
+    command: /home/edible/Projects/PARE/.venv/bin/pare-static-mcp   # absolute: this host's venv
     transport: stdio
     risk_default: low          # FLOOR; per-tool wire tiers + operator pins can escalate
     autoload: true

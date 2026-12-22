@@ -46,7 +46,7 @@ lives in its own repo and is installed separately:
   network. See [`docs/frida-quickstart.md`](docs/frida-quickstart.md).
 
 `workers.yaml` launches the stdio workers by **absolute path**
-(`command: /mnt/secondary/projects/PARE/.venv/bin/...`). On any other checkout,
+(`command: /home/edible/Projects/PARE/.venv/bin/...`). On any other checkout,
 edit those `command:` lines to point at your venv, or the workers fail to
 start. PARE runs without any worker. You get the chat and the vault, and
 `/worker list` shows which workers failed to load and why.

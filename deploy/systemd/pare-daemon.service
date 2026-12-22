@@ -21,8 +21,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/mnt/secondary/projects/PARE
-ExecStart=/mnt/secondary/projects/PARE/.venv/bin/python -m pare
+WorkingDirectory=/home/edible/Projects/PARE
+ExecStart=/home/edible/Projects/PARE/.venv/bin/python -m pare
 
 # The workbench host. Deliberately the TAILNET address rather than 127.0.0.1,
 # even though ArcticBase runs on this same machine: publish_finding returns a
