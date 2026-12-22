@@ -1,4 +1,6 @@
 import json
+import os
+
 import pytest
 from pare.commands.mitm import Mitm
 
@@ -105,11 +107,14 @@ async def test_unknown_subcommand_yields_usage_and_makes_no_calls(monkeypatch):
 
 # --- W15: the install path handed to the operator ---------------------------
 
+@pytest.mark.skipif(
+    os.environ.get("GITHUB_ACTIONS") == "true",
+    reason="checks a path on the operator's host, which a CI runner does not have")
 def test_the_install_hint_points_at_a_directory_that_exists():
     """W15. `_NOT_FOUND` is yielded verbatim on the `/mitm up` path when the
     daemon executable is missing, so it is the one command an operator reads
-    at the exact moment nothing works. It named `~/Projects/pare-mitm-mcp`,
-    which does not exist on this host: a dead end at the worst moment.
+    at the exact moment nothing works. It has twice named a directory that a
+    checkout move had left behind.
 
     Asserts the PROPERTY -- whatever path the message carries must be a real
     directory with a pyproject.toml, so `pip install -e` on it can succeed --

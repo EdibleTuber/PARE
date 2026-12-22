@@ -21,7 +21,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/mnt/secondary/projects/PARE
+WorkingDirectory=/home/edible/Projects/PARE
 
 # The control socket gets NO access control of its own: the daemon binds it
 # with asyncio.start_unix_server and never chmods it, and _handle_connection
@@ -44,7 +44,7 @@ WorkingDirectory=/mnt/secondary/projects/PARE
 # and is not protected by this. Closing it for every start path needs the
 # chmod at bind time in agent_core, which is not PARE's to change.
 UMask=0077
-ExecStart=/mnt/secondary/projects/PARE/.venv/bin/python -m pare
+ExecStart=/home/edible/Projects/PARE/.venv/bin/python -m pare
 
 # The workbench host. Deliberately the TAILNET address rather than 127.0.0.1,
 # even though ArcticBase runs on this same machine: publish_finding returns a
