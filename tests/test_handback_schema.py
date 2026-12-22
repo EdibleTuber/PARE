@@ -5,7 +5,7 @@ NAME_SEARCH_TOOLS, POLL_TOOLS) that handle_chat matches against the model's
 `tc.name`. Those names are never derived from the real worker contracts —
 they're hand-typed strings that must stay in sync with:
 
-  - the worker's own tool name (e.g. `list_methods` on the static worker),
+  - the worker's own tool name (e.g. `list_methods` on the apk worker),
   - the `f"{worker.name}_{tool_name}"` prefix agent_core's tool_factory
     applies to every MCP-discovered tool (agent_core/workers/tool_factory.py),
   - the `cls` parameter name COMMIT_TOOLS' disambiguation check reads off
@@ -14,7 +14,7 @@ they're hand-typed strings that must stay in sync with:
 A worker-side rename, or forgetting the worker prefix when adding a new
 constant, silently disarms a trigger with no error — the tool call just never
 matches the set. These tests build the exact registered name for every tool
-declared by the static and frida contracts (no running worker needed — see
+declared by the apk and frida contracts (no running worker needed — see
 tests/test_risk_overrides_coverage.py for the same pattern against the frida
 contract) and assert every handback constant resolves against a *real* tool.
 """
@@ -28,19 +28,19 @@ _WORKERS_YAML = Path(__file__).resolve().parent.parent / "workers.yaml"
 
 
 def _registered_tool_specs() -> dict[str, object]:
-    """{registered_name: ToolSpec} for every tool the static + frida workers
+    """{registered_name: ToolSpec} for every tool the apk + frida workers
     declare, prefixed exactly as agent_core.workers.tool_factory prefixes
     real MCP-discovered tools (f"{worker.name}_{tool_name}")."""
     specs: dict[str, object] = {}
 
-    static = pytest.importorskip(
-        "pare_static_mcp.contract",
-        reason="pare-static-mcp not installed in this venv — install it "
-               "(pip install -e ~/Projects/pare-static-mcp) to run the "
-               "schema-drift guard against the real static contract.",
+    apk = pytest.importorskip(
+        "pare_apk_mcp.contract",
+        reason="pare-apk-mcp not installed in this venv — install it "
+               "(pip install -e ~/Projects/pare-apk-mcp) to run the "
+               "schema-drift guard against the real apk contract.",
     )
-    for spec in static.TOOL_SPECS:
-        specs[f"static_{spec.name}"] = spec
+    for spec in apk.TOOL_SPECS:
+        specs[f"apk_{spec.name}"] = spec
 
     frida = pytest.importorskip(
         "pare_frida_mcp.contract",

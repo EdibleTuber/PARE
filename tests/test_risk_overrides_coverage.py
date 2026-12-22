@@ -32,7 +32,7 @@ _WORKERS_YAML = Path(__file__).resolve().parent.parent / "workers.yaml"
 # worker name (workers.yaml key, and therefore the tool prefix) -> contract module
 _CONTRACT_MODULES = {
     "frida": "pare_frida_mcp.contract",
-    "static": "pare_static_mcp.contract",
+    "apk": "pare_apk_mcp.contract",
     "mitm": "pare_mitm_mcp.contract",
 }
 
@@ -83,7 +83,7 @@ def test_every_pin_matches_at_least_one_real_tool():
         )
     # `installed` being non-empty only means SOME contract package is
     # importable -- not that it owns any pin. A checkout where the only
-    # installed contract is one with no risk_overrides pins (e.g. `static`
+    # installed contract is one with no risk_overrides pins (e.g. `apk`
     # alone, with every real pin being frida_*/mitm_*) would otherwise leave
     # every pin "unchecked" and still exit green via the warning above. Zero
     # pins actually verified is the exact silently-no-protection failure mode

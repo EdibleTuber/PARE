@@ -10,18 +10,18 @@ from pare.repeat_guard import RepeatGuard
 
 def test_distinct_calls_are_never_flagged():
     g = RepeatGuard()
-    assert g.should_run("static_grep_smali", {"pattern": "A"}) is True
-    assert g.record("static_grep_smali", {"pattern": "A"}, "1 match") == "1 match"
-    assert g.should_run("static_grep_smali", {"pattern": "B"}) is True
+    assert g.should_run("apk_grep_smali", {"pattern": "A"}) is True
+    assert g.record("apk_grep_smali", {"pattern": "A"}, "1 match") == "1 match"
+    assert g.should_run("apk_grep_smali", {"pattern": "B"}) is True
     # different args → a fresh call, returned verbatim, no note
-    assert g.record("static_grep_smali", {"pattern": "B"}, "0 matches") == "0 matches"
+    assert g.record("apk_grep_smali", {"pattern": "B"}, "0 matches") == "0 matches"
 
 
 def test_identical_call_and_result_gets_a_soft_note():
     g = RepeatGuard(soft_after=1, hard_after=3)
-    g.record("static_grep_smali", {"pattern": "X"}, "0 matches")
+    g.record("apk_grep_smali", {"pattern": "X"}, "0 matches")
     # second identical (call, result) is the first repeat → note appended
-    annotated = g.record("static_grep_smali", {"pattern": "X"}, "0 matches")
+    annotated = g.record("apk_grep_smali", {"pattern": "X"}, "0 matches")
     assert annotated.startswith("0 matches")
     assert "repeat-guard" in annotated
     assert len(annotated) > len("0 matches")
@@ -30,11 +30,11 @@ def test_identical_call_and_result_gets_a_soft_note():
 def test_hard_limit_short_circuits_without_running():
     g = RepeatGuard(soft_after=1, hard_after=3)
     for _ in range(3):
-        assert g.should_run("static_grep_smali", {"pattern": "X"}) is True
-        g.record("static_grep_smali", {"pattern": "X"}, "0 matches")
+        assert g.should_run("apk_grep_smali", {"pattern": "X"}) is True
+        g.record("apk_grep_smali", {"pattern": "X"}, "0 matches")
     # count has reached hard_after → further identical calls must not execute
-    assert g.should_run("static_grep_smali", {"pattern": "X"}) is False
-    blocked = g.blocked("static_grep_smali", {"pattern": "X"})
+    assert g.should_run("apk_grep_smali", {"pattern": "X"}) is False
+    blocked = g.blocked("apk_grep_smali", {"pattern": "X"})
     assert "repeat-guard" in blocked
 
 
@@ -58,12 +58,12 @@ def test_call_count_trigger_blocks_wobbling_results():
     g = RepeatGuard(soft_after=1, hard_after=3, call_ceiling=5)
     wobble = ["0 matches", "1 match"]
     for i in range(5):
-        assert g.should_run("static_grep_smali", {"pattern": "X"}) is True
-        g.record("static_grep_smali", {"pattern": "X"}, wobble[i % 2])
+        assert g.should_run("apk_grep_smali", {"pattern": "X"}) is True
+        g.record("apk_grep_smali", {"pattern": "X"}, wobble[i % 2])
     # 5 identical calls issued this turn — no result-streak ever reached 3, but
     # the call-count ceiling fires anyway.
-    assert g.should_run("static_grep_smali", {"pattern": "X"}) is False
-    assert "5 times" in g.blocked("static_grep_smali", {"pattern": "X"})
+    assert g.should_run("apk_grep_smali", {"pattern": "X"}) is False
+    assert "5 times" in g.blocked("apk_grep_smali", {"pattern": "X"})
 
 
 def test_poll_under_ceiling_is_never_blocked():
@@ -88,10 +88,10 @@ def test_signature_is_argument_order_independent():
 def test_tripped_fires_once_per_signature():
     g = RepeatGuard(soft_after=1, hard_after=3, call_ceiling=5)
     for _ in range(3):
-        g.record("static_grep_smali", {"pattern": "X"}, "0 matches")
+        g.record("apk_grep_smali", {"pattern": "X"}, "0 matches")
     # now hard-blocked
-    assert g.should_run("static_grep_smali", {"pattern": "X"}) is False
-    assert g.tripped("static_grep_smali", {"pattern": "X"}) is True   # first time
-    assert g.tripped("static_grep_smali", {"pattern": "X"}) is False  # only once
+    assert g.should_run("apk_grep_smali", {"pattern": "X"}) is False
+    assert g.tripped("apk_grep_smali", {"pattern": "X"}) is True   # first time
+    assert g.tripped("apk_grep_smali", {"pattern": "X"}) is False  # only once
     # a different, non-blocked signature never trips
-    assert g.tripped("static_grep_smali", {"pattern": "Y"}) is False
+    assert g.tripped("apk_grep_smali", {"pattern": "Y"}) is False

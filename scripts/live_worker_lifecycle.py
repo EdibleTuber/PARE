@@ -1,7 +1,7 @@
 """Drive the real WorkerManager against a real production worker binary.
 
 Not a test — an execution. The suite exercises the lifecycle against a toy stub;
-this uses the installed `pare-static-mcp`, the same binary workers.yaml points at,
+this uses the installed `pare-apk-mcp`, the same binary workers.yaml points at,
 and asserts on real pids, a real MCP handshake, and real audit rows on disk.
 
 No inference server needed: the worker lifecycle never touches the model, so this
@@ -62,7 +62,7 @@ async def main():
     reg.add(WorkerSpec(name="ghost", transport="stdio", risk_default="medium",
                        command="/nonexistent/pare-ghost-mcp", autoload=False,
                        capability_tags=["synthetic"]))
-    spec = reg.get("static")
+    spec = reg.get("apk")
     print(f"target: {spec.command}  floor={spec.risk_default}  autoload={spec.autoload}\n")
 
     inner = MCPClientPool([])
@@ -82,50 +82,50 @@ async def main():
         print(f"       -> {str(exc)[:88]}")
 
     print("\n2. load the real worker")
-    res = await mgr.load("static")
+    res = await mgr.load("apk")
     ok &= check("ok", res.ok, True)
     ok &= check("tool_count", res.tool_count, 10)
-    pid = inner._owner_pid("static")
+    pid = inner._owner_pid("apk")
     ok &= check("subprocess alive", alive(pid), True)
     print(f"       pid={pid}")
-    ok &= check("tools in executor", sum(n.startswith("static_") for n in ex.names()), 10)
-    ok &= check("schemas exposed", sum(s["function"]["name"].startswith("static_")
+    ok &= check("tools in executor", sum(n.startswith("apk_") for n in ex.names()), 10)
+    ok &= check("schemas exposed", sum(s["function"]["name"].startswith("apk_")
                                        for s in ex.schemas()), 10)
-    print(f"       sample: {sorted(n for n in ex.names() if n.startswith('static_'))[:3]}")
+    print(f"       sample: {sorted(n for n in ex.names() if n.startswith('apk_'))[:3]}")
 
     print("\n3. wire tiers were recorded, and resolve through the gate")
-    tier = pool.resolve_effective("static", "load_apk")
-    ok &= check("static_load_apk effective tier", tier, "low")
-    ok &= check("unavailable_reason while loaded", mgr.unavailable_reason("static"), None)
+    tier = pool.resolve_effective("apk", "load")
+    ok &= check("apk_load effective tier", tier, "low")
+    ok &= check("unavailable_reason while loaded", mgr.unavailable_reason("apk"), None)
 
     print("\n4. status() reflects reality")
     st = {s.name: s for s in mgr.status()}
-    ok &= check("static loaded", st["static"].loaded, True)
+    ok &= check("apk loaded", st["apk"].loaded, True)
     ok &= check("ghost declared but not loaded", st["ghost"].loaded, False)
     ok &= check("ghost is manual-boot", st["ghost"].autoload, False)
 
     print("\n5. unload — tools go, process dies")
-    res = await mgr.unload("static")
+    res = await mgr.unload("apk")
     ok &= check("ok", res.ok, True)
     ok &= check("tools removed", res.tool_count, 10)
-    ok &= check("no static_ tools left", [n for n in ex.names() if n.startswith("static_")], [])
+    ok &= check("no apk_ tools left", [n for n in ex.names() if n.startswith("apk_")], [])
     for _ in range(50):
         if not alive(pid):
             break
         await asyncio.sleep(0.1)
     ok &= check("subprocess reaped", alive(pid), False)
-    ok &= check("unavailable_reason set", "not loaded" in (mgr.unavailable_reason("static") or ""), True)
+    ok &= check("unavailable_reason set", "not loaded" in (mgr.unavailable_reason("apk") or ""), True)
 
     print("\n6. the spec is gone, so a dispatch cannot resurrect the worker")
-    ok &= check("spec removed from pool", inner.spec("static"), None)
+    ok &= check("spec removed from pool", inner.spec("apk"), None)
 
     print("\n7. reload gives a genuinely fresh process")
-    await mgr.load("static")
-    pid2 = inner._owner_pid("static")
+    await mgr.load("apk")
+    pid2 = inner._owner_pid("apk")
     ok &= check("new pid differs", pid2 != pid, True)
     print(f"       pid {pid} -> {pid2}")
-    r = await mgr.reload("static")
-    pid3 = inner._owner_pid("static")
+    r = await mgr.reload("apk")
+    pid3 = inner._owner_pid("apk")
     ok &= check("reload ok", r.ok, True)
     ok &= check("reload respawned", pid3 not in (pid, pid2), True)
     print(f"       pid {pid2} -> {pid3}")
@@ -140,8 +140,8 @@ async def main():
 
     print("\n9. shutdown closes everything")
     await mgr.close_all()
-    ok &= check("static reaped", alive(pid3), False)
-    ok &= check("nothing connected", inner.is_connected("static"), False)
+    ok &= check("apk reaped", alive(pid3), False)
+    ok &= check("nothing connected", inner.is_connected("apk"), False)
 
     print("\n10. lifecycle rows landed in the audit log")
     import glob, json

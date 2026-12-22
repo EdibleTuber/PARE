@@ -135,7 +135,7 @@ async def test_repeat_guard_short_circuits_a_spinning_tool_call():
     rather than grinding on to the round cap. See test_spin_hands_back_wellformed
     for the well-formedness assertion on this same scenario."""
     agent = _make_agent(mode="on")
-    call = ToolCall(id="t1", name="static_grep_smali", arguments={"pattern": "X"})
+    call = ToolCall(id="t1", name="apk_grep_smali", arguments={"pattern": "X"})
     # Model keeps asking for the identical call forever; tool always returns "0 matches".
     agent.inference.complete = AsyncMock(return_value=CompletionResult(
         type="tool_calls", tool_calls=[call], usage=None))
@@ -214,7 +214,7 @@ async def test_spin_hands_back_wellformed():
     round cap — and the message list stays well-formed (every tool_calls id
     settled before the handback text is appended)."""
     agent = _make_agent(mode="on")
-    call = ToolCall(id="t1", name="static_grep_smali", arguments={"pattern": "X"})
+    call = ToolCall(id="t1", name="apk_grep_smali", arguments={"pattern": "X"})
     agent.inference.complete = AsyncMock(return_value=CompletionResult(
         type="tool_calls", tool_calls=[call], usage=None))
     agent.tool_executor.run = AsyncMock(return_value='{"rows": []}')
@@ -242,8 +242,8 @@ async def test_ambiguous_commit_not_dispatched():
     very first turn with no prior grep to disambiguate against.
     """
     agent = _make_agent(mode="off")
-    grep = ToolCall(id="g", name="static_grep_smali", arguments={"pattern": "OMTG_DATAST_001_SQLite"})
-    commit = ToolCall(id="c", name="static_decompile_method",
+    grep = ToolCall(id="g", name="apk_grep_smali", arguments={"pattern": "OMTG_DATAST_001_SQLite"})
+    commit = ToolCall(id="c", name="apk_decompile_method",
                       arguments={"cls": "sg.vp.owasp_mobile.OMTG_Android.OMTG_DATAST_001_SQLite_Encrypted"})
     agent.inference.stream = MagicMock(return_value=_Stream([[grep]]))
     agent.inference.complete = AsyncMock(side_effect=[
@@ -255,7 +255,7 @@ async def test_ambiguous_commit_not_dispatched():
     out = [m async for m in agent.handle_chat(_msg("hi"), ctx)]
 
     dispatched = [c.args[0] for c in agent.tool_executor.run.await_args_list]
-    assert "static_decompile_method" not in dispatched
+    assert "apk_decompile_method" not in dispatched
     assert isinstance(out[-1], ResponseMessage) and "Not_Encrypted" in out[-1].text
     msgs = ctx.conversation.get_messages_for_api(system_prompt="S")
     _assert_toolcalls_paired(msgs)
@@ -266,8 +266,8 @@ async def test_unambiguous_commit_runs():
     """A grep that surfaces exactly one candidate class is not ambiguous —
     committing to it must dispatch normally, no handback."""
     agent = _make_agent(mode="off")
-    grep = ToolCall(id="g", name="static_grep_smali", arguments={"pattern": "OMTG_DATAST_001_SQLite"})
-    commit = ToolCall(id="c", name="static_decompile_method",
+    grep = ToolCall(id="g", name="apk_grep_smali", arguments={"pattern": "OMTG_DATAST_001_SQLite"})
+    commit = ToolCall(id="c", name="apk_decompile_method",
                       arguments={"cls": "sg.vp.owasp_mobile.OMTG_Android.OMTG_DATAST_001_SQLite_Encrypted"})
     agent.inference.stream = MagicMock(return_value=_Stream([[grep]]))
     agent.inference.complete = AsyncMock(side_effect=[
@@ -280,7 +280,7 @@ async def test_unambiguous_commit_runs():
     out = [m async for m in agent.handle_chat(_msg("hi"), ctx)]
 
     dispatched = [c.args[0] for c in agent.tool_executor.run.await_args_list]
-    assert dispatched == ["static_grep_smali", "static_decompile_method"]
+    assert dispatched == ["apk_grep_smali", "apk_decompile_method"]
     assert isinstance(out[-1], ResponseMessage) and out[-1].text == "decompiled it"
     msgs = ctx.conversation.get_messages_for_api(system_prompt="S")
     _assert_toolcalls_paired(msgs)
@@ -299,9 +299,9 @@ async def test_answer_turn_resolves_without_second_handback():
     ctx = _ctx()
 
     # --- Turn 1: grep surfaces 2 near-duplicates; commit to one -> handback.
-    grep1 = ToolCall(id="g1", name="static_grep_smali",
+    grep1 = ToolCall(id="g1", name="apk_grep_smali",
                      arguments={"pattern": "OMTG_DATAST_001_SQLite"})
-    commit1 = ToolCall(id="c1", name="static_decompile_method",
+    commit1 = ToolCall(id="c1", name="apk_decompile_method",
                        arguments={"cls": "sg.vp.owasp_mobile.OMTG_Android.OMTG_DATAST_001_SQLite_Encrypted"})
     agent.inference.stream = MagicMock(return_value=_Stream([[grep1]]))
     agent.inference.complete = AsyncMock(side_effect=[
@@ -312,7 +312,7 @@ async def test_answer_turn_resolves_without_second_handback():
     out1 = [m async for m in agent.handle_chat(_msg("what handles storage?"), ctx)]
 
     dispatched1 = [c.args[0] for c in agent.tool_executor.run.await_args_list]
-    assert "static_decompile_method" not in dispatched1
+    assert "apk_decompile_method" not in dispatched1
     assert isinstance(out1[-1], ResponseMessage) and "Not_Encrypted" in out1[-1].text
     resolved_after_turn1 = agent._disambig_resolved[ctx.channel_id]
     assert len(resolved_after_turn1) == 1
@@ -324,9 +324,9 @@ async def test_answer_turn_resolves_without_second_handback():
     # model re-greps the same pattern (a new tool_call id, fresh per-turn
     # name_searches dict) and re-commits to a class from the now-resolved
     # group -> this time the commit must actually dispatch, no handback.
-    grep2 = ToolCall(id="g2", name="static_grep_smali",
+    grep2 = ToolCall(id="g2", name="apk_grep_smali",
                      arguments={"pattern": "OMTG_DATAST_001_SQLite"})
-    commit2 = ToolCall(id="c2", name="static_decompile_method",
+    commit2 = ToolCall(id="c2", name="apk_decompile_method",
                        arguments={"cls": "sg.vp.owasp_mobile.OMTG_Android.OMTG_DATAST_001_SQLite_Not_Encrypted"})
     agent.inference.stream = MagicMock(return_value=_Stream([[grep2]]))
     agent.inference.complete = AsyncMock(side_effect=[
@@ -338,8 +338,8 @@ async def test_answer_turn_resolves_without_second_handback():
     out2 = [m async for m in agent.handle_chat(_msg("the non-encrypted one"), ctx)]
 
     dispatched2 = [c.args[0] for c in agent.tool_executor.run.await_args_list]
-    assert dispatched2 == ["static_grep_smali", "static_decompile_method"]
-    agent.tool_executor.run.assert_any_await("static_decompile_method", commit2.arguments, ctx)
+    assert dispatched2 == ["apk_grep_smali", "apk_decompile_method"]
+    agent.tool_executor.run.assert_any_await("apk_decompile_method", commit2.arguments, ctx)
     assert isinstance(out2[-1], ResponseMessage)
     assert out2[-1].text == "Here's the Not_Encrypted decompile."
     # No second handback question was raised, and the resolved set didn't grow

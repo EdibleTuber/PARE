@@ -20,9 +20,9 @@ import tests.test_risk_overrides_coverage as trc
 
 
 def test_zero_validated_pins_fails_even_though_some_contract_is_installed(monkeypatch):
-    # Simulate a checkout where only `static` (which owns none of the real
+    # Simulate a checkout where only `apk` (which owns none of the real
     # risk_overrides pins -- they're all frida_*/mitm_*) is installed.
-    monkeypatch.setattr(trc, "_tool_targets", lambda: (set(), {"static"}))
+    monkeypatch.setattr(trc, "_tool_targets", lambda: (set(), {"apk"}))
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)

@@ -6,7 +6,7 @@ unattended. For the daemon's internals see [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 PARE reaches analysis tools through MCP workers declared in `workers.yaml`. Each entry maps to an `agent_core` `WorkerSpec`:
 
-- **Transport** — `streamable_http` (a worker reached over HTTP) or `stdio` (a worker PARE launches as a subprocess and talks to over stdin/stdout). The in-house workers are one repo each, and none is a PARE dependency. [`pare-static-mcp`](https://github.com/EdibleTuber/pare-static-mcp) and [`pare-mitm-mcp`](https://github.com/EdibleTuber/pare-mitm-mcp) run as stdio subprocesses on the PARE host. [`pare-frida-mcp`](https://github.com/EdibleTuber/pare-frida-mcp) runs on the machine the Android device is attached to, and [`pare-hardware-mcp`](https://github.com/EdibleTuber/pare-hardware-mcp) runs on the bench Pi. PARE reaches both of those over the tailnet, and both are declared `autoload: false`, so they connect on `/worker load`. (The legacy `apk_re_agents` Streamable-HTTP backend is superseded by `pare-static-mcp` and disabled in `workers.yaml`.)
+- **Transport** — `streamable_http` (a worker reached over HTTP) or `stdio` (a worker PARE launches as a subprocess and talks to over stdin/stdout). The in-house workers are one repo each, and none is a PARE dependency. [`pare-apk-mcp`](https://github.com/EdibleTuber/pare-apk-mcp) and [`pare-mitm-mcp`](https://github.com/EdibleTuber/pare-mitm-mcp) run as stdio subprocesses on the PARE host. [`pare-frida-mcp`](https://github.com/EdibleTuber/pare-frida-mcp) runs on the machine the Android device is attached to, and [`pare-hardware-mcp`](https://github.com/EdibleTuber/pare-hardware-mcp) runs on the bench Pi. PARE reaches both of those over the tailnet, and both are declared `autoload: false`, so they connect on `/worker load`. (The legacy `apk_re_agents` Streamable-HTTP backend is superseded by `pare-apk-mcp` and disabled in `workers.yaml`.)
 
   `workers.yaml` is the list; `/worker list` is what is actually loaded. Neither is restated here, because a count in prose is wrong the first time a worker is added.
 
@@ -67,12 +67,12 @@ the ability to act through it, not the record of what you already found.
 the daemon's life, that an operator has not declared there ahead of time with a
 `risk_default` — the floor tier every tool from that worker is gated at.
 Declaring a worker in `workers.yaml` is still the first step. A stdio worker
-(PARE launches the process) is the `static` entry:
+(PARE launches the process) is the `apk` entry:
 
 ```yaml
 workers:
-  static:
-    command: /home/edible/Projects/PARE/.venv/bin/pare-static-mcp   # absolute: this host's venv
+  apk:
+    command: /home/edible/Projects/PARE/.venv/bin/pare-apk-mcp   # absolute: this host's venv
     transport: stdio
     risk_default: low          # FLOOR; per-tool wire tiers + operator pins can escalate
     autoload: true
