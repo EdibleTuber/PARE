@@ -99,3 +99,7 @@ PARE is one of two agents on `agent_core` — PAL curates the research vault, PA
 reads it and drives RE workers. Active work and open threads are in
 [`docs/superpowers/`](docs/superpowers/); the most recent state of the physical
 bench is the newest `*-bench-state.md` there.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).
