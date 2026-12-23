@@ -3,7 +3,7 @@
 Not a test — an execution. `/worker` and `/health` are commands: they flow
 through handle_command, never handle_chat, so they never touch inference.
 This script starts the real `pare-daemon` (which autoloads the real
-frida/static/mitm workers over real stdio MCP handshakes, same as
+frida/apk/mitm workers over real stdio MCP handshakes, same as
 scripts/live_worker_lifecycle.py does at a lower level) and drives the real
 wire protocol against it with agent_core's own DaemonConnection helper — no
 inference server running, none needed.
@@ -81,13 +81,13 @@ async def run_checks(cfg) -> bool:
     conn = DaemonConnection(cfg.socket_path)
     await conn.connect()
     try:
-        print("1. /worker list shows frida/static/mitm loaded, hardware unloaded")
+        print("1. /worker list shows frida/apk/mitm loaded, hardware unloaded")
         r = await conn.command("worker", "list")
         print(r.text)
         lines = {ln.split()[0]: ln for ln in r.text.splitlines()
                  if ln.split() and ln.split()[0] in
-                 ("frida", "static", "mitm", "hardware")}
-        for name in ("frida", "static", "mitm"):
+                 ("frida", "apk", "mitm", "hardware")}
+        for name in ("frida", "apk", "mitm"):
             row = lines.get(name, "")
             ok &= check(f"{name} loaded", "loaded" in row, predicate=lambda v: v)
             ok &= check(f"{name} tool count nonzero", row.split()[2] if len(row.split()) > 2 else "",
@@ -95,27 +95,27 @@ async def run_checks(cfg) -> bool:
         ok &= check("hardware unloaded", "unloaded" in lines.get("hardware", ""),
                     predicate=lambda v: v)
         # Spec 9.1: "Tool counts are read live from status(), never
-        # hardcoded." Read static's live count here rather than baking in
-        # today's number, so an eleventh static tool doesn't fail this
+        # hardcoded." Read apk's live count here rather than baking in
+        # today's number, so an eleventh apk tool doesn't fail this
         # script spuriously (see sections 6 and 7 below, which check the
         # *relationship* -- same count back out -- against this).
-        static_tool_count = lines.get("static", "").split()[2:3]
-        static_tool_count = static_tool_count[0] if static_tool_count else None
-        ok &= check("captured static's live tool count", static_tool_count,
+        apk_tool_count = lines.get("apk", "").split()[2:3]
+        apk_tool_count = apk_tool_count[0] if apk_tool_count else None
+        ok &= check("captured apk's live tool count", apk_tool_count,
                     predicate=lambda v: v and v.isdigit())
 
         print("\n2. /health reports the same workers")
         r = await conn.command("health", "")
         print(r.text)
         health_line = next((ln for ln in r.text.splitlines() if ln.startswith("workers:")), "")
-        for name in ("frida", "static", "mitm"):
+        for name in ("frida", "apk", "mitm"):
             ok &= check(f"health mentions {name} loaded", f"{name}(" in health_line,
                         predicate=lambda v: v)
         ok &= check("health mentions hardware unloaded", "hardware" in health_line,
                     predicate=lambda v: v)
 
-        print("\n3. /worker unload static succeeds with the destruction warning")
-        r = await conn.command("worker", "unload static")
+        print("\n3. /worker unload apk succeeds with the destruction warning")
+        r = await conn.command("worker", "unload apk")
         print(r.text)
         ok &= check("mentions tools removed", "tools removed" in r.text,
                     predicate=lambda v: v)
@@ -123,13 +123,13 @@ async def run_checks(cfg) -> bool:
                     "attach" in r.text.lower() and "gone" in r.text.lower(),
                     predicate=lambda v: v)
 
-        print("\n4. /worker list now shows static unloaded")
+        print("\n4. /worker list now shows apk unloaded")
         r = await conn.command("worker", "list")
         print(r.text)
-        static_row = next((ln for ln in r.text.splitlines() if ln.split()[:1] == ["static"]), "")
-        ok &= check("static unloaded", "unloaded" in static_row, predicate=lambda v: v)
+        apk_row = next((ln for ln in r.text.splitlines() if ln.split()[:1] == ["apk"]), "")
+        ok &= check("apk unloaded", "unloaded" in apk_row, predicate=lambda v: v)
 
-        print("\n5. /devices (frida fast-path) still works — unloading static "
+        print("\n5. /devices (frida fast-path) still works — unloading apk "
               "did not disturb frida")
         r = await conn.command("devices", "")
         print(r.text)
@@ -153,37 +153,37 @@ async def run_checks(cfg) -> bool:
                     not any(p in lower for p in _FRIDA_FAILURE_PHRASES),
                     predicate=lambda v: v)
 
-        print("\n6. /worker load static restores it with the same tool count")
-        r = await conn.command("worker", "load static")
+        print("\n6. /worker load apk restores it with the same tool count")
+        r = await conn.command("worker", "load apk")
         print(r.text)
-        ok &= check(f"load reports {static_tool_count} tools",
-                    f"{static_tool_count} tools" in r.text if static_tool_count else False,
+        ok &= check(f"load reports {apk_tool_count} tools",
+                    f"{apk_tool_count} tools" in r.text if apk_tool_count else False,
                     predicate=lambda v: v)
         r = await conn.command("worker", "list")
-        static_row = next((ln for ln in r.text.splitlines() if ln.split()[:1] == ["static"]), "")
-        print(static_row)
-        ok &= check(f"static loaded again with {static_tool_count} tools",
-                    "loaded" in static_row and static_tool_count in static_row.split()
-                    if static_tool_count else False,
+        apk_row = next((ln for ln in r.text.splitlines() if ln.split()[:1] == ["apk"]), "")
+        print(apk_row)
+        ok &= check(f"apk loaded again with {apk_tool_count} tools",
+                    "loaded" in apk_row and apk_tool_count in apk_row.split()
+                    if apk_tool_count else False,
                     predicate=lambda v: v)
 
-        print("\n7. /worker reload static respawns the process, keeps the "
+        print("\n7. /worker reload apk respawns the process, keeps the "
               "same tool count, and comes back loaded")
-        r = await conn.command("worker", "reload static")
+        r = await conn.command("worker", "reload apk")
         print(r.text)
         # reload's reported tool_count comes from a fresh listTools() against
         # the newly-spawned process (WorkerManager._load_locked), so a match
         # here is itself proof the reconnect actually completed and is
         # live -- not just that /worker list still says "loaded".
-        ok &= check(f"reload reports the same tool count ({static_tool_count})",
-                    f"{static_tool_count} tools" in r.text if static_tool_count else False,
+        ok &= check(f"reload reports the same tool count ({apk_tool_count})",
+                    f"{apk_tool_count} tools" in r.text if apk_tool_count else False,
                     predicate=lambda v: v)
         r = await conn.command("worker", "list")
-        static_row = next((ln for ln in r.text.splitlines() if ln.split()[:1] == ["static"]), "")
-        print(static_row)
-        ok &= check("static loaded again after reload, same tool count",
-                    "loaded" in static_row and static_tool_count in static_row.split()
-                    if static_tool_count else False,
+        apk_row = next((ln for ln in r.text.splitlines() if ln.split()[:1] == ["apk"]), "")
+        print(apk_row)
+        ok &= check("apk loaded again after reload, same tool count",
+                    "loaded" in apk_row and apk_tool_count in apk_row.split()
+                    if apk_tool_count else False,
                     predicate=lambda v: v)
 
         print("\n8. /worker load hardware fails with spawn_failed, visible in /worker list")

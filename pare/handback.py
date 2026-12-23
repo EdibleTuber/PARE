@@ -13,8 +13,8 @@ _LTOKEN = re.compile(r"L[\w/$]+;")
 
 # Worker-prefixed tool names (agent_core prefixes by worker). Any new class-scoped
 # dig-in / instrumentation tool that could commit to the wrong class goes here.
-COMMIT_TOOLS = frozenset({"static_list_methods", "static_decompile_method", "frida_java_hook"})
-NAME_SEARCH_TOOLS = frozenset({"static_grep_smali"})
+COMMIT_TOOLS = frozenset({"apk_list_methods", "apk_decompile_method", "frida_java_hook"})
+NAME_SEARCH_TOOLS = frozenset({"apk_grep_smali"})
 POLL_TOOLS = frozenset({"frida_read_hook_events", "frida_list_sessions"})
 
 POLL_FAILURE_LIMIT = 3

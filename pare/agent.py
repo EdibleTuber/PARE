@@ -935,9 +935,10 @@ class PareAgent(Agent):
                         # is the only signal left for it. Without this gate the
                         # prefix false-attributes the declarative
                         # `static_analyze` (pare/tools/static_analyze.py) to a
-                        # worker named `static`, handing the turn back about a
-                        # tool that just executed fine (spec 8.2's namespace
-                        # overlap, made active).
+                        # worker named `static` — the name the apk worker used
+                        # to carry — handing the turn back about a tool that
+                        # just executed fine (spec 8.2's namespace overlap, made
+                        # active).
                         if mgr is not None and tc.name not in self.tool_executor:
                             owner = mgr.worker_of(tc.name)
                             why = mgr.unavailable_reason(owner) if owner else None

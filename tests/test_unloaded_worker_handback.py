@@ -121,7 +121,7 @@ async def test_every_tool_call_id_is_settled(monkeypatch):
 
 async def test_loaded_worker_is_unaffected(monkeypatch):
     """The trigger must not fire for a worker that is loaded."""
-    script = [[_Call("static_grep_smali")], [_Call("static_grep_smali")]]
+    script = [[_Call("apk_grep_smali")], [_Call("apk_grep_smali")]]
     agent = _agent(script)
     msgs, conv = await _drive(agent, monkeypatch)
     text = "\n".join(m.text for m in msgs if isinstance(m, ResponseMessage))

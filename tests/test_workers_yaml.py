@@ -51,7 +51,7 @@ def test_stdio_service_workers_autoload():
     landed 2026-09-20 (spec: 2026-09-20-bench-integration-design.md §5).
     """
     reg = _reg()
-    for name in ("static", "mitm"):
+    for name in ("apk", "mitm"):
         spec = reg.get(name)
         assert spec.transport == "stdio", (
             f"{name} is no longer stdio; if it moved to another machine, it "

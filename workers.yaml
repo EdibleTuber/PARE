@@ -68,16 +68,15 @@ workers:
     autoload: false        # REQUIRED — see below
     capability_tags: [mobile, dynamic, android, frida]
 
-  # In-house static-analysis worker (pare-static-mcp). Read-only APK tools
-  # (current count and names: `/worker tools static`), all wire tier low →
-  # auto-execute + audited, none gated. Tools surface to the
-  # model as static_* (agent_core prefixes by worker name). Requires the worker
-  # installed into this venv: `pip install -e
-  # ~/Projects/pare-static-mcp`, plus an
+  # In-house APK worker (pare-apk-mcp). Static analysis of the APK file, through
+  # read-only tools (current count and names: `/worker tools apk`), all wire tier
+  # low → auto-execute + audited, none gated. Tools surface to the
+  # model as apk_* (agent_core prefixes by worker name). Requires the worker
+  # installed into this venv: `pip install -e ~/Projects/pare-apk-mcp`, plus an
   # external jadx binary on PATH (or JADX_PATH) for the Java decompile path (the
   # smali path works without jadx). See docs/superpowers/ for the design + plan.
-  static:
-    command: /home/edible/Projects/PARE/.venv/bin/pare-static-mcp
+  apk:
+    command: /home/edible/Projects/PARE/.venv/bin/pare-apk-mcp
     transport: stdio
     risk_default: low
     autoload: true
@@ -107,7 +106,7 @@ workers:
   # the answer lives in `risk_overrides` below, where it can be read off the
   # patterns directly.
   #
-  # `autoload: true` below, so the daemon loads it at startup -- like static,
+  # `autoload: true` below, so the daemon loads it at startup -- like apk,
   # but NOT like frida, which this comment used to claim: frida and hardware
   # are both `autoload: false` and the operator loads them deliberately. (The
   # word the old sentence used, "mounted", is not a concept anywhere in the

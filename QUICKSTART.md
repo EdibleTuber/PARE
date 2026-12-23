@@ -37,7 +37,7 @@ python -m venv .venv
 This installs PARE and `agent_core`. **The workers are not dependencies.** Each
 lives in its own repo and is installed separately:
 
-- [`pare-static-mcp`](https://github.com/EdibleTuber/pare-static-mcp) and
+- [`pare-apk-mcp`](https://github.com/EdibleTuber/pare-apk-mcp) and
   [`pare-mitm-mcp`](https://github.com/EdibleTuber/pare-mitm-mcp) install into
   this venv (`pip install -e <checkout>`; mitm also needs `--no-deps`, see
   [`docs/mitm-quickstart.md`](docs/mitm-quickstart.md)).
@@ -168,7 +168,7 @@ not have (see the `--no-deps` note in
 python -m venv .venv-test
 .venv-test/bin/pip install -e ".[dev]" \
   "pare-frida-mcp @ git+https://github.com/EdibleTuber/pare-frida-mcp.git" \
-  "pare-static-mcp @ git+https://github.com/EdibleTuber/pare-static-mcp.git" \
+  "pare-apk-mcp @ git+https://github.com/EdibleTuber/pare-apk-mcp.git" \
   "pare-mitm-mcp @ git+https://github.com/EdibleTuber/pare-mitm-mcp.git"
 .venv-test/bin/pytest tests/ -q
 ```

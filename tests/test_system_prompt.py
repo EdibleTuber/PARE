@@ -118,7 +118,7 @@ def test_preserves_approval_gate_line():
 # The live-TUI transcript failure this section pins: the model told the
 # operator to type `/hardware_list_devices` and to "run /worker load
 # hardware". The first half was a fabrication — `hardware_*` are worker
-# tools the MODEL calls (like `frida_*`/`static_*`), never slash commands an
+# tools the MODEL calls (like `frida_*`/`apk_*`), never slash commands an
 # operator types; there is no `/hardware_*` command. The second half was a
 # real PARE built-in (`/worker load hardware`) the operator DOES type, to
 # load a worker that is not present at boot. The prompt must draw that line.

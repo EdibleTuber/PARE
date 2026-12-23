@@ -99,7 +99,7 @@ def test_health_carries_what_worker_list_had_and_health_did_not():
         _status("frida", transport="streamable_http",
                 endpoint="http://100.64.0.7:9101/mcp", reachable=False,
                 last_error="unreachable at http://100.64.0.7:9101/mcp: TimeoutError"),
-        _status("static", reachable=None),
+        _status("apk", reachable=None),
     ]))
     assert "LOADED but UNREACHABLE" in lines
     assert "100.64.0.7:9101" in lines, "must name the host"
@@ -110,7 +110,7 @@ def test_health_carries_what_worker_list_had_and_health_did_not():
 def test_health_does_not_claim_a_liveness_observation_it_never_made():
     """stdio workers are never probed, so `reachable` is None. Printing
     'reachable' there would be an assertion nobody checked."""
-    lines = "\n".join(_worker_lines([_status("static", reachable=None)]))
+    lines = "\n".join(_worker_lines([_status("apk", reachable=None)]))
     assert "reachable" not in lines
 
 
