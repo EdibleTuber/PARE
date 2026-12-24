@@ -258,7 +258,7 @@ async def test_a_landed_descriptor_is_published_exactly_once(tmp_path,
     # The stored descriptor must not have grown publication keys in place.
     assert "retrieval" not in DESCRIPTOR
     # And the turn completes normally, its pairing intact.
-    assert out[-1].text == "final answer"
+    assert out[-1].text.startswith("final answer\n\nTools run: ")
     assert ctx.artifact_descriptor is None
     _assert_toolcalls_paired(
         ctx.conversation.get_messages_for_api(system_prompt="S"))
@@ -287,7 +287,7 @@ async def test_the_descriptor_is_consumed_not_copied(tmp_path, monkeypatch):
     assert made[0].publish_calls and len(made[0].publish_calls) == 1
     assert ctx.artifact_descriptor is None
     assert not any(isinstance(m, ErrorMessage) for m in out)
-    assert out[-1].text == "final answer"
+    assert out[-1].text.startswith("final answer\n\nTools run: ")
 
 
 # --- the gate --------------------------------------------------------------------
@@ -313,7 +313,7 @@ async def test_an_unset_workbench_url_constructs_no_client_and_says_nothing(
     assert not any(isinstance(m, ErrorMessage) for m in out)
     for text in _notices(out):
         assert "descriptor" not in text.lower()
-    assert out[-1].text == "final answer"
+    assert out[-1].text.startswith("final answer\n\nTools run: ")
 
 
 @pytest.mark.asyncio
@@ -334,7 +334,7 @@ async def test_publish_without_a_project_slug_is_reported_not_raised(
     assert any("descriptor" in t.lower() and "slug" in t.lower()
                for t in _notices(out))
     assert ctx.artifact_descriptor is None
-    assert out[-1].text == "final answer"
+    assert out[-1].text.startswith("final answer\n\nTools run: ")
 
 
 # --- failure is reported into the chat, never raised -------------------------------
@@ -359,7 +359,7 @@ async def test_a_failed_ensure_is_reported_into_the_chat(tmp_path,
 
     failure = "ArcticBaseError: ArcticBase did not answer"
     assert any(failure in t for t in _notices(out))
-    assert out[-1].text == "final answer"
+    assert out[-1].text.startswith("final answer\n\nTools run: ")
     assert ctx.artifact_descriptor is None
     msgs = ctx.conversation.get_messages_for_api(system_prompt="S")
     assert any(m["role"] == "assistant" and failure in (m.get("content") or "")
@@ -388,7 +388,7 @@ async def test_an_oserror_from_the_publish_is_caught_too(tmp_path, monkeypatch):
 
     failure = "OSError: read-only filesystem"
     assert any(failure in t for t in _notices(out))
-    assert out[-1].text == "final answer"
+    assert out[-1].text.startswith("final answer\n\nTools run: ")
     assert ctx.artifact_descriptor is None
     msgs = ctx.conversation.get_messages_for_api(system_prompt="S")
     assert any(m["role"] == "assistant" and failure in (m.get("content") or "")
@@ -435,7 +435,7 @@ async def test_a_multi_call_round_keeps_the_notice_after_all_results(
     failure = "ArcticBaseError: ArcticBase did not answer"
     assert any(failure in t for t in _notices(out))
     assert not any(isinstance(m, ErrorMessage) for m in out)
-    assert out[-1].text == "final answer"
+    assert out[-1].text.startswith("final answer\n\nTools run: ")
     assert ctx.artifact_descriptor is None
 
     msgs = ctx.conversation.get_messages_for_api(system_prompt="S")
@@ -519,7 +519,7 @@ async def test_a_handback_still_reports_a_failed_publish(tmp_path, monkeypatch):
                       and "stuck" in m.text)
     assert notice_at < question_at, "the notice must precede the question"
     assert "stuck" in out[-1].text
-    assert out[-1].text != "final answer"
+    assert "final answer" not in out[-1].text
     assert ctx.artifact_descriptor is None
 
     msgs = ctx.conversation.get_messages_for_api(system_prompt="S")
@@ -664,7 +664,7 @@ async def test_the_pasted_retrieval_line_cannot_execute_a_worker_s_payload(
 
     out = await _collect(agent, ctx)
 
-    assert out[-1].text == "final answer"
+    assert out[-1].text.startswith("final answer\n\nTools run: ")
     _, _, content = made[0].publish_calls[0]
     line = content["retrieval"]
 

@@ -77,8 +77,8 @@ async def test_streaming_text_turn():
 
     out = [m async for m in agent.handle_chat(msg, ctx)]
 
-    assert [type(m) for m in out] == [StreamChunkMessage, StreamChunkMessage, ResponseMessage]
-    assert out[-1].text == "Hello world"
+    assert [type(m) for m in out] == [StreamChunkMessage] * 3 + [ResponseMessage]
+    assert out[-1].text == "Hello world\n\nTools run: none"
     assert agent.last_usage["test"] is usage
 
 
@@ -97,7 +97,7 @@ async def test_tool_round_then_text():
 
     assert [type(m) for m in out] == [ToolProgressMessage, ResponseMessage]
     assert out[0].tool == "search_vault"
-    assert out[1].text == "final answer"
+    assert out[1].text == "final answer\n\nTools run: search_vault"
     agent.tool_executor.run.assert_awaited_once_with("search_vault", {"query": "x"}, ctx)
 
 
@@ -281,7 +281,7 @@ async def test_unambiguous_commit_runs():
 
     dispatched = [c.args[0] for c in agent.tool_executor.run.await_args_list]
     assert dispatched == ["apk_grep_smali", "apk_decompile_method"]
-    assert isinstance(out[-1], ResponseMessage) and out[-1].text == "decompiled it"
+    assert isinstance(out[-1], ResponseMessage) and out[-1].text.startswith("decompiled it\n\nTools run: ")
     msgs = ctx.conversation.get_messages_for_api(system_prompt="S")
     _assert_toolcalls_paired(msgs)
 
@@ -341,7 +341,8 @@ async def test_answer_turn_resolves_without_second_handback():
     assert dispatched2 == ["apk_grep_smali", "apk_decompile_method"]
     agent.tool_executor.run.assert_any_await("apk_decompile_method", commit2.arguments, ctx)
     assert isinstance(out2[-1], ResponseMessage)
-    assert out2[-1].text == "Here's the Not_Encrypted decompile."
+    assert out2[-1].text.startswith(
+        "Here's the Not_Encrypted decompile.\n\nTools run: ")
     # No second handback question was raised, and the resolved set didn't grow
     # (same group, not re-recorded).
     assert len(agent._disambig_resolved[ctx.channel_id]) == 1

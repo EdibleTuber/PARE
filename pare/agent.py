@@ -68,6 +68,7 @@ from pare.handback import (
 )
 from agent_core.boundary import generate_guid, wrap_untrusted
 from pare.repeat_guard import RepeatGuard
+from pare.tool_log import ToolLog
 from pare.arcticbase import ArcticBaseClient, ArcticBaseError
 from pare.heartbeat import (BEAT_INTERVAL_SECONDS, Heartbeat)
 from pare.tools import PublishFinding, ReadVaultDoc, StaticAnalyze
@@ -805,6 +806,9 @@ class PareAgent(Agent):
             # MAX_TOOL_ROUNDS stays only as a coarse final backstop — with the
             # guard doing the real stopping, hitting it should be rare.
             guard = RepeatGuard()
+            # What really ran this turn; every answer below carries its line.
+            # Shown to the operator only, never added to `conv`.
+            tool_log = ToolLog()
             # Spec 4.10.1: every worker tool result rendered into LLM
             # context is wrapped in <untrusted-content id="{guid}">. The
             # primitive has shipped in agent_core.boundary since v1.2.0 and
@@ -838,7 +842,7 @@ class PareAgent(Agent):
                     self.record_usage(ctx.channel_id, completion.usage)
                     if completion.type == "text":
                         conv.add_assistant(completion.content or "")
-                        yield ResponseMessage(text=completion.content or "",
+                        yield ResponseMessage(text=tool_log.under(completion.content or ""),
                                               reasoning=completion.reasoning or "")
                         return
                     tool_calls = completion.tool_calls
@@ -857,8 +861,13 @@ class PareAgent(Agent):
                         yield StreamChunkMessage(token=item)
                         full.append(item)
                     if tool_calls is None:
-                        conv.add_assistant("".join(full))
-                        yield ResponseMessage(text="".join(full))
+                        answer = "".join(full)
+                        conv.add_assistant(answer)
+                        # Streamed as well: both clients drop the closing
+                        # ResponseMessage only when it equals the stream.
+                        shown = tool_log.under(answer)
+                        yield StreamChunkMessage(token=shown[len(answer):])
+                        yield ResponseMessage(text=shown)
                         return
 
                 # Operator-handback checkpoints (see docs/superpowers/specs/
@@ -911,7 +920,7 @@ class PareAgent(Agent):
                         flushed.append(ResponseMessage(text=failure))
                     round_failures.clear()
                     conv.add_assistant(question)
-                    flushed.append(ResponseMessage(text=question))
+                    flushed.append(ResponseMessage(text=tool_log.under(question)))
                     return flushed
 
                 for _round in range(MAX_TOOL_ROUNDS):
@@ -1017,6 +1026,7 @@ class PareAgent(Agent):
                             # one line they need to tell a dead host from a
                             # quiet one.
                             raw_result = result
+                            tool_log.record(tc.name, raw_result)
                             # The trust boundary goes around the TOOL's
                             # output only. `record_parts` hands back PARE's
                             # own no-progress note separately so it lands
@@ -1114,14 +1124,14 @@ class PareAgent(Agent):
                     self.record_usage(ctx.channel_id, completion.usage)
                     if completion.type == "text":
                         conv.add_assistant(completion.content or "")
-                        yield ResponseMessage(text=completion.content or "",
+                        yield ResponseMessage(text=tool_log.under(completion.content or ""),
                                               reasoning=completion.reasoning or "")
                         return
                     tool_calls = completion.tool_calls
 
                 cap = "Reached the tool-call limit for this turn. Here's what I have so far."
                 conv.add_assistant(cap)
-                yield ResponseMessage(text=cap)
+                yield ResponseMessage(text=tool_log.under(cap))
             except Exception as exc:
                 logger.exception("Chat error: %s", exc)
                 yield ErrorMessage(error=f"Chat error: {exc}")
