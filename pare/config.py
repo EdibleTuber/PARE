@@ -26,8 +26,11 @@ class PAREConfig(BaseConfig):
     # answers 409. Was gemma-4-26b-a4b until 2026-10-04, when the slot moved to
     # Qwen3.6-35B-A3B (gemma made tool errors in every run of an opencode
     # editing benchmark where Qwen3.6 made none; PARE's own loop was not
-    # re-benchmarked). Env-overridable via PARE_MODEL.
-    model: str = "Qwen3.6-35B-A3B-UD-IQ4_NL_XL"
+    # re-benchmarked). Nemotron Cascade 2 since 2026-12-23: Qwen3.6 moved to the
+    # main slot as opencode's editor, and Nemotron won the P40 benchmark for
+    # agent work (8-agent replay 375 s against 512 s). PARE's own loop was not
+    # benchmarked on it. Env-overridable via PARE_MODEL.
+    model: str = "nvidia_Nemotron-Cascade-2-30B-A3B-IQ4_XS"
 
     apk_re_agents_url: str = "http://127.0.0.1:8000"
     # Advertise static_analyze (the apk_re_agents coordinator) only when that
