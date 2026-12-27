@@ -267,7 +267,9 @@ class PareAgent(Agent):
             xdg_state=Path(os.environ.get("XDG_STATE_HOME",
                                           str(Path.home() / ".local" / "state"))) / "pare",
         )
-        inline_budget = int(self.config.context_window_tokens / self.config.history_depth * 3.5)
+        # One tool result may take 1/50 of the context window inline, at about
+        # 3.5 bytes per token. Larger ones go to the capture store.
+        inline_budget = int(self.config.context_window_tokens / 50 * 3.5)
         self._capture_layer = CaptureLayer(
             inline_budget=inline_budget, launch_ts=self._launch_ts,
             store_provider=lambda: self.capture_store,
