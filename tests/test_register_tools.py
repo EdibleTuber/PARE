@@ -135,3 +135,16 @@ def test_publish_finding_is_registered_only_when_a_workbench_host_is_configured(
     agent = _agent(tmp_path, arcticbase_url=url)
     classes = agent.register_tools()
     assert (PublishFinding in classes) is bool(url)
+
+
+def test_inline_budget_follows_the_context_window_not_history_depth(tmp_path):
+    """history_depth does not bound the window once compaction is wired, so a
+    different value must not change how much of a tool result is shown inline."""
+    def budget(**kw):
+        agent = _agent(tmp_path, **kw)
+        agent.setup()
+        return agent._capture_layer._budget
+
+    assert budget(context_window_tokens=118_784) == 8314
+    assert budget(context_window_tokens=118_784, history_depth=400) == 8314
+    assert budget(context_window_tokens=32_768) == 2293

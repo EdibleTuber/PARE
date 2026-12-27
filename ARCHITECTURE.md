@@ -150,7 +150,7 @@ flowchart LR
   than the inline budget is replaced by a stub from `build_stub`. The stub is
   JSON, capped at 512 bytes, with a `read_capture(ref=…)` hint. Errors are
   never stubbed, because the model has to see them. PARE works out the budget
-  in `PareAgent.setup` as `context_window_tokens / history_depth * 3.5` bytes,
+  in `PareAgent.setup` as `context_window_tokens / 50 * 3.5` bytes,
   so it shrinks or grows with the context window.
 - **Rows come from the result's shape.** `infer_rows` turns a list into one row
   per element. It also unwraps a worker envelope such as
