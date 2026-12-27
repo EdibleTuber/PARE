@@ -132,7 +132,8 @@ def _make_agent(url="http://127.0.0.1:59999"):
     agent._capture_stores.resolve.return_value = CaptureStore.open_memory()
     agent._disambig_resolved = {}
     agent.worker_manager = None
-    agent.config = SimpleNamespace(project_marker=".pare", arcticbase_url=url)
+    agent.config = SimpleNamespace(project_marker=".pare", arcticbase_url=url,
+                                   max_response_tokens=4096)
     return agent
 
 
