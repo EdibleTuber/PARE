@@ -33,7 +33,7 @@ def _make_agent(mode="off"):
     agent.worker_manager = None
     # The framework populates config in run_daemon; handle_chat's slug stamp
     # reads project_marker.
-    agent.config = SimpleNamespace(project_marker=".pare")
+    agent.config = SimpleNamespace(project_marker=".pare", max_response_tokens=4096)
     return agent
 
 
@@ -486,7 +486,7 @@ async def test_d47_custom_marker_resolves(tmp_path):
     """D47: config.project_marker='.projx' -> the stamp resolves via the
     custom marker dir, not .pare."""
     agent = _make_agent(mode="off")
-    agent.config = SimpleNamespace(project_marker=".projx")
+    agent.config = SimpleNamespace(project_marker=".projx", max_response_tokens=4096)
     _text_turn(agent)
     slug = "projx-slug-0001"
     marker = tmp_path / ".projx"
@@ -652,3 +652,23 @@ async def test_injection_does_not_merge_two_genuinely_different_calls():
 
     assert sorted(seen) == [5, 5, 9, 9], (
         f"the two distinct calls were not kept distinct: {seen}")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["on", "auto"])
+async def test_the_configured_reply_limit_reaches_every_model_call(mode):
+    """PARE_MAX_RESPONSE_TOKENS, on the turn's first call and on the call after
+    a tool result."""
+    agent = _make_agent(mode=mode)
+    agent.config.max_response_tokens = 10000
+    agent.tool_executor.run = AsyncMock(return_value="result")
+    call = [ToolCall(id="1", name="read_file", arguments={})]
+    first = CompletionResult(type="tool_calls", tool_calls=call)
+    last = CompletionResult(type="text", content="done")
+    agent.inference.stream = MagicMock(return_value=_Stream([call]))
+    agent.inference.complete = AsyncMock(
+        side_effect=[first, last] if mode == "on" else [last])
+    async for _ in agent.handle_chat(SimpleNamespace(text="hi"), _ctx()):
+        pass
+    calls = agent.inference.stream.call_args_list + agent.inference.complete.call_args_list
+    assert [c.kwargs["max_tokens"] for c in calls] == [10000, 10000]

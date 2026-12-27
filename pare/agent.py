@@ -798,7 +798,7 @@ class PareAgent(Agent):
 
             conv = ctx.conversation
             conv.add_user(msg.text)
-            mode = self.decide_mode(conv)            # "on" | "off" (never "auto")
+            mode = self.decide_mode(conv)            # "on" | "off" | "auto"
             messages = conv.get_messages_for_api(system_prompt=self.system_prompt(ctx))
             schemas = self.tool_executor.schemas()
             # Smart no-progress stop: a fresh guard per turn catches verbatim
@@ -832,13 +832,15 @@ class PareAgent(Agent):
             # one tool with no backstop at all when its link degrades.
             poll_failures: dict[str, int] = {}
             MAX_TOOL_ROUNDS = 50
-            MAX_TOKENS = 4096                        # runaway-loop stopgap (matches PAL)
+            # Per model call. Thinking counts against it, so a limit that is too
+            # low can end a reply before any of the answer is written.
+            max_tokens = self.config.max_response_tokens
 
             try:
                 tool_calls = None
                 if mode == "on":
                     completion = await self.inference.complete(
-                        messages, tools=schemas, reasoning=mode, max_tokens=MAX_TOKENS)
+                        messages, tools=schemas, reasoning=mode, max_tokens=max_tokens)
                     self.record_usage(ctx.channel_id, completion.usage)
                     if completion.type == "text":
                         conv.add_assistant(completion.content or "")
@@ -849,7 +851,7 @@ class PareAgent(Agent):
                 else:
                     full: list[str] = []
                     async for item in self.inference.stream(
-                        messages, tools=schemas, reasoning=mode, max_tokens=MAX_TOKENS):
+                        messages, tools=schemas, reasoning=mode, max_tokens=max_tokens):
                         if isinstance(item, list):
                             tool_calls = item
                             break  # NOTE: usage for this streamed segment is not recorded
@@ -1120,7 +1122,7 @@ class PareAgent(Agent):
                         yield ResponseMessage(text=failure)
                     messages = conv.get_messages_for_api(system_prompt=self.system_prompt(ctx))
                     completion = await self.inference.complete(
-                        messages, tools=schemas, reasoning=mode, max_tokens=MAX_TOKENS)
+                        messages, tools=schemas, reasoning=mode, max_tokens=max_tokens)
                     self.record_usage(ctx.channel_id, completion.usage)
                     if completion.type == "text":
                         conv.add_assistant(completion.content or "")

@@ -60,7 +60,7 @@ def _agent():
     agent._capture_stores.last_db_is_project = False
     agent._disambig_resolved = {}
     agent.worker_manager = None
-    agent.config = SimpleNamespace(project_marker=".pare")
+    agent.config = SimpleNamespace(project_marker=".pare", max_response_tokens=4096)
     return agent
 
 
