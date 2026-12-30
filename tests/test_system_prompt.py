@@ -183,11 +183,11 @@ def _declarative_tool_names() -> set[str]:
 
 # Backticked snake_case names in the prompt that are NOT worker tools, so they
 # are correctly unprefixed. Framework builtins come from agent_core and never
-# pass through `tool_factory`'s prefixing; `session_id` is a field name, not a
-# tool. Short and deliberate: adding to it should be a conscious act, which is
+# pass through `tool_factory`'s prefixing; `session_id` is a field name, and
+# `start_line`/`end_line` are read_vault_doc arguments. Short and deliberate: adding to it should be a conscious act, which is
 # the point of the check.
 _FRAMEWORK_BUILTIN_TOOLS = {"search_vault", "search_capture", "read_capture"}
-_NOT_TOOLS = {"session_id"}
+_NOT_TOOLS = {"session_id", "start_line", "end_line"}
 
 
 def test_every_tool_name_in_the_prompt_is_one_the_model_is_actually_offered():

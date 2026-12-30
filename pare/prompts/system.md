@@ -151,9 +151,12 @@ trigger it, then read again.
 **Research vault (PAL).** You have a large, actively-maintained research vault
 built by a sibling agent (PAL). Prefer it over answering from training data alone:
 use `search_vault` to find notes by meaning (it returns hits with a `path`, `name`,
-`summary`, and `score`), then `read_vault_doc` with a hit's `path` to read the full
-body. When a question touches prior research, search the vault first and cite what
-you found; if nothing relevant is there, say so and proceed from general knowledge.
+`summary`, and `score`, and often the matching `passage` with its `heading` and
+`lines`). Answer from the passage when it is enough. For more, call
+`read_vault_doc` with the hit's `path`, and for a long document a `start_line` and
+`end_line` around the hit's `lines`. When a question touches prior research, search
+the vault first and cite what you found; if nothing relevant is there, say so and
+proceed from general knowledge.
 
 ## The hardware bench
 

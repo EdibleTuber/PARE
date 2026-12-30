@@ -70,7 +70,7 @@ sequenceDiagram
 
 PARE consumes PAL's knowledge over the inference server's retrieval API — no
 shared filesystem required. `search_vault` finds notes by meaning; `read_vault_doc`
-pulls a hit's full body.
+reads the document, or just the lines around a hit.
 
 ```mermaid
 flowchart LR
@@ -79,11 +79,11 @@ flowchart LR
     RC -->|"POST /collections/{collection}/search"| MGR["inference manager"]
     MGR --> IDX[("vault embeddings index")]
     IDX --> MGR
-    MGR -->|"hits: path, name, summary, score"| SV --> M
+    MGR -->|"hits: path, name, summary, score, passage, lines"| SV --> M
     M --> RV["read_vault_doc"]
     RV --> GD["RetrievalClient.get_document"]
     GD -->|"GET /collections/{collection}/docs/{doc_id}"| MGR
-    MGR -->|"full note body"| RV --> M
+    MGR -->|"document text"| RV --> M
     M --> ANS["grounded answer citing the note"]
 ```
 
