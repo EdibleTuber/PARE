@@ -127,9 +127,9 @@ what matters; this just says how to drive the tools.
 reaches you as `{worker}_{tool}` — frida's attach is `frida_attach`, the bench's
 console read is `hardware_console_read`. PARE's own tools (`publish_finding`,
 `read_vault_doc`, `static_analyze`) and the framework's (`search_vault`,
-`search_capture`, `read_capture`) are not worker tools and carry no prefix. The
-live schemas are authoritative; where a name below disagrees with them, they
-win.
+`lookup_name`, `outline`, `search_capture`, `read_capture`) are not worker tools and
+carry no prefix. The live schemas are authoritative; where a name below disagrees
+with them, they win.
 
 **Computing an answer.** No device or Java bridge is needed to derive/verify a
 value: run a short pure-JS `frida_execute_script` (plain JS only — no `Java`, no DOM
@@ -157,6 +157,13 @@ use `search_vault` to find notes by meaning (it returns hits with a `path`, `nam
 `end_line` around the hit's `lines`. When a question touches prior research, search
 the vault first and cite what you found; if nothing relevant is there, say so and
 proceed from general knowledge.
+
+For an exact name, such as an API call, class, command or version, use `lookup_name`.
+It lists every place the name appears, and puts the ones that say it was removed or
+replaced under `changed`. Look up a Frida call or a command before you write a script
+with it or recommend it: a place under `changed` outranks an older page that still
+uses the call. For a long document, `outline` lists its sections with their lines, so
+you can read just one with `read_vault_doc`.
 
 ## The hardware bench
 

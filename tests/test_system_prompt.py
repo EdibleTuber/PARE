@@ -102,6 +102,17 @@ def test_preserves_vault_discipline():
     assert "read_vault_doc" in p
 
 
+def test_the_vault_tools_in_the_prompt_are_offered():
+    """The installed agent_core has them, and PARE does not switch them off."""
+    from agent_core.tools.builtin import BUILTIN_TOOLS
+
+    from pare.agent import PareAgent
+    offered = {tool.name for tool in BUILTIN_TOOLS} - PareAgent.disabled_builtins
+    for name in ("search_vault", "lookup_name", "outline"):
+        assert f"`{name}`" in _prompt()
+        assert name in offered, f"the prompt names {name}, which PARE does not offer"
+
+
 def test_preserves_dynamic_flow_steering():
     f = _flat()
     assert "enumerate_processes" in f
@@ -186,7 +197,7 @@ def _declarative_tool_names() -> set[str]:
 # pass through `tool_factory`'s prefixing; `session_id` is a field name, and
 # `start_line`/`end_line` are read_vault_doc arguments. Short and deliberate: adding to it should be a conscious act, which is
 # the point of the check.
-_FRAMEWORK_BUILTIN_TOOLS = {"search_vault", "search_capture", "read_capture"}
+_FRAMEWORK_BUILTIN_TOOLS = {"search_vault", "lookup_name", "search_capture", "read_capture"}
 _NOT_TOOLS = {"session_id", "start_line", "end_line"}
 
 

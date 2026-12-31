@@ -49,7 +49,7 @@ sequenceDiagram
                 H-->>CLI: ToolProgressMessage
                 H->>TE: run(name, args)
                 alt builtin / local tool
-                    TE->>TE: search_vault, read_vault_doc,<br/>publish_finding — in-process, not gated
+                    TE->>TE: search_vault, lookup_name, outline,<br/>read_vault_doc, publish_finding — in-process, not gated
                 else MCP worker tool
                     TE->>RP: call_tool(worker, tool, args)
                     Note over RP: risk gate — see below
@@ -69,8 +69,9 @@ sequenceDiagram
 ### Reading PAL's research vault (RAG)
 
 PARE consumes PAL's knowledge over the inference server's retrieval API — no
-shared filesystem required. `search_vault` finds notes by meaning; `read_vault_doc`
-reads the document, or just the lines around a hit.
+shared filesystem required. `search_vault` finds passages by meaning and by words,
+`lookup_name` finds every place an exact name appears, and `outline` lists a
+document's sections. `read_vault_doc` reads the document, or just some of its lines.
 
 ```mermaid
 flowchart LR
@@ -80,6 +81,12 @@ flowchart LR
     MGR --> IDX[("vault embeddings index")]
     IDX --> MGR
     MGR -->|"hits: path, name, summary, score, passage, lines"| SV --> M
+    M --> LN["lookup_name"]
+    LN -->|"POST /collections/{collection}/lookup"| MGR
+    MGR -->|"places: path, line, text"| LN --> M
+    M --> OL["outline"]
+    OL -->|"GET /collections/{collection}/outline/{doc_id}"| MGR
+    MGR -->|"sections with their lines"| OL --> M
     M --> RV["read_vault_doc"]
     RV --> GD["RetrievalClient.get_document"]
     GD -->|"GET /collections/{collection}/docs/{doc_id}"| MGR
