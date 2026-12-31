@@ -45,10 +45,11 @@ lives in its own repo and is installed separately:
   the machine the Android device is attached to, and PARE reaches it over the
   network. See [`docs/frida-quickstart.md`](docs/frida-quickstart.md).
 
-`workers.yaml` launches the stdio workers by **absolute path**
-(`command: /home/edible/Projects/PARE/.venv/bin/...`). On any other checkout,
-edit those `command:` lines to point at your venv, or the workers fail to
-start. PARE runs without any worker. You get the chat and the vault, and
+`workers.yaml` launches the stdio workers from this venv, by a path **relative
+to the PARE folder** (`command: .venv/bin/...`). Start the daemon from that
+folder, as the steps below, the systemd unit and the TUI do. If you use another
+registry through `PARE_WORKERS_YAML_PATH`, or keep the venv elsewhere, give
+`command:` an absolute path. PARE runs without any worker. You get the chat and the vault, and
 `/worker list` shows which workers failed to load and why.
 
 ## 3. Configure

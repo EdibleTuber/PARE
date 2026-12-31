@@ -13,6 +13,7 @@ Exits non-zero if any check fails. Run it after changing anything in the worker
 lifecycle — a green pytest run does not prove a real worker still loads.
 """
 import asyncio, os, shutil, sys, tempfile
+from pathlib import Path
 
 import agent_core.tools.executor as executor_mod
 executor_mod.BUILTIN_TOOLS = []          # scratch harness: no agent to satisfy `requires`
@@ -24,7 +25,10 @@ from agent_core.workers.registry import WorkerRegistry
 from agent_core.workers.risk import RiskGate
 from agent_core.workers.tool_approval import ToolApprovalRegistry
 
-WORKERS_YAML = "/home/edible/Projects/PARE/workers.yaml"
+# workers.yaml's commands are relative to the repo root, as they are for the daemon.
+REPO = Path(__file__).resolve().parent.parent
+os.chdir(REPO)
+WORKERS_YAML = REPO / "workers.yaml"
 # Run-scoped, not a fixed path: AuditLog names its file by calendar date, so a
 # fixed directory accumulates rows across same-day reruns and step 10's
 # count-based checks (worker_loaded rows == 3) fail spuriously against

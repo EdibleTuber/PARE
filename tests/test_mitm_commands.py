@@ -163,3 +163,19 @@ def test_the_quickstart_quotes_the_live_error_message():
         "so its troubleshooting row cannot be matched against what the "
         "operator actually sees"
     )
+
+
+async def test_the_launcher_is_found_without_the_venv_on_path(tmp_path, monkeypatch):
+    """systemd starts the daemon by the venv's python without putting the
+    venv's bin/ on PATH, so a bare `pare-mitm-daemon` is not found there."""
+    import sys
+
+    from pare.commands import mitm
+
+    launcher = tmp_path / "pare-mitm-daemon"
+    launcher.write_text("#!/bin/sh\necho \"launched $1\"\n")
+    launcher.chmod(0o755)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "python"))
+    monkeypatch.setenv("PATH", "/nonexistent")
+
+    assert await mitm._launch_daemon("up") == (0, "launched up")

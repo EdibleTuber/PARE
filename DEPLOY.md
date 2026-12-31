@@ -12,8 +12,7 @@ Nothing here is required to *run* PARE from a terminal — see
 
 The unit that is actually deployed is
 [`deploy/systemd/pare-daemon.service`](deploy/systemd/pare-daemon.service).
-Edit `WorkingDirectory`, `ExecStart` and any `Environment=` lines to match your
-checkout, then:
+It expects the checkout at `~/Projects/PARE`. Install it unedited:
 
 ```bash
 cp deploy/systemd/pare-daemon.service ~/.config/systemd/user/
@@ -21,6 +20,21 @@ systemctl --user daemon-reload
 systemctl --user enable --now pare-daemon
 loginctl enable-linger "$USER"    # so it starts at boot, not at first login
 ```
+
+If the checkout is somewhere else, or a host needs its own settings, put the
+difference in a drop-in instead of editing the unit, so the installed copy still
+matches this repo:
+
+```ini
+# ~/.config/systemd/user/pare-daemon.service.d/checkout.conf
+[Service]
+WorkingDirectory=/path/to/PARE
+# The empty line clears the unit's ExecStart before replacing it.
+ExecStart=
+ExecStart=/path/to/PARE/.venv/bin/python -m pare
+```
+
+Then run `systemctl --user daemon-reload` and restart the daemon.
 
 Verify against the file rather than from memory — these two drift:
 

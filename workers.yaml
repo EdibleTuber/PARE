@@ -12,7 +12,10 @@
 #   capability_tags   list of strings, for /worker discovery
 #
 #   -- stdio workers: a process PARE launches and speaks to over stdin/stdout
-#   command           absolute path to the executable
+#   command           path to the executable. Relative paths resolve against the
+#                     daemon's working directory, which is the repo root; use
+#                     them, because this file is shared by hosts that keep the
+#                     checkout in different places.
 #   args              list of arguments
 #   env               mapping of environment variables for the child
 #   cwd               working directory for the child
@@ -54,7 +57,7 @@
 # discovery-robustness fix lands. See docs/superpowers/plans for the follow-up.
 workers:
   #  frida:
-  #    command: /home/edible/Projects/PARE/.venv/bin/pare-frida-mcp
+  #    command: .venv/bin/pare-frida-mcp
   #    transport: stdio
   #    risk_default: low           # advertised per-tool tiers govern; reads auto-execute, dangerous tools gate (read_memory/java_hook/write_memory=high, execute_script=critical)
   #    autoload: true
@@ -72,11 +75,11 @@ workers:
   # read-only tools (current count and names: `/worker tools apk`), all wire tier
   # low → auto-execute + audited, none gated. Tools surface to the
   # model as apk_* (agent_core prefixes by worker name). Requires the worker
-  # installed into this venv: `pip install -e ~/Projects/pare-apk-mcp`, plus an
+  # installed into this venv: `pip install -e ../pare-apk-mcp`, plus an
   # external jadx binary on PATH (or JADX_PATH) for the Java decompile path (the
   # smali path works without jadx). See docs/superpowers/ for the design + plan.
   apk:
-    command: /home/edible/Projects/PARE/.venv/bin/pare-apk-mcp
+    command: .venv/bin/pare-apk-mcp
     transport: stdio
     risk_default: low
     autoload: true
@@ -113,11 +116,11 @@ workers:
   # code; `autoload` is what the mechanism is actually called, and
   # `WorkerManager.load_autoload` is what reads it.)
   # Requires the worker installed
-  # into this venv (`pip install -e ~/Projects/pare-mitm-mcp`)
+  # into this venv (`pip install -e ../pare-mitm-mcp --no-deps`)
   # and the daemon started via `/mitm up`. See docs/superpowers/ for the
   # design + plan.
   mitm:
-    command: /home/edible/Projects/PARE/.venv/bin/pare-mitm-mcp
+    command: .venv/bin/pare-mitm-mcp
     transport: stdio
     risk_default: low
     autoload: true

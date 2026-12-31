@@ -81,3 +81,14 @@ def test_hardware_declares_its_artifact_root_and_drive():
     # (the endpoint's hostname) at load -- pin the defaulted value, not an
     # explicit declaration, which would drift.
     assert spec.artifact_host == "100.97.133.126"
+
+
+def test_stdio_commands_are_not_tied_to_one_checkout():
+    """workers.yaml is shared by hosts that keep the checkout in different
+    places. An absolute `command:` names one of them, and the worker then fails
+    to spawn on every other. The daemon's cwd is the repo root, so a path
+    relative to it works anywhere."""
+    stdio = [s for s in _reg().all() if s.transport == "stdio"]
+    assert stdio, "no stdio workers declared, so this checks nothing"
+    absolute = {s.name: s.command for s in stdio if Path(s.command).is_absolute()}
+    assert not absolute, f"tied to one host's checkout: {absolute}"

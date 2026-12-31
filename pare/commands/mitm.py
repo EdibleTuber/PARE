@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import sys
 from collections.abc import AsyncIterator
 
 from agent_core.commands.base import Command
@@ -10,15 +12,26 @@ from agent_core.protocol.messages import ResponseMessage
 
 
 _NOT_FOUND = (
-    "pare-mitm-daemon not found — install the worker into this venv: "
-    "pip install -e ~/Projects/pare-mitm-mcp")
+    "pare-mitm-daemon not found — install the worker into PARE's venv, from "
+    "the PARE folder: .venv/bin/pip install -e ../pare-mitm-mcp --no-deps")
 # W15: this path has to exist on the operator's host, because the message is
-# read when the worker is missing. It changes whenever the checkouts move, and
-# tests/test_mitm_commands.py checks it.
+# read when the worker is missing. It is relative because the checkouts sit side
+# by side, in different places on different hosts. tests/test_mitm_commands.py
+# checks it.
 
 
 class DaemonNotFound(Exception):
-    """Raised when the pare-mitm-daemon executable isn't on PATH."""
+    """Raised when the pare-mitm-daemon executable can't be found."""
+
+
+def _launcher() -> str:
+    """The launcher beside this interpreter, else whatever PATH finds.
+
+    systemd starts the daemon by the venv's python and does not put the venv's
+    bin/ on PATH, so the bare name alone is not found there.
+    """
+    beside = os.path.join(os.path.dirname(sys.executable), "pare-mitm-daemon")
+    return beside if os.access(beside, os.X_OK) else "pare-mitm-daemon"
 
 
 async def _launch_daemon(subcommand: str) -> tuple[int, str]:
@@ -30,7 +43,7 @@ async def _launch_daemon(subcommand: str) -> tuple[int, str]:
     """
     try:
         proc = await asyncio.create_subprocess_exec(
-            "pare-mitm-daemon", subcommand,
+            _launcher(), subcommand,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
     except FileNotFoundError:
         raise DaemonNotFound(_NOT_FOUND)
