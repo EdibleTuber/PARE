@@ -126,6 +126,28 @@ workers:
     autoload: true
     capability_tags: [traffic, https, mitm, dynamic]
 
+  # In-house firmware worker (pare-firmware-mcp). Opens a flash dump on this
+  # machine, maps it, extracts regions and answers questions about them. It
+  # never connects to a device. Tools surface to the model as firmware_*;
+  # `/worker tools firmware` lists them. None advertises above medium, so
+  # none is gated.
+  #
+  # Not connected at boot, for the same reason as hardware below: the work is
+  # occasional and the tool schemas cost context.  /worker load firmware
+  #
+  # Requires the worker installed into this venv. 7z and unsquashfs on PATH are
+  # optional; without them those formats are refused by name. Extracted files go
+  # to ~/.local/state/pare-firmware-mcp, up to 256 MiB per image
+  # (PARE_FW_STORE and PARE_FW_STORE_MAX_BYTES change that).
+  # firmware_candidate, which builds a modified image, needs an artifact_root
+  # here and a matching PARE_FW_ARTIFACT_ROOT; neither is set, so it refuses.
+  firmware:
+    command: .venv/bin/pare-firmware-mcp
+    transport: stdio
+    risk_default: low
+    autoload: false
+    capability_tags: [static, firmware]
+
   # Declared but NOT connected at boot: hardware work is occasional, and its
   # tool schemas cost context in every turn that isn't doing it. Load it when a
   # target actually has hardware in play:  /worker load hardware
