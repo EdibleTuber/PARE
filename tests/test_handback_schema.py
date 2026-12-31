@@ -36,7 +36,7 @@ def _registered_tool_specs() -> dict[str, object]:
     apk = pytest.importorskip(
         "pare_apk_mcp.contract",
         reason="pare-apk-mcp not installed in this venv — install it "
-               "(pip install -e ~/Projects/pare-apk-mcp) to run the "
+               "(pip install -e ../pare-apk-mcp) to run the "
                "schema-drift guard against the real apk contract.",
     )
     for spec in apk.TOOL_SPECS:

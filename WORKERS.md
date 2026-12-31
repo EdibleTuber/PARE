@@ -72,7 +72,7 @@ Declaring a worker in `workers.yaml` is still the first step. A stdio worker
 ```yaml
 workers:
   apk:
-    command: /home/edible/Projects/PARE/.venv/bin/pare-apk-mcp   # absolute: this host's venv
+    command: .venv/bin/pare-apk-mcp   # relative to the PARE folder
     transport: stdio
     risk_default: low          # FLOOR; per-tool wire tiers + operator pins can escalate
     autoload: true

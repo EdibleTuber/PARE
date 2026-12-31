@@ -6,8 +6,8 @@ operator.
 PARE holds a tool-using conversation about reverse-engineering work. It reasons
 over a chat, **consults PAL's research vault** by semantic search (so it answers
 from curated knowledge, not just training data), and **drives RE workers** —
-static APK analysis, Frida instrumentation, HTTPS interception — through a
-risk-gated dispatch layer that pauses dangerous actions for operator approval and
+static APK analysis, Frida instrumentation, HTTPS interception, a hardware
+bench's UART console and target power — through a risk-gated dispatch layer that pauses dangerous actions for operator approval and
 audits every call. Built on
 [`agent_core`](https://github.com/EdibleTuber/agent_core).
 
@@ -33,7 +33,15 @@ tool:
    surprise, go back to static to explain it.
 
 Each worker serves different beats: static analysis is the front of the loop,
-Frida is the Verify beat, and traffic interception can serve either.
+Frida is the Verify beat, and traffic interception can serve either. The
+hardware worker brings the same loop to a physical target's console.
+
+The workers live in their own repos:
+[`pare-apk-mcp`](https://github.com/EdibleTuber/pare-apk-mcp),
+[`pare-frida-mcp`](https://github.com/EdibleTuber/pare-frida-mcp),
+[`pare-mitm-mcp`](https://github.com/EdibleTuber/pare-mitm-mcp) and
+[`pare-hardware-mcp`](https://github.com/EdibleTuber/pare-hardware-mcp), all built on
+[`pare-worker-kit`](https://github.com/EdibleTuber/pare-worker-kit).
 
 The loop as the model actually runs it lives in
 [`pare/prompts/system.md`](pare/prompts/system.md).
@@ -98,7 +106,7 @@ How it works, where the store lives and when a result is stubbed:
 PARE is one of two agents on `agent_core` — PAL curates the research vault, PARE
 reads it and drives RE workers. Active work and open threads are in
 [`docs/superpowers/`](docs/superpowers/); the most recent state of the physical
-bench is the newest `*-bench-state.md` there.
+bench is the newest dated `*-bench-*.md` there.
 
 ## License
 
