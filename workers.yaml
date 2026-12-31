@@ -139,14 +139,21 @@ workers:
   # optional; without them those formats are refused by name. Extracted files go
   # to ~/.local/state/pare-firmware-mcp, up to 256 MiB per image
   # (PARE_FW_STORE and PARE_FW_STORE_MAX_BYTES change that).
-  # firmware_candidate, which builds a modified image, needs an artifact_root
-  # here and a matching PARE_FW_ARTIFACT_ROOT; neither is set, so it refuses.
+  # firmware_candidate writes a modified image and its manifest to
+  # artifact_root. PARE_FW_ARTIFACT_ROOT must match it. The directory is on the
+  # laptop; on a host without it, or with a different .bench-store-id in it,
+  # firmware_candidate refuses and the other tools still work.
   firmware:
     command: .venv/bin/pare-firmware-mcp
     transport: stdio
     risk_default: low
     autoload: false
     capability_tags: [static, firmware]
+    env:
+      PARE_FW_ARTIFACT_ROOT: /home/edible/pare-artifacts
+    artifact_root: /home/edible/pare-artifacts
+    artifact_host: 100.68.47.23    # the laptop's tailnet address
+    artifact_drive_id: 13166d81-4b82-45d0-9a5f-6521789b8593
 
   # Declared but NOT connected at boot: hardware work is occasional, and its
   # tool schemas cost context in every turn that isn't doing it. Load it when a

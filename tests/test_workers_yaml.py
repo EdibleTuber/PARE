@@ -83,6 +83,19 @@ def test_hardware_declares_its_artifact_root_and_drive():
     assert spec.artifact_host == "100.97.133.126"
 
 
+def test_firmware_declares_its_artifact_root_and_drive():
+    spec = _reg().get("firmware")
+    assert spec.artifact_root == "/home/edible/pare-artifacts"
+    # The worker reads its root from the environment, the daemon from the
+    # yaml. If they differ, images land somewhere the daemon does not expect.
+    assert spec.env["PARE_FW_ARTIFACT_ROOT"] == spec.artifact_root
+    # A stdio worker has no endpoint to take the host from, so it is explicit.
+    assert spec.artifact_host == "100.68.47.23"
+    # Read back from .bench-store-id in that directory.
+    assert spec.artifact_drive_id == "13166d81-4b82-45d0-9a5f-6521789b8593"
+    assert spec.artifact_drive_id != _reg().get("hardware").artifact_drive_id
+
+
 def test_stdio_commands_are_not_tied_to_one_checkout():
     """workers.yaml is shared by hosts that keep the checkout in different
     places. An absolute `command:` names one of them, and the worker then fails
