@@ -14,6 +14,7 @@ import pytest
 
 from agent_core.protocol import ChatMessage, ResponseMessage
 from pare.agent import PareAgent
+from tests.model_fake import reply, script
 
 pytestmark = pytest.mark.asyncio
 
@@ -23,15 +24,6 @@ class _Call:
         self.id = id_ or f"c-{name}-{id(self)}"
         self.name = name
         self.arguments = args or {}
-
-
-class _Completion:
-    def __init__(self, tool_calls):
-        self.type = "tool_calls"
-        self.tool_calls = tool_calls
-        self.content = None
-        self.reasoning = None
-        self.usage = None
 
 
 def _agent(results):
@@ -56,9 +48,8 @@ async def _drive(agent, rounds, monkeypatch):
     conv = MagicMock()
     conv.get_messages_for_api.return_value = []
     ctx = MagicMock(conversation=conv, channel_id="t", cwd=None)
-    agent.inference.complete = AsyncMock(
-        side_effect=[_Completion([_Call("frida_read_hook_events")])
-                     for _ in range(rounds)])
+    script(agent, [reply(calls=[_Call("frida_read_hook_events")])
+                   for _ in range(rounds)])
     monkeypatch.setattr(agent, "_bind_store",
                         lambda c: __import__("contextlib").nullcontext())
     msgs = [m async for m in agent.handle_chat(ChatMessage(text="go"), ctx)]
@@ -79,8 +70,8 @@ async def test_three_consecutive_failed_polls_hand_back(monkeypatch):
 async def test_it_hands_back_fast_rather_than_burning_the_budget(monkeypatch):
     agent = _agent([FAIL] * 60)
     await _drive(agent, 60, monkeypatch)
-    assert agent.inference.complete.await_count <= 4, (
-        f"took {agent.inference.complete.await_count} rounds to notice a dead link")
+    assert agent.inference.reply_stream.call_count <= 4, (
+        f"took {agent.inference.reply_stream.call_count} rounds to notice a dead link")
 
 
 async def test_empty_polls_never_hand_back(monkeypatch):

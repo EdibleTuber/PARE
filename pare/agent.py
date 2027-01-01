@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import base64
 from contextlib import suppress
+import itertools
 import json
 import logging
 import os
@@ -30,10 +31,13 @@ from agent_core.protocol import (
     ErrorMessage,
     ResponseMessage,
     StreamChunkMessage,
+    ThinkingChunkMessage,
     ToolProgressMessage,
 )
 
 from agent_core.agent import Agent, HandlerContext
+from agent_core.inference import ReasoningDelta, TextDelta
+from agent_core.reasoning import show_reasoning
 from agent_core.workers import MCPClientPool, WorkerManager
 from agent_core.workers.registry import WorkerRegistry
 from agent_core.workers.risk import RiskGate
@@ -747,6 +751,9 @@ class PareAgent(Agent):
     ) -> AsyncIterator[object]:
         """Stream a reply, running tools when the model calls them.
 
+        Every model call streams: text and reasoning go to the client as they
+        arrive, in each tool round. Reasoning is shown and never saved.
+
         Pure-yield: the daemon emits every yielded message.
 
         GATING ON THIS PATH IS NOT UNIVERSAL, and which half a tool falls in
@@ -796,12 +803,9 @@ class PareAgent(Agent):
                     # downstream, naming the cwd (fail closed); non-artifact
                     # turns never see this.
                     ctx.project_slug = None
-            from agent_core.inference import StreamEnd
-
             conv = ctx.conversation
             conv.add_user(msg.text)
             mode = self.decide_mode(conv)            # "on" | "off" | "auto"
-            messages = conv.get_messages_for_api(system_prompt=self.system_prompt(ctx))
             schemas = self.tool_executor.schemas()
             # Smart no-progress stop: a fresh guard per turn catches verbatim
             # tool-call repeats that return identical results (see repeat_guard).
@@ -838,42 +842,16 @@ class PareAgent(Agent):
             # low can end a reply before any of the answer is written.
             max_tokens = self.config.max_response_tokens
 
-            try:
-                tool_calls = None
-                if mode == "on":
-                    completion = await self.inference.complete(
-                        messages, tools=schemas, reasoning=mode, max_tokens=max_tokens)
-                    self.record_usage(ctx.channel_id, completion.usage)
-                    if completion.type == "text":
-                        conv.add_assistant(completion.content or "")
-                        yield ResponseMessage(text=tool_log.under(completion.content or ""),
-                                              reasoning=completion.reasoning or "")
-                        return
-                    tool_calls = completion.tool_calls
-                else:
-                    full: list[str] = []
-                    async for item in self.inference.stream(
-                        messages, tools=schemas, reasoning=mode, max_tokens=max_tokens):
-                        if isinstance(item, list):
-                            tool_calls = item
-                            break  # NOTE: usage for this streamed segment is not recorded
-                                   # (stream() omits StreamEnd on the tool-call path) — the
-                                   # follow-up complete() repopulates last_usage. Matches PAL.
-                        if isinstance(item, StreamEnd):
-                            self.record_usage(ctx.channel_id, item.usage)
-                            break
-                        yield StreamChunkMessage(token=item)
-                        full.append(item)
-                    if tool_calls is None:
-                        answer = "".join(full)
-                        conv.add_assistant(answer)
-                        # Streamed as well: both clients drop the closing
-                        # ResponseMessage only when it equals the stream.
-                        shown = tool_log.under(answer)
-                        yield StreamChunkMessage(token=shown[len(answer):])
-                        yield ResponseMessage(text=shown)
-                        return
+            # Text streamed since the last ResponseMessage. Both clients drop
+            # the closing ResponseMessage only when it equals what was
+            # streamed, so it repeats exactly this.
+            streamed: list[str] = []
 
+            def _say(text: str) -> StreamChunkMessage:
+                streamed.append(text)
+                return StreamChunkMessage(token=text)
+
+            try:
                 # Operator-handback checkpoints (see docs/superpowers/specs/
                 # 2026-07-18-operator-handback-checkpoints-design.md):
                 #   Trigger 1 (spin): RepeatGuard.tripped() fires once a call is
@@ -927,12 +905,38 @@ class PareAgent(Agent):
                     flushed.append(ResponseMessage(text=tool_log.under(question)))
                     return flushed
 
-                for _round in range(MAX_TOOL_ROUNDS):
+                for tool_round in itertools.count():
+                    reply = None
+                    thinking = False
+                    async for item in self.inference.reply_stream(
+                            conv.get_messages_for_api(system_prompt=self.system_prompt(ctx)),
+                            tools=schemas, reasoning=mode, max_tokens=max_tokens):
+                        if isinstance(item, ReasoningDelta):
+                            if show_reasoning(conv):
+                                yield ThinkingChunkMessage(token=item.text)
+                            elif not thinking:
+                                yield ThinkingChunkMessage()
+                            thinking = True
+                        elif isinstance(item, TextDelta):
+                            yield _say(item.text)
+                        else:
+                            reply = item
+                    self.record_usage(ctx.channel_id, reply.usage)
+
+                    if not reply.tool_calls:
+                        conv.add_assistant(reply.text)
+                        yield _say(tool_log.under(""))
+                        yield ResponseMessage(text="".join(streamed))
+                        return
+                    if tool_round == MAX_TOOL_ROUNDS:
+                        break
+
+                    tool_calls = reply.tool_calls
                     conv.add_assistant_tool_calls([
                         {"id": tc.id, "type": "function",
                          "function": {"name": tc.name, "arguments": json.dumps(tc.arguments)}}
                         for tc in tool_calls
-                    ])
+                    ], text=reply.text)
                     done_ids: set[str] = set()
                     round_failures: list[str] = []
                     for tc in tool_calls:
@@ -1122,16 +1126,7 @@ class PareAgent(Agent):
                     for failure in round_failures:
                         conv.add_assistant(failure)
                         yield ResponseMessage(text=failure)
-                    messages = conv.get_messages_for_api(system_prompt=self.system_prompt(ctx))
-                    completion = await self.inference.complete(
-                        messages, tools=schemas, reasoning=mode, max_tokens=max_tokens)
-                    self.record_usage(ctx.channel_id, completion.usage)
-                    if completion.type == "text":
-                        conv.add_assistant(completion.content or "")
-                        yield ResponseMessage(text=tool_log.under(completion.content or ""),
-                                              reasoning=completion.reasoning or "")
-                        return
-                    tool_calls = completion.tool_calls
+                        streamed.clear()
 
                 cap = "Reached the tool-call limit for this turn. Here's what I have so far."
                 conv.add_assistant(cap)

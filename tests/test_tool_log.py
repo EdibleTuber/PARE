@@ -4,11 +4,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agent_core.inference import CompletionResult, StreamEnd, ToolCall
+from agent_core.inference import ToolCall
 from agent_core.protocol import ResponseMessage, StreamChunkMessage
 from pare.tool_log import ToolLog, call_failed
 from pare.tui.widgets.transcript import TurnRenderer
-from tests.test_handle_chat import _Stream, _ctx, _make_agent
+from tests.model_fake import reply, script
+from tests.test_handle_chat import _ctx, _make_agent
 
 
 def _msg():
@@ -48,9 +49,7 @@ def test_not_failures(result):
 @pytest.mark.asyncio
 async def test_answer_without_a_call_says_none_and_is_shown_once():
     agent = _make_agent(mode="off")
-    agent.inference.stream = MagicMock(return_value=_Stream(
-        ["The worker ", "refused it.",
-         StreamEnd(finish_reason="stop", chunks_yielded=2, usage=None)]))
+    script(agent, [reply("The worker refused it.")])
     ctx = _ctx()
     out = await _turn(agent, ctx)
 
@@ -66,11 +65,11 @@ async def test_answer_without_a_call_says_none_and_is_shown_once():
 @pytest.mark.asyncio
 async def test_line_after_tools_and_not_in_the_conversation():
     agent = _make_agent(mode="on")
-    agent.inference.complete = AsyncMock(side_effect=[
-        CompletionResult(type="tool_calls", usage=None, tool_calls=[
+    script(agent, [
+        reply(calls=[
             ToolCall(id="a", name="firmware_load", arguments={"p": 1}),
             ToolCall(id="b", name="search_vault", arguments={"q": 1})]),
-        CompletionResult(type="text", content="done", usage=None)])
+        reply("done")])
     agent.tool_executor.run = AsyncMock(
         side_effect=['{"error": "no such image file"}', "hit"])
     ctx = _ctx()
@@ -84,9 +83,8 @@ async def test_line_after_tools_and_not_in_the_conversation():
 @pytest.mark.asyncio
 async def test_blocked_repeats_are_not_counted():
     agent = _make_agent(mode="on")
-    agent.inference.complete = AsyncMock(return_value=CompletionResult(
-        type="tool_calls", usage=None,
-        tool_calls=[ToolCall(id="a", name="x_y", arguments={})]))
+    script(agent, [reply(calls=[ToolCall(id="a", name="x_y", arguments={})])],
+           repeat_last=True)
     agent.tool_executor.run = AsyncMock(return_value="same")
     out = await _turn(agent, _ctx())
     ran = agent.tool_executor.run.await_count

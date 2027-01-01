@@ -9,12 +9,15 @@ import pytest
 from agent_core.agent import HandlerContext
 from agent_core.capture import CaptureStore
 from agent_core.conversation import Conversation
-from agent_core.inference import CompletionResult, StreamEnd, ToolCall, Usage
+from agent_core.inference import ToolCall, Usage
 from agent_core.protocol import (
-    ErrorMessage, ResponseMessage, StreamChunkMessage, ToolProgressMessage,
+    ErrorMessage, ResponseMessage, StreamChunkMessage, ThinkingChunkMessage,
+    ToolProgressMessage,
 )
 from pare.agent import PareAgent
 from pare.project_slug import ARCTIC_BASE_SLUG_RE
+from pare.tui.widgets.transcript import TurnRenderer
+from tests.model_fake import reply, script
 
 
 def _make_agent(mode="off"):
@@ -45,39 +48,23 @@ def _ctx():
     return ctx
 
 
-class _Stream:
-    """Async-iterable returning the given items in order."""
-    def __init__(self, items):
-        self._items = items
-
-    def __aiter__(self):
-        async def gen():
-            for it in self._items:
-                yield it
-        return gen()
-
-
 def _text_turn(agent):
-    """Give the agent a single text stream (mode off, ends in StreamEnd)."""
+    """Give the agent a model that answers once, without tools."""
     usage = Usage(prompt_tokens=1, completion_tokens=2, total_tokens=3)
-    agent.inference.stream = MagicMock(
-        return_value=_Stream(["ok", StreamEnd(finish_reason="stop",
-                                              chunks_yielded=1, usage=usage)]))
+    script(agent, [reply("ok", usage=usage)])
 
 
 @pytest.mark.asyncio
 async def test_streaming_text_turn():
     agent = _make_agent(mode="off")
     usage = Usage(prompt_tokens=1, completion_tokens=2, total_tokens=3)
-    agent.inference.stream = MagicMock(
-        return_value=_Stream(["Hello", " world", StreamEnd(finish_reason="stop",
-                                                            chunks_yielded=2, usage=usage)]))
+    script(agent, [reply("Hello world", usage=usage)])
     ctx = _ctx()
     msg = MagicMock(); msg.text = "hi"
 
     out = [m async for m in agent.handle_chat(msg, ctx)]
 
-    assert [type(m) for m in out] == [StreamChunkMessage] * 3 + [ResponseMessage]
+    assert [type(m) for m in out] == [StreamChunkMessage] * 2 + [ResponseMessage]
     assert out[-1].text == "Hello world\n\nTools run: none"
     assert agent.last_usage["test"] is usage
 
@@ -86,18 +73,17 @@ async def test_streaming_text_turn():
 async def test_tool_round_then_text():
     agent = _make_agent(mode="off")
     call = ToolCall(id="t1", name="search_vault", arguments={"query": "x"})
-    agent.inference.stream = MagicMock(return_value=_Stream([[call]]))
+    script(agent, [reply(calls=[call]), reply("final answer")])
     agent.tool_executor.run = AsyncMock(return_value="search-result")
-    agent.inference.complete = AsyncMock(return_value=CompletionResult(
-        type="text", content="final answer", usage=None))
     ctx = _ctx()
     msg = MagicMock(); msg.text = "hi"
 
     out = [m async for m in agent.handle_chat(msg, ctx)]
 
-    assert [type(m) for m in out] == [ToolProgressMessage, ResponseMessage]
+    assert [type(m) for m in out] == [
+        ToolProgressMessage, StreamChunkMessage, StreamChunkMessage, ResponseMessage]
     assert out[0].tool == "search_vault"
-    assert out[1].text == "final answer\n\nTools run: search_vault"
+    assert out[-1].text == "final answer\n\nTools run: search_vault"
     agent.tool_executor.run.assert_awaited_once_with("search_vault", {"query": "x"}, ctx)
 
 
@@ -111,12 +97,12 @@ async def test_loop_cap_emits_cap_message():
     agent = _make_agent(mode="on")
     counter = itertools.count()
 
-    async def _complete(*_a, **_k):
+    def _round():
         i = next(counter)
-        call = ToolCall(id=f"t{i}", name="search_vault", arguments={"query": str(i)})
-        return CompletionResult(type="tool_calls", tool_calls=[call], usage=None)
+        return reply(calls=[
+            ToolCall(id=f"t{i}", name="search_vault", arguments={"query": str(i)})])
 
-    agent.inference.complete = _complete
+    script(agent, _round)
     agent.tool_executor.run = AsyncMock(return_value="r")
     ctx = _ctx()
     msg = MagicMock(); msg.text = "hi"
@@ -125,6 +111,7 @@ async def test_loop_cap_emits_cap_message():
 
     assert isinstance(out[-1], ResponseMessage)
     assert "limit" in out[-1].text.lower()
+    assert agent.tool_executor.run.await_count == 50
 
 
 @pytest.mark.asyncio
@@ -137,8 +124,7 @@ async def test_repeat_guard_short_circuits_a_spinning_tool_call():
     agent = _make_agent(mode="on")
     call = ToolCall(id="t1", name="apk_grep_smali", arguments={"pattern": "X"})
     # Model keeps asking for the identical call forever; tool always returns "0 matches".
-    agent.inference.complete = AsyncMock(return_value=CompletionResult(
-        type="tool_calls", tool_calls=[call], usage=None))
+    script(agent, [reply(calls=[call])], repeat_last=True)
     agent.tool_executor.run = AsyncMock(return_value="0 matches")
     ctx = _ctx()
     msg = MagicMock(); msg.text = "hi"
@@ -159,7 +145,7 @@ async def test_repeat_guard_short_circuits_a_spinning_tool_call():
 @pytest.mark.asyncio
 async def test_exception_yields_error_message():
     agent = _make_agent(mode="off")
-    agent.inference.stream = MagicMock(side_effect=RuntimeError("boom"))
+    script(agent, [RuntimeError("boom")])
     ctx = _ctx()
     msg = MagicMock(); msg.text = "hi"
 
@@ -215,8 +201,7 @@ async def test_spin_hands_back_wellformed():
     settled before the handback text is appended)."""
     agent = _make_agent(mode="on")
     call = ToolCall(id="t1", name="apk_grep_smali", arguments={"pattern": "X"})
-    agent.inference.complete = AsyncMock(return_value=CompletionResult(
-        type="tool_calls", tool_calls=[call], usage=None))
+    script(agent, [reply(calls=[call])], repeat_last=True)
     agent.tool_executor.run = AsyncMock(return_value='{"rows": []}')
     ctx = _ctx()
 
@@ -231,23 +216,14 @@ async def test_spin_hands_back_wellformed():
 async def test_ambiguous_commit_not_dispatched():
     """Trigger 2 (commit-time disambiguation): a prior grep surfaced two
     near-duplicate classes; when the model commits to one of them, the
-    commit tool must NOT run — the turn hands back with the choice instead.
-
-    Uses mode="off" (not the brief's mode="on") so the first turn goes
-    through inference.stream() (-> grep) and the follow-up round goes
-    through inference.complete() (-> commit) — matching the "first
-    inference: grep; second: commit" comment. mode="on" would route BOTH
-    calls through inference.complete(), so the stream()-stubbed grep would
-    never run and the single-item complete() side_effect would fire on the
-    very first turn with no prior grep to disambiguate against.
-    """
+    commit tool must NOT run — the turn hands back with the choice instead."""
     agent = _make_agent(mode="off")
     grep = ToolCall(id="g", name="apk_grep_smali", arguments={"pattern": "OMTG_DATAST_001_SQLite"})
     commit = ToolCall(id="c", name="apk_decompile_method",
                       arguments={"cls": "sg.vp.owasp_mobile.OMTG_Android.OMTG_DATAST_001_SQLite_Encrypted"})
-    agent.inference.stream = MagicMock(return_value=_Stream([[grep]]))
-    agent.inference.complete = AsyncMock(side_effect=[
-        CompletionResult(type="tool_calls", tool_calls=[commit], usage=None),
+    script(agent, [
+        reply(calls=[grep]),
+        reply(calls=[commit]),
     ])
     agent.tool_executor.run = AsyncMock(return_value=_GREP_RESULT_2VARIANTS)
     ctx = _ctx()
@@ -269,10 +245,10 @@ async def test_unambiguous_commit_runs():
     grep = ToolCall(id="g", name="apk_grep_smali", arguments={"pattern": "OMTG_DATAST_001_SQLite"})
     commit = ToolCall(id="c", name="apk_decompile_method",
                       arguments={"cls": "sg.vp.owasp_mobile.OMTG_Android.OMTG_DATAST_001_SQLite_Encrypted"})
-    agent.inference.stream = MagicMock(return_value=_Stream([[grep]]))
-    agent.inference.complete = AsyncMock(side_effect=[
-        CompletionResult(type="tool_calls", tool_calls=[commit], usage=None),
-        CompletionResult(type="text", content="decompiled it", usage=None),
+    script(agent, [
+        reply(calls=[grep]),
+        reply(calls=[commit]),
+        reply("decompiled it"),
     ])
     agent.tool_executor.run = AsyncMock(return_value=_GREP_RESULT_1VARIANT)
     ctx = _ctx()
@@ -303,9 +279,9 @@ async def test_answer_turn_resolves_without_second_handback():
                      arguments={"pattern": "OMTG_DATAST_001_SQLite"})
     commit1 = ToolCall(id="c1", name="apk_decompile_method",
                        arguments={"cls": "sg.vp.owasp_mobile.OMTG_Android.OMTG_DATAST_001_SQLite_Encrypted"})
-    agent.inference.stream = MagicMock(return_value=_Stream([[grep1]]))
-    agent.inference.complete = AsyncMock(side_effect=[
-        CompletionResult(type="tool_calls", tool_calls=[commit1], usage=None),
+    script(agent, [
+        reply(calls=[grep1]),
+        reply(calls=[commit1]),
     ])
     agent.tool_executor.run = AsyncMock(return_value=_GREP_RESULT_2VARIANTS)
 
@@ -328,10 +304,10 @@ async def test_answer_turn_resolves_without_second_handback():
                      arguments={"pattern": "OMTG_DATAST_001_SQLite"})
     commit2 = ToolCall(id="c2", name="apk_decompile_method",
                        arguments={"cls": "sg.vp.owasp_mobile.OMTG_Android.OMTG_DATAST_001_SQLite_Not_Encrypted"})
-    agent.inference.stream = MagicMock(return_value=_Stream([[grep2]]))
-    agent.inference.complete = AsyncMock(side_effect=[
-        CompletionResult(type="tool_calls", tool_calls=[commit2], usage=None),
-        CompletionResult(type="text", content="Here's the Not_Encrypted decompile.", usage=None),
+    script(agent, [
+        reply(calls=[grep2]),
+        reply(calls=[commit2]),
+        reply("Here's the Not_Encrypted decompile."),
     ])
     agent.tool_executor.run = AsyncMock(side_effect=[_GREP_RESULT_2VARIANTS, "decompiled body"])
 
@@ -359,8 +335,7 @@ async def test_poll_spin_does_not_handback():
     but the turn runs to the round cap instead of handing back early."""
     agent = _make_agent(mode="on")
     call = ToolCall(id="t1", name="frida_list_sessions", arguments={})
-    agent.inference.complete = AsyncMock(return_value=CompletionResult(
-        type="tool_calls", tool_calls=[call], usage=None))
+    script(agent, [reply(calls=[call])], repeat_last=True)
     agent.tool_executor.run = AsyncMock(return_value="no sessions")
     ctx = _ctx()
 
@@ -576,20 +551,17 @@ async def test_the_repeat_guard_still_blocks_when_the_library_injects_reserved_a
 
     agent = _make_agent(mode="on")
 
-    def _fresh_round(*_a, **_k):
+    def _fresh_round():
         # A FRESH dict per round, which is what the real path does: every
         # completion is parsed off the wire into new objects. Reusing ONE
         # ToolCall makes this test VACUOUS -- the injected keys stay in the
         # dict, so from round 2 on both guard calls agree on the
         # post-injection signature by accident and the guard blocks even
         # unfixed. Measured: that version passed against the pre-fix code.
-        return CompletionResult(
-            type="tool_calls",
-            tool_calls=[ToolCall(id="t1", name="console_capture",
-                                 arguments={"duration_s": 5})],
-            usage=None)
+        return reply(calls=[ToolCall(id="t1", name="console_capture",
+                                     arguments={"duration_s": 5})])
 
-    agent.inference.complete = AsyncMock(side_effect=_fresh_round)
+    script(agent, _fresh_round)
 
     async def _run_and_inject(name, arguments, ctx):
         # Exactly what risk_pool does to the caller's dict, in place.
@@ -627,15 +599,10 @@ async def test_injection_does_not_merge_two_genuinely_different_calls():
     agent = _make_agent(mode="on")
     def _round(duration):
         # Fresh dict per round, for the reason given in the test above.
-        return CompletionResult(
-            type="tool_calls",
-            tool_calls=[ToolCall(id=f"t{duration}", name="console_capture",
-                                 arguments={"duration_s": duration})],
-            usage=None)
+        return reply(calls=[ToolCall(id=f"t{duration}", name="console_capture",
+                                     arguments={"duration_s": duration})])
 
-    seq = [_round(5), _round(9), _round(5), _round(9),
-           CompletionResult(type="text", content="done", usage=None)]
-    agent.inference.complete = AsyncMock(side_effect=seq)
+    script(agent, [_round(5), _round(9), _round(5), _round(9), reply("done")])
 
     seen: list[int] = []
 
@@ -662,13 +629,110 @@ async def test_the_configured_reply_limit_reaches_every_model_call(mode):
     agent = _make_agent(mode=mode)
     agent.config.max_response_tokens = 10000
     agent.tool_executor.run = AsyncMock(return_value="result")
-    call = [ToolCall(id="1", name="read_file", arguments={})]
-    first = CompletionResult(type="tool_calls", tool_calls=call)
-    last = CompletionResult(type="text", content="done")
-    agent.inference.stream = MagicMock(return_value=_Stream([call]))
-    agent.inference.complete = AsyncMock(
-        side_effect=[first, last] if mode == "on" else [last])
+    call = ToolCall(id="1", name="read_file", arguments={})
+    model = script(agent, [reply(calls=[call]), reply("done")])
     async for _ in agent.handle_chat(SimpleNamespace(text="hi"), _ctx()):
         pass
-    calls = agent.inference.stream.call_args_list + agent.inference.complete.call_args_list
-    assert [c.kwargs["max_tokens"] for c in calls] == [10000, 10000]
+    assert [c.kwargs["max_tokens"] for c in model.call_args_list] == [10000, 10000]
+
+
+# --- One streaming path for every model call ---
+
+def _call(name="grep", id_="t1"):
+    return ToolCall(id=id_, name=name, arguments={"q": id_})
+
+
+async def _turn(agent, ctx):
+    return [m async for m in agent.handle_chat(_msg("hi"), ctx)]
+
+
+def _streamed(messages):
+    return "".join(m.token for m in messages if isinstance(m, StreamChunkMessage))
+
+
+@pytest.mark.parametrize("mode", ["auto", "on"])
+async def test_every_round_streams(mode):
+    agent = _make_agent(mode=mode)
+    agent.tool_executor.run = AsyncMock(return_value="r")
+    model = script(agent, [reply(calls=[_call()]), reply("done")])
+    await _turn(agent, _ctx())
+    assert [c.kwargs["reasoning"] for c in model.call_args_list] == [mode, mode]
+    agent.inference.stream.assert_not_called()
+    agent.inference.complete.assert_not_called()
+
+
+async def test_text_sent_with_tool_calls_is_saved():
+    agent = _make_agent()
+    agent.tool_executor.run = AsyncMock(return_value="r")
+    script(agent, [reply("Looking.", calls=[_call()]), reply("done")])
+    ctx = _ctx()
+    await _turn(agent, ctx)
+    record = ctx.conversation.messages[1]
+    assert record["content"] == "Looking."
+    assert record["tool_calls"][0]["id"] == "t1"
+
+
+async def test_closing_message_equals_the_stream_across_rounds():
+    """Both clients drop the closing message only when it equals the stream."""
+    agent = _make_agent()
+    agent.tool_executor.run = AsyncMock(return_value="r")
+    script(agent, [reply("Looking.", calls=[_call()]), reply("Found it.")])
+    out = await _turn(agent, _ctx())
+    assert out[-1].text == _streamed(out)
+    renderer = TurnRenderer()
+    shown = "".join(c.text for m in out for c in renderer.feed(m))
+    assert shown.count("Found it.") == 1
+    assert shown.count("Looking.") == 1
+
+
+async def test_reasoning_is_shown_and_not_saved():
+    agent = _make_agent(mode="auto")
+    agent.tool_executor.run = AsyncMock(return_value="r")
+    script(agent, [reply(calls=[_call()], reasoning="secret one"),
+                   reply("done", reasoning="secret two")])
+    ctx = _ctx()
+    out = await _turn(agent, ctx)
+    assert [m.token for m in out if isinstance(m, ThinkingChunkMessage)] == [
+        "secret one", "secret two"]
+    assert "secret" not in json.dumps(ctx.conversation.messages)
+    assert "secret" not in out[-1].text
+
+
+async def test_hidden_reasoning_sends_one_empty_chunk_per_call():
+    from agent_core.inference import ReasoningDelta, TextDelta
+    agent = _make_agent(mode="auto")
+    last = reply("done", reasoning="ab")
+
+    async def _stream(*_a, **_k):
+        for item in (ReasoningDelta("a"), ReasoningDelta("b"), TextDelta("done"), last):
+            yield item
+
+    agent.inference.reply_stream = _stream
+    ctx = _ctx()
+    ctx.conversation.overrides["reasoning_display"] = "hide"
+    out = await _turn(agent, ctx)
+    assert [m.token for m in out if isinstance(m, ThinkingChunkMessage)] == [""]
+
+
+async def test_usage_recorded_for_every_call():
+    agent = _make_agent()
+    agent.tool_executor.run = AsyncMock(return_value="r")
+    agent.record_usage = MagicMock()
+    one, two = (Usage(prompt_tokens=n, completion_tokens=n, total_tokens=n) for n in (1, 2))
+    script(agent, [reply(calls=[_call()], usage=one), reply("done", usage=two)])
+    await _turn(agent, _ctx())
+    assert [c.args for c in agent.record_usage.call_args_list] == [
+        ("test", one), ("test", two)]
+
+
+async def test_answer_after_publish_failure_does_not_repeat_earlier_text():
+    """The failure notice is a ResponseMessage, which ends the turn for a
+    client, so the closing message covers only what streamed after it."""
+    agent = _make_agent()
+    agent.tool_executor.run = AsyncMock(return_value="r")
+    agent._publish_artifact_descriptor = MagicMock(return_value="publish failed")
+    script(agent, [reply("Looking.", calls=[_call()]), reply("Found it.")])
+    out = await _turn(agent, _ctx())
+    failed = next(i for i, m in enumerate(out) if getattr(m, "text", "") == "publish failed")
+    assert out[-1].text == _streamed(out[failed:])
+    assert "Looking." not in out[-1].text
