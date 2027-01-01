@@ -187,9 +187,10 @@ def _declarative_tool_names() -> set[str]:
     here: these are registered directly and are legitimately UNPREFIXED, so a
     hardcoded copy of the set would be a second place to update."""
     from pare.tools.publish_finding import PublishFinding
+    from pare.tools.read_file import ReadFile
     from pare.tools.read_vault_doc import ReadVaultDoc
     from pare.tools.static_analyze import StaticAnalyze
-    return {PublishFinding.name, ReadVaultDoc.name, StaticAnalyze.name}
+    return {PublishFinding.name, ReadFile.name, ReadVaultDoc.name, StaticAnalyze.name}
 
 
 # Backticked snake_case names in the prompt that are NOT worker tools, so they

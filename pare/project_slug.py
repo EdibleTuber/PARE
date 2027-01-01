@@ -147,14 +147,13 @@ def _read_stored(slug_path: Path) -> str | None:
     return stored
 
 
-def resolve_project_slug(cwd: Path | str, *, marker: str = ".pare",
-                         home: Path | str) -> str:
-    """Walk up from `cwd` for `marker` and return that project's slug.
+def find_project_marker(cwd: Path | str, *, marker: str = ".pare",
+                        home: Path | str) -> Path | None:
+    """The `.pare/` of the project containing `cwd`, or None outside one.
 
     The walk mirrors agent_core's `resolve_capture_db` -- same $HOME ceiling,
-    same filesystem-root stop -- so the slug and the capture store always resolve
-    to the same project. If they disagreed, findings would be published against
-    one project while captures were written to another.
+    same filesystem-root stop -- so everything that asks which project this is
+    gets the same answer as the capture store.
     """
     start = Path(cwd).resolve()
     home_resolved = Path(home).resolve()
@@ -162,7 +161,23 @@ def resolve_project_slug(cwd: Path | str, *, marker: str = ".pare",
         if d == home_resolved or d == d.parent:
             break
         if (d / marker).is_dir():
-            return read_or_create_slug(d / marker)
+            return d / marker
+    return None
+
+
+def resolve_project_slug(cwd: Path | str, *, marker: str = ".pare",
+                         home: Path | str) -> str:
+    """Walk up from `cwd` for `marker` and return that project's slug.
+
+    The slug and the capture store always resolve to the same project (see
+    `find_project_marker`). If they disagreed, findings would be published against
+    one project while captures were written to another.
+    """
+    found = find_project_marker(cwd, marker=marker, home=home)
+    if found is not None:
+        return read_or_create_slug(found)
+    start = Path(cwd).resolve()
+    home_resolved = Path(home).resolve()
     raise NoProjectError(
         f"no {marker}/ project found walking up from {start} (stopping at "
         f"{home_resolved}). A gated call needs a project: run from inside one, "

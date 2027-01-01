@@ -71,7 +71,7 @@ from pare.repeat_guard import RepeatGuard
 from pare.tool_log import ToolLog
 from pare.arcticbase import ArcticBaseClient, ArcticBaseError
 from pare.heartbeat import (BEAT_INTERVAL_SECONDS, Heartbeat)
-from pare.tools import PublishFinding, ReadVaultDoc, StaticAnalyze
+from pare.tools import PublishFinding, ReadFile, ReadVaultDoc, StaticAnalyze
 from pare.tools._http import ApkReAgentsClient
 
 logger = logging.getLogger(__name__)
@@ -154,7 +154,7 @@ class PareAgent(Agent):
     name = "pare"
     env_prefix = "PARE_"
 
-    tools = [ReadVaultDoc, SearchCapture, ReadCapture]  # add Tool subclasses here
+    tools = [ReadVaultDoc, ReadFile, SearchCapture, ReadCapture]  # add Tool subclasses here
     # StaticAnalyze (apk_re_agents) and PublishFinding (ArcticBase) are appended
     # in register_tools() only when their backend is configured — see setup().
     commands = [
@@ -168,7 +168,8 @@ class PareAgent(Agent):
     # vault_path is PARE's private state dir (RAG-only reads of PAL's vault),
     # so the framework shell builtins — scoped to vault_path — would only let
     # the model grep PARE's own state. Disable them; PAL research goes through
-    # search_vault + read_vault_doc. Workspace-scoped reads return in PR2.
+    # search_vault + read_vault_doc, and the operator's project files through
+    # read_file.
     disabled_builtins = frozenset({
         "cat", "head", "tail", "ls", "grep", "find", "read_lines",
     })

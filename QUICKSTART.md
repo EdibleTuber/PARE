@@ -126,6 +126,16 @@ pare-cli
 PARE searches the vault, reads the best hit, and answers from the real note —
 grounded in PAL's curated knowledge, not just the model's training data.
 
+**A file in your project.** Start `pare-cli` or `pare-tui` inside a project folder (one
+with a `.pare/` in it), then name the file:
+
+```
+> Read uart_session.log and tell me which partitions the bootloader reports.
+```
+
+PARE can read and search text files in that folder. Files outside it are refused, and
+so are likely secrets such as `.env` and key files.
+
 **A risk-gated action** (needs the mitm worker; see
 [`docs/mitm-quickstart.md`](docs/mitm-quickstart.md)). Start the proxy with
 `/mitm up`, then:
