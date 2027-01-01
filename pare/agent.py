@@ -14,7 +14,6 @@ from __future__ import annotations
 import asyncio
 import base64
 from contextlib import suppress
-import itertools
 import json
 import logging
 import os
@@ -152,6 +151,13 @@ async def _teardown_step(
 # A ContextVar (not an instance attr) so concurrent channels on the one daemon never
 # see each other's store.
 _current_store: ContextVar[CaptureStore | None] = ContextVar("pare_capture_store", default=None)
+
+
+# What the operator sees when a model reply ends without a usable answer.
+CUT_OFF = "[Reply cut off at the response limit.]"
+CUT_OFF_RETRY = "[Reply cut off at the response limit. Retrying with thinking off.]"
+EMPTY_RETRY = "[The model returned no answer. Retrying with thinking off.]"
+NO_ANSWER = "[No answer from the model. Ask it to continue, or rephrase the question.]"
 
 
 class PareAgent(Agent):
@@ -851,6 +857,11 @@ class PareAgent(Agent):
                 streamed.append(text)
                 return StreamChunkMessage(token=text)
 
+            def _gap() -> str:
+                """A blank line before a notice, unless there already is one."""
+                before = "".join(streamed)
+                return "" if not before.strip() or before.endswith("\n\n") else "\n\n"
+
             try:
                 # Operator-handback checkpoints (see docs/superpowers/specs/
                 # 2026-07-18-operator-handback-checkpoints-design.md):
@@ -905,12 +916,15 @@ class PareAgent(Agent):
                     flushed.append(ResponseMessage(text=tool_log.under(question)))
                     return flushed
 
-                for tool_round in itertools.count():
+                tool_rounds = 0
+                call_mode = mode
+                retried = False
+                while True:
                     reply = None
                     thinking = False
                     async for item in self.inference.reply_stream(
                             conv.get_messages_for_api(system_prompt=self.system_prompt(ctx)),
-                            tools=schemas, reasoning=mode, max_tokens=max_tokens):
+                            tools=schemas, reasoning=call_mode, max_tokens=max_tokens):
                         if isinstance(item, ReasoningDelta):
                             if show_reasoning(conv):
                                 yield ThinkingChunkMessage(token=item.text)
@@ -924,12 +938,30 @@ class PareAgent(Agent):
                     self.record_usage(ctx.channel_id, reply.usage)
 
                     if not reply.tool_calls:
-                        conv.add_assistant(reply.text)
+                        answer = reply.text
+                        if not answer.strip() or reply.partial_tool_call:
+                            # No usable answer, usually because thinking used
+                            # up the limit. Try once more without it. Nothing
+                            # from this reply is saved.
+                            if not retried and call_mode != "off":
+                                retried = True
+                                call_mode = "off"
+                                notice = CUT_OFF_RETRY if reply.cut_off else EMPTY_RETRY
+                                yield _say(f"{_gap()}{notice}\n\n")
+                                continue
+                            answer = NO_ANSWER
+                            yield _say(_gap() + NO_ANSWER)
+                        elif reply.cut_off:
+                            answer = f"{reply.text}\n\n{CUT_OFF}"
+                            yield _say(f"\n\n{CUT_OFF}")
+                        conv.add_assistant(answer)
                         yield _say(tool_log.under(""))
                         yield ResponseMessage(text="".join(streamed))
                         return
-                    if tool_round == MAX_TOOL_ROUNDS:
+                    if tool_rounds == MAX_TOOL_ROUNDS:
                         break
+                    tool_rounds += 1
+                    call_mode = mode
 
                     tool_calls = reply.tool_calls
                     conv.add_assistant_tool_calls([
