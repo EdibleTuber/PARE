@@ -126,3 +126,35 @@ async def test_disconnect_while_thinking_saves_no_answer():
     script(agent, [reply("back")])
     await _turn()
     assert ctx.conversation.messages[-1]["content"] == "back"
+
+
+@pytest.mark.parametrize("model", ["gemma-4-26b", "Devstral-small"])
+@pytest.mark.parametrize("failed", [THINKING, reply("")])
+async def test_no_retry_when_turning_thinking_off_changes_nothing(model, failed):
+    """For these models "auto" and "off" send the same request."""
+    agent = _make_agent(mode="auto")
+    agent.inference.default_model = model
+    mock = script(agent, [failed])
+    ctx = _ctx()
+    out = [m async for m in agent.handle_chat(SimpleNamespace(text="hi"), ctx)]
+    assert mock.call_count == 1
+    assert ctx.conversation.messages[-1]["content"] == NO_ANSWER
+    assert "Retrying" not in out[-1].text
+
+
+async def test_an_interrupted_reply_is_an_error_and_is_not_saved():
+    """Through the real client: half an answer must not pass for a whole one."""
+    import httpx
+    from agent_core.inference import InferenceClient
+    from agent_core.protocol import ErrorMessage
+
+    client = InferenceClient(base_url="http://test", model="Qwen3.6-35B-A3B")
+    body = b'data: {"choices": [{"delta": {"content": "The key is in"}, "finish_reason": null}]}\n'
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, content=body)))
+    agent = _make_agent(mode="auto")
+    agent.inference = client
+    ctx = _ctx()
+    out = [m async for m in agent.handle_chat(SimpleNamespace(text="hi"), ctx)]
+    assert isinstance(out[-1], ErrorMessage) and "ended the reply early" in out[-1].error
+    assert ctx.conversation.messages == [{"role": "user", "content": "hi"}]

@@ -36,7 +36,7 @@ from agent_core.protocol import (
 
 from agent_core.agent import Agent, HandlerContext
 from agent_core.inference import ReasoningDelta, TextDelta
-from agent_core.reasoning import show_reasoning
+from agent_core.reasoning import can_turn_thinking_off, show_reasoning
 from agent_core.workers import MCPClientPool, WorkerManager
 from agent_core.workers.registry import WorkerRegistry
 from agent_core.workers.risk import RiskGate
@@ -943,7 +943,8 @@ class PareAgent(Agent):
                             # No usable answer, usually because thinking used
                             # up the limit. Try once more without it. Nothing
                             # from this reply is saved.
-                            if not retried and call_mode != "off":
+                            if not retried and can_turn_thinking_off(
+                                    self.inference.default_model, call_mode):
                                 retried = True
                                 call_mode = "off"
                                 notice = CUT_OFF_RETRY if reply.cut_off else EMPTY_RETRY

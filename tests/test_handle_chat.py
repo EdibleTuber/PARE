@@ -28,6 +28,7 @@ def _make_agent(mode="off"):
     agent.tool_executor = MagicMock()
     agent.tool_executor.schemas = MagicMock(return_value=[])
     agent.inference = MagicMock()
+    agent.inference.default_model = "Qwen3.6-35B-A3B"
     # Stub the capture store manager so _bind_store works without full setup().
     agent._capture_stores = MagicMock()
     agent._capture_stores.resolve.return_value = CaptureStore.open_memory()
