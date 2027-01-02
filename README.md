@@ -56,7 +56,7 @@ The loop as the model actually runs it lives in
   a silent wrong commit into a one-line correction.
 
   Stated as a property rather than a list of triggers on purpose: an earlier
-  version of this bullet named two of them, there are currently four, and the
+  version of this bullet named two of them when there were four, and the
   two it left out — an unavailable worker, and a poll that keeps failing —
   are the ones most likely to strand an operator who does not know a handback
   is coming. A list of four would rot on the fifth; `pare/handback.py` and its

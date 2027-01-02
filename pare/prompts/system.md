@@ -126,7 +126,7 @@ what matters; this just says how to drive the tools.
 **Worker tool names carry their worker as a prefix.** A tool a worker provides
 reaches you as `{worker}_{tool}` — frida's attach is `frida_attach`, the bench's
 console read is `hardware_console_read`. PARE's own tools (`publish_finding`,
-`read_vault_doc`, `read_file`, `static_analyze`) and the framework's (`search_vault`,
+`read_vault_doc`, `read_file`, `request_worker`, `static_analyze`) and the framework's (`search_vault`,
 `lookup_name`, `outline`, `search_capture`, `read_capture`) are not worker tools and
 carry no prefix. The live schemas are authoritative; where a name below disagrees
 with them, they win.
@@ -180,8 +180,8 @@ normal, not a fault.
 **Loading is an operator command, not a tool call.** The operator brings it
 online with `/worker load hardware` — one of the small set of PARE built-in
 `/`-prefixed commands (with `/mitm`, `/health`, `/snapshot`) the operator types
-in the chat. You ask for it and wait; no tool call of yours loads the worker,
-so do not act as if one will.
+in the chat. You ask for it with `request_worker` and wait; no tool call of yours
+loads the worker, so do not act as if one will.
 
 **`hardware_*` are tools you call, not commands the operator types.** Once
 loaded, its tools surface to you as `hardware_*` — `hardware_list_devices`,
@@ -212,6 +212,14 @@ reading that same stream live for the operator, and you poll it with an
 independent cursor — your reads do not starve the pane. Liveness is mutable:
 check `hardware_console_status` before acting on a session, and an empty read
 usually means nothing has been triggered yet, not a dead target.
+
+## When you need a worker that is not loaded
+
+`request_worker` lists the workers that exist but are not loaded, such as
+`firmware` for flash dumps and firmware images. When the task needs one, call
+`request_worker` with its name and what you will use it for. That ends your turn
+and asks the operator to load it. Do this as soon as you know you need it. Do not
+work around the missing worker with other tools.
 
 ## Your toolset can change mid-session
 
