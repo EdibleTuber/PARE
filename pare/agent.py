@@ -69,6 +69,8 @@ from pare.handback import (
     POLL_FAILURE_LIMIT, is_worker_failure, poll_failure_question,
     candidate_classes, near_duplicate, normalize_class,
     disambig_question, spin_question,
+    REQUEST_WORKER, request_worker_problem, request_worker_question,
+    request_worker_schema,
 )
 from agent_core.boundary import generate_guid, wrap_untrusted
 from pare.repeat_guard import RepeatGuard
@@ -587,6 +589,15 @@ class PareAgent(Agent):
             pb.render_commands_catalog(),
         ]))
 
+    def _turn_schemas(self) -> list[dict]:
+        """The registered tools, plus request_worker when a declared worker is
+        not loaded. request_worker is not a registered tool because its schema
+        follows the loadout and handle_chat answers it itself."""
+        schemas = self.tool_executor.schemas()
+        mgr = self.worker_manager
+        ask = request_worker_schema(mgr.status()) if mgr is not None else None
+        return [*schemas, ask] if ask else schemas
+
     async def _drain_pane_activity_queue(self, timeout: float) -> None:
         """Give _pane_activity_worker up to `timeout` seconds to finish
         whatever is already queued, called from ashutdown before the worker
@@ -814,7 +825,7 @@ class PareAgent(Agent):
             conv = ctx.conversation
             conv.add_user(msg.text)
             mode = self.decide_mode(conv)            # "on" | "off" | "auto"
-            schemas = self.tool_executor.schemas()
+            schemas = self._turn_schemas()
             # Smart no-progress stop: a fresh guard per turn catches verbatim
             # tool-call repeats that return identical results (see repeat_guard).
             # MAX_TOOL_ROUNDS stays only as a coarse final backstop — with the
@@ -882,6 +893,8 @@ class PareAgent(Agent):
                 #     distinct RepeatGuard signatures, and POLL_TOOLS exempts
                 #     frida_read_hook_events from the spin handback by design
                 #     (system.md tells the model to poll it repeatedly).
+                #   Trigger 4 (request_worker): the model asks for a worker
+                #     that is not loaded.
                 name_searches: dict[str, set[str]] = {}
                 resolved = self._disambig_resolved.setdefault(ctx.channel_id, set())
                 unavailable_hits = 0
@@ -976,6 +989,22 @@ class PareAgent(Agent):
                     round_failures: list[str] = []
                     for tc in tool_calls:
                         mgr = self.worker_manager
+                        if tc.name == REQUEST_WORKER and mgr is not None:
+                            args = tc.arguments or {}
+                            wanted = args.get("name")
+                            problem = request_worker_problem(wanted, mgr.status())
+                            conv.add_tool_result(
+                                tc.id, problem or "The operator has been asked to load it.")
+                            done_ids.add(tc.id)
+                            if problem is None:
+                                for message in _settle_and_handback(
+                                        request_worker_question(wanted, args.get("why")),
+                                        done_ids):
+                                    yield message
+                                return
+                            # The loadout may have changed since the turn began.
+                            schemas = self._turn_schemas()
+                            continue
                         # Presence in the executor IS the provenance test here.
                         # A registered tool is dispatchable right now, so it is
                         # never the unloaded-worker case: it is either a

@@ -190,7 +190,10 @@ def _declarative_tool_names() -> set[str]:
     from pare.tools.read_file import ReadFile
     from pare.tools.read_vault_doc import ReadVaultDoc
     from pare.tools.static_analyze import StaticAnalyze
-    return {PublishFinding.name, ReadFile.name, ReadVaultDoc.name, StaticAnalyze.name}
+    # Not a Tool class: handle_chat offers it itself, when a worker is not loaded.
+    from pare.handback import REQUEST_WORKER
+    return {PublishFinding.name, ReadFile.name, ReadVaultDoc.name, StaticAnalyze.name,
+            REQUEST_WORKER}
 
 
 # Backticked snake_case names in the prompt that are NOT worker tools, so they

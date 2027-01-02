@@ -77,6 +77,60 @@ def poll_failure_question(tool: str, count: int, last_result: str) -> str:
     )
 
 
+REQUEST_WORKER = "request_worker"
+
+
+def request_worker_schema(workers) -> dict | None:
+    """The tool the model uses to ask for a worker that is not loaded.
+
+    `workers` is WorkerManager.status(). None when there is nothing to ask for.
+    Without this the model has no call to make for an unloaded worker, since
+    only loaded workers' tools are in its schema.
+    """
+    unloaded = [w for w in workers if not w.loaded]
+    if not unloaded:
+        return None
+    listed = ", ".join(
+        f"{w.name} ({', '.join(w.capability_tags)})" if w.capability_tags else w.name
+        for w in unloaded)
+    return {"type": "function", "function": {
+        "name": REQUEST_WORKER,
+        "description": (
+            "Ask the operator to load a worker whose tools you need. Ends your "
+            "turn; the operator decides. Call this when the task needs one of "
+            "these workers, instead of working around it with other tools. "
+            f"Not loaded: {listed}."),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "enum": [w.name for w in unloaded]},
+                "why": {"type": "string",
+                        "description": "What you will use it for, in one sentence."},
+            },
+            "required": ["name", "why"],
+        },
+    }}
+
+
+def request_worker_problem(name, workers) -> str | None:
+    """What to tell the model when its request cannot go to the operator."""
+    if any(w.loaded and w.name == name for w in workers):
+        return f"The {name} worker is already loaded. Call its {name}_* tools."
+    unloaded = [w.name for w in workers if not w.loaded]
+    if name in unloaded:
+        return None
+    return (f"No worker named {name!r}. Workers you can ask for: "
+            f"{', '.join(unloaded) or 'none'}.")
+
+
+def request_worker_question(name: str, why) -> str:
+    """What the operator sees. Also what the model has to go on after
+    "continue", since its reasoning is not kept between turns."""
+    reason = f"Why: {why.strip()}\n\n" if isinstance(why, str) and why.strip() else ""
+    return (f"I need the `{name}` worker, and it is not loaded.\n\n{reason}"
+            f"Run `/worker load {name}`, then tell me to continue.")
+
+
 def normalize_class(name: str) -> str:
     """smali `Lsg/vp/Foo$Bar;` -> dotted `sg.vp.Foo$Bar`; dotted passes through."""
     if not name:
