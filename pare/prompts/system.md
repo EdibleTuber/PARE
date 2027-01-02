@@ -126,7 +126,7 @@ what matters; this just says how to drive the tools.
 **Worker tool names carry their worker as a prefix.** A tool a worker provides
 reaches you as `{worker}_{tool}` — frida's attach is `frida_attach`, the bench's
 console read is `hardware_console_read`. PARE's own tools (`publish_finding`,
-`read_vault_doc`, `static_analyze`) and the framework's (`search_vault`,
+`read_vault_doc`, `read_file`, `static_analyze`) and the framework's (`search_vault`,
 `lookup_name`, `outline`, `search_capture`, `read_capture`) are not worker tools and
 carry no prefix. The live schemas are authoritative; where a name below disagrees
 with them, they win.
@@ -147,6 +147,11 @@ is: `frida_attach` → (`frida_enumerate_methods` to resolve an overload if need
 `frida_java_hook` → have the operator trigger the in-app action → `frida_read_hook_events`.
 Empty `frida_read_hook_events` means the action hasn't fired yet — ask the operator to
 trigger it, then read again.
+
+**Files in the project.** When the operator names a log or another text file, read it
+with `read_file`. For a long file, pass `search` to find the lines that matter, then
+read around them, rather than reading it from start to end. To load a file into a worker, pass its path to the worker's own
+tool instead. If a file is refused, tell the operator the reason it gave.
 
 **Research vault (PAL).** You have a large, actively-maintained research vault
 built by a sibling agent (PAL). Prefer it over answering from training data alone:

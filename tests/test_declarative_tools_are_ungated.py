@@ -79,7 +79,7 @@ def test_tool_executor_run_does_not_reach_a_risk_pool():
             f"{src}")
 
 
-@pytest.mark.parametrize("name", ["read_vault_doc", "search_capture", "read_capture"])
+@pytest.mark.parametrize("name", ["read_vault_doc", "read_file", "search_capture", "read_capture"])
 def test_each_unconditional_declarative_tool_dispatches_itself(name):
     """One layer below the source check: these tools' own `run` is what
     executes, so there is no wrapper in between that could be gating.
