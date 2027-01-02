@@ -28,6 +28,7 @@ from agent_core.protocol.messages import (
     ErrorMessage,
     ResponseMessage,
     StreamChunkMessage,
+    ThinkingChunkMessage,
     ToolProgressMessage,
 )
 
@@ -59,6 +60,10 @@ def test_an_escape_in_a_response_cannot_reach_the_terminal():
 def test_an_escape_in_a_stream_chunk_cannot_reach_the_terminal():
     """A streamed turn prints chunks live, before any ResponseMessage."""
     assert not UNSAFE.search(_rendered(StreamChunkMessage(token=ATTACK)))
+
+
+def test_an_escape_in_reasoning_cannot_reach_the_terminal():
+    assert not UNSAFE.search(_rendered(ThinkingChunkMessage(token=ATTACK)))
 
 
 def test_an_escape_in_an_error_cannot_reach_the_terminal():

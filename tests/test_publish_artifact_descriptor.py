@@ -31,7 +31,7 @@ import pytest
 from agent_core.agent import HandlerContext
 from agent_core.capture import CaptureStore
 from agent_core.conversation import Conversation
-from agent_core.inference import CompletionResult, ToolCall
+from agent_core.inference import ToolCall
 from agent_core.protocol import ErrorMessage, ResponseMessage
 
 import pare.agent
@@ -39,6 +39,7 @@ from pare.agent import PareAgent
 from pare.arcticbase import ArcticBaseError
 from pare.repeat_guard import RepeatGuard
 from pare.tools.publish_finding import PublishFinding
+from tests.model_fake import reply, script
 
 SLUG = "bench-store-abc123"
 
@@ -151,18 +152,6 @@ def _project(tmp_path):
     return tmp_path
 
 
-class _Stream:
-    """Async-iterable returning the given items in order."""
-    def __init__(self, items):
-        self._items = items
-
-    def __aiter__(self):
-        async def gen():
-            for it in self._items:
-                yield it
-        return gen()
-
-
 def _artifact_turn(agent, *, rounds: int):
     """Model makes `rounds` tool calls; the first one lands a fresh copy of
     DESCRIPTOR on the ctx, exactly as
@@ -172,17 +161,11 @@ def _artifact_turn(agent, *, rounds: int):
     rounds=1: one artifact call, then a text completion. rounds=2: a second
     round runs a vault search, then the text completion."""
     call = ToolCall(id="t1", name="dump_proc_mem", arguments={"pid": 121})
-    agent.inference.stream = MagicMock(return_value=_Stream([[call]]))
-    followups = []
+    replies = [reply(calls=[call])]
     if rounds >= 2:
-        followups.append(CompletionResult(
-            type="tool_calls",
-            tool_calls=[ToolCall(id="t2", name="search_vault",
-                                 arguments={"query": "dump"})],
-            usage=None))
-    followups.append(CompletionResult(type="text", content="final answer",
-                                      usage=None))
-    agent.inference.complete = AsyncMock(side_effect=followups)
+        replies.append(reply(calls=[ToolCall(id="t2", name="search_vault",
+                                             arguments={"query": "dump"})]))
+    script(agent, [*replies, reply("final answer")])
 
     def run(name, args, ctx):
         if name == "dump_proc_mem":
@@ -417,11 +400,7 @@ async def test_a_multi_call_round_keeps_the_notice_after_all_results(
     call_t1 = ToolCall(id="t1", name="dump_proc_mem", arguments={"pid": 121})
     call_t2 = ToolCall(id="t2", name="search_vault",
                        arguments={"query": "dump"})
-    agent.inference.stream = MagicMock(
-        return_value=_Stream([[call_t1, call_t2]]))
-    agent.inference.complete = AsyncMock(
-        side_effect=[CompletionResult(type="text", content="final answer",
-                                      usage=None)])
+    script(agent, [reply(calls=[call_t1, call_t2]), reply("final answer")])
 
     def run(name, args, ctx):
         if name == "dump_proc_mem":
@@ -490,13 +469,9 @@ async def test_a_handback_still_reports_a_failed_publish(tmp_path, monkeypatch):
                        arguments={"pattern": "Crypto"})
     call_t3 = ToolCall(id="t3", name="search_vault",
                        arguments={"pattern": "Crypto"})
-    agent.inference.stream = MagicMock(
-        return_value=_Stream([[call_t1, call_t2, call_t3]]))
     # The followup text completion sits there only to be proven unreachable:
     # the turn ends at the handback question, not at "final answer".
-    agent.inference.complete = AsyncMock(
-        side_effect=[CompletionResult(type="text", content="final answer",
-                                      usage=None)])
+    script(agent, [reply(calls=[call_t1, call_t2, call_t3]), reply("final answer")])
 
     def run(name, args, ctx):
         if name == "dump_proc_mem":
@@ -509,7 +484,7 @@ async def test_a_handback_still_reports_a_failed_publish(tmp_path, monkeypatch):
     out = await _collect(agent, ctx)  # must not raise
 
     failure = "ArcticBaseError: ArcticBase did not answer"
-    assert agent.inference.complete.await_count == 0, \
+    assert agent.inference.reply_stream.call_count == 1, \
         "the handback must end the turn, not reach the followup"
     assert not any(isinstance(m, ErrorMessage) for m in out)
     notice_at = next(i for i, m in enumerate(out)
@@ -579,9 +554,7 @@ async def test_publish_finding_survives_a_project_file_it_cannot_read(
 def _artifact_turn_with(agent, descriptor):
     """As _artifact_turn(rounds=1), but lands the descriptor it is given."""
     call = ToolCall(id="t1", name="dump_proc_mem", arguments={"pid": 121})
-    agent.inference.stream = MagicMock(return_value=_Stream([[call]]))
-    agent.inference.complete = AsyncMock(side_effect=[
-        CompletionResult(type="text", content="final answer", usage=None)])
+    script(agent, [reply(calls=[call]), reply("final answer")])
 
     def run(name, args, ctx):
         ctx.artifact_descriptor = copy.deepcopy(descriptor)

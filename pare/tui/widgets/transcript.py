@@ -15,6 +15,7 @@ from agent_core.protocol import (
     LearningCandidateProposalMessage,
     ResponseMessage,
     StreamChunkMessage,
+    ThinkingChunkMessage,
     ToolProgressMessage,
 )
 
@@ -65,27 +66,32 @@ class TurnAccumulator:
 @dataclass(frozen=True)
 class Committed:
     """One finished transcript entry. `kind` is "markdown" for model text
-    (a reply, or the streamed part of one) and "plain" for everything the
-    TUI itself phrases (tool lines, errors, fallbacks)."""
+    (a reply, or the streamed part of one), "thinking" for the model's
+    reasoning, and "plain" for everything the TUI itself phrases (tool lines,
+    errors, fallbacks)."""
 
-    kind: Literal["markdown", "plain"]
+    kind: Literal["markdown", "plain", "thinking"]
     text: str
 
 
 class TurnRenderer:
     """Turns the daemon's message stream into finished transcript entries
-    plus one in-progress reply (`live`).
+    plus one in-progress reply (`live`) or block of reasoning (`thinking`).
 
     Stream tokens only grow `live`; nothing is committed per token. Every
     other message first commits `live` (so text streamed before it stays
     before it), then commits its own entry. The dedup rule is
     TurnAccumulator's, unchanged: a ResponseMessage equal to the whole
-    turn's stream -- across tool lines -- adds nothing.
+    turn's stream -- across tool lines -- adds nothing. Reasoning is outside
+    that rule: it is committed as its own entry when anything else arrives.
+    With /think hide it has no text, so only `is_thinking` changes.
     """
 
     def __init__(self) -> None:
         self._acc = TurnAccumulator()
         self.live = ""
+        self.thinking = ""
+        self.is_thinking = False
         self._command_turn = False
 
     def mark_command_turn(self) -> None:
@@ -96,10 +102,16 @@ class TurnRenderer:
 
     def flush(self) -> list[Committed]:
         """Commit the in-progress text, if any, without ending the turn."""
-        if not self.live:
-            return []
-        out = [Committed("markdown", self.live)]
-        self.live = ""
+        out = self._end_thinking()
+        if self.live:
+            out.append(Committed("markdown", self.live))
+            self.live = ""
+        return out
+
+    def _end_thinking(self) -> list[Committed]:
+        out = [Committed("thinking", self.thinking)] if self.thinking else []
+        self.thinking = ""
+        self.is_thinking = False
         return out
 
     def end_turn(self) -> list[Committed]:
@@ -111,10 +123,16 @@ class TurnRenderer:
         return out
 
     def feed(self, msg: object) -> list[Committed]:
+        if isinstance(msg, ThinkingChunkMessage):
+            out = [] if self.is_thinking else self.flush()
+            self.is_thinking = True
+            self.thinking += msg.token
+            return out
         if isinstance(msg, StreamChunkMessage):
+            out = self._end_thinking()
             self._acc.feed(msg)
             self.live += msg.token
-            return []
+            return out
         out = self.flush()
         text = self._acc.feed(msg)
         if text:

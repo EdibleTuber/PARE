@@ -10,6 +10,7 @@ import pytest
 
 from agent_core.protocol import ChatMessage, ResponseMessage
 from pare.agent import PareAgent
+from tests.model_fake import reply, script
 
 pytestmark = pytest.mark.asyncio
 
@@ -19,15 +20,6 @@ class _Call:
         self.id = id_ or f"c-{name}"
         self.name = name
         self.arguments = args or {}
-
-
-class _Completion:
-    def __init__(self, tool_calls):
-        self.type = "tool_calls"
-        self.tool_calls = tool_calls
-        self.content = None
-        self.reasoning = None
-        self.usage = None
 
 
 def _agent(tool_call_script):
@@ -44,12 +36,10 @@ def _agent(tool_call_script):
     agent.tool_executor.schemas.return_value = []
     agent.tool_executor.run = AsyncMock(return_value="Unknown tool")
     agent.inference = MagicMock()
-    agent.inference.complete = AsyncMock(
-        side_effect=[_Completion(b) for b in tool_call_script[1:]])
+    script(agent, [reply(calls=b) for b in tool_call_script])
     agent.record_usage = MagicMock()
     agent.decide_mode = MagicMock(return_value="on")
     agent.system_prompt = MagicMock(return_value="")
-    agent._first_batch = tool_call_script[0]
     return agent
 
 
@@ -58,9 +48,6 @@ async def _drive(agent, monkeypatch):
     conv = MagicMock()
     conv.get_messages_for_api.return_value = []
     ctx = MagicMock(conversation=conv, channel_id="t", cwd=None)
-    agent.inference.complete = AsyncMock(
-        side_effect=[_Completion(agent._first_batch)] + list(
-            agent.inference.complete.side_effect))
     monkeypatch.setattr(agent, "_bind_store", lambda c: __import__("contextlib").nullcontext())
     return [m async for m in agent.handle_chat(ChatMessage(text="go"), ctx)], conv
 
@@ -73,8 +60,8 @@ async def test_three_distinct_unloaded_tools_hand_back_fast(monkeypatch):
     msgs, conv = await _drive(agent, monkeypatch)
     text = "\n".join(m.text for m in msgs if isinstance(m, ResponseMessage))
     assert "not loaded" in text
-    assert agent.inference.complete.await_count <= 3, (
-        f"handback took {agent.inference.complete.await_count} rounds")
+    assert agent.inference.reply_stream.call_count <= 3, (
+        f"handback took {agent.inference.reply_stream.call_count} rounds")
 
 
 async def test_handback_text_is_addressed_to_the_operator_not_self_referential(monkeypatch):
@@ -105,7 +92,7 @@ async def test_poll_tool_still_hands_back(monkeypatch):
     msgs, conv = await _drive(agent, monkeypatch)
     text = "\n".join(m.text for m in msgs if isinstance(m, ResponseMessage))
     assert "not loaded" in text
-    assert agent.inference.complete.await_count <= 3
+    assert agent.inference.reply_stream.call_count <= 3
 
 
 async def test_every_tool_call_id_is_settled(monkeypatch):
@@ -173,7 +160,6 @@ async def test_cancellation_settles_outstanding_tool_call_ids(monkeypatch):
     conv = MagicMock()
     conv.get_messages_for_api.return_value = []
     ctx = MagicMock(conversation=conv, channel_id="t", cwd=None)
-    agent.inference.complete = AsyncMock(side_effect=[_Completion(batch)])
     monkeypatch.setattr(agent, "_bind_store", lambda c: contextlib.nullcontext())
 
     with pytest.raises(asyncio.CancelledError):

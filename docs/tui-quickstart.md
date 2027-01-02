@@ -94,6 +94,26 @@ through four ratios:
 3. **Dock wide** — chat 1:2 dock
 4. **Dock hidden** — dock is `display: none` (pane keeps polling)
 
+## Thinking and cut-off replies
+
+While the model is thinking, its reasoning appears above the reply. When it
+finishes, the reasoning stays in the transcript as dim text. `pare-cli` prints
+it dimmed after a `[thinking]` label.
+
+| Command | Effect |
+|---|---|
+| `/think hide` | Show that the model is thinking, without the text |
+| `/think show` | Show the text (default) |
+| `/think off` | Turn thinking off for this channel |
+| `/think auto` | Use the model's default again |
+
+Reasoning is not saved to the conversation.
+
+Thinking counts against `PARE_MAX_RESPONSE_TOKENS`. If a reply reaches the
+limit before there is an answer, PARE says so and tries once more with thinking
+off. If that gives no answer either, the turn ends with a notice. A reply cut
+off partway through its answer is kept, with a note that it was cut off.
+
 ## UART pane details
 
 ### Honesty markers

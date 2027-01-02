@@ -67,6 +67,10 @@ LAYOUT_CLASSES = ("", "-layout-even", "-layout-dock-wide", "-layout-dock-hidden"
 
 ECHO_PREFIX = "you> "
 
+#: How much of the end of the reasoning the live block shows. Bounded because
+#: it is drawn again for every piece that arrives.
+LIVE_THINKING_CHARS = 2000
+
 
 SYSTEMD_ATTACH_FAILED = (
     "[systemd-managed pare-daemon is not accepting connections — "
@@ -343,6 +347,27 @@ class PareTUI(App):
         height: 1fr;
     }
 
+    /* The model's reasoning while it arrives; same place as the reply. */
+    #thinking-area {
+        height: auto;
+        max-height: 30%;
+        display: none;
+    }
+
+    #thinking-area.-streaming {
+        display: block;
+    }
+
+    #thinking-scroll {
+        height: auto;
+        max-height: 100%;
+    }
+
+    #live-thinking {
+        padding: 0 1;
+        text-style: dim;
+    }
+
     /* The reply being streamed: grows below the committed transcript,
        capped so the transcript stays visible; scrolled to its tail. */
     #live-scroll {
@@ -466,6 +491,10 @@ class PareTUI(App):
             with Vertical(id="chat-area"):
                 yield Static("Chat", classes="pane-label")
                 yield TranscriptLog(id="transcript", wrap=True, markup=False)
+                with Vertical(id="thinking-area"):
+                    yield Static("Thinking...", classes="pane-label")
+                    with VerticalScroll(id="thinking-scroll"):
+                        yield Static(id="live-thinking", markup=False)
                 with VerticalScroll(id="live-scroll"):
                     yield Markdown(id="live-reply")
                 yield Input(
@@ -863,11 +892,32 @@ class PareTUI(App):
         for entry in entries:
             if entry.kind == "markdown":
                 self._write_entry(RichMarkdown(entry.text))
+            elif entry.kind == "thinking":
+                self._write_entry(Text(entry.text, style="dim"))
             else:
                 self._write_entry(entry.text)
         if entries:
             self._live_generation += 1
-            self._sync_live_reply()
+            self._sync_live()
+
+    def _sync_live(self) -> None:
+        self._sync_live_thinking()
+        self._sync_live_reply()
+
+    def _sync_live_thinking(self) -> None:
+        """Show the end of the reasoning while it arrives. The whole text goes
+        to the transcript when it is done."""
+        try:
+            area = self.query_one("#thinking-area", Vertical)
+            scroll = self.query_one("#thinking-scroll", VerticalScroll)
+            live = self.query_one("#live-thinking", Static)
+        except Exception:
+            return
+        area.set_class(self._turn.is_thinking, "-streaming")
+        # Filtered here because this widget is not written through
+        # `_write_entry`, like the live reply.
+        live.update(for_display_text(self._turn.thinking[-LIVE_THINKING_CHARS:]))
+        scroll.scroll_end(animate=False)
 
     def _sync_live_reply(self) -> None:
         """Show `self._turn.live` in the live widget. The Markdown re-render
@@ -987,7 +1037,7 @@ class PareTUI(App):
         if committed:
             self._commit(committed)
         else:
-            self._sync_live_reply()
+            self._sync_live()
 
     def action_cycle_layout(self) -> None:
         """chat 2:1 -> 1:1 -> 1:2 -> dock hidden -> 2:1."""
