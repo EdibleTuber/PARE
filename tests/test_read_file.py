@@ -18,10 +18,11 @@ def project(tmp_path, monkeypatch):
     return root
 
 
-async def read(cwd, path, **args):
+async def read(cwd, path, window=262144, **args):
     ctx = SimpleNamespace(
         cwd=str(cwd) if cwd else None,
-        agent=SimpleNamespace(config=SimpleNamespace(project_marker=".pare")))
+        agent=SimpleNamespace(config=SimpleNamespace(
+            project_marker=".pare", context_window_tokens=window)))
     return json.loads(await ReadFile().run({"path": path, **args}, ctx))
 
 
@@ -95,6 +96,7 @@ async def test_needs_a_project(project):
 
 @pytest.mark.parametrize("name", [
     ".env", ".env.local", "prod.env", "server.pem", "SERVER.KEY", "id_ed25519", "id_rsa",
+    "id_rsa.bak", "id_ed25519_work", "server.pem.bak", ".env~", ".envrc", "putty.ppk",
     "release.jks", "debug.keystore", "cert.p12", ".netrc", ".git-credentials",
     ".ssh/config", ".git/config", ".aws/credentials", ".pare/project"])
 async def test_refuses_likely_secrets(project, name):
@@ -114,6 +116,30 @@ async def test_a_link_does_not_get_around_the_secret_check(project):
 async def test_similar_names_are_not_secrets(project, name):
     (project / name).write_text("fine")
     assert (await read(project, name))["status"] == "ok"
+
+
+async def test_a_linked_project_marker_is_still_private(project):
+    (project / ".pare").rmdir()
+    (project / "state").mkdir()
+    (project / "state" / "capture.txt").write_text("x")
+    (project / ".pare").symlink_to(project / "state")
+    refused(await read(project, "state/capture.txt"), ".pare")
+
+
+async def test_a_name_that_is_not_utf8_gives_valid_text(project):
+    """The conversation is saved as UTF-8, so a bad name would break the channel."""
+    real = os.path.join(os.fsencode(project), b"caf\xe9.log")
+    with open(real, "wb") as f:
+        f.write(b"x\n")
+    os.symlink(real, project / "link.log")
+    out = await read(project, "link.log")
+    assert out["content"] == "1: x"
+    out["path"].encode("utf-8")
+
+
+async def test_a_huge_path_gives_a_short_error(project):
+    out = await read(project, "a" * 100000)
+    assert out["status"] == "error" and len(json.dumps(out)) < 2000
 
 
 # --- clear errors ----------------------------------------------------------
@@ -169,11 +195,30 @@ async def test_a_long_file_says_where_to_continue(project):
     assert seen == list(range(1, 5001))
 
 
-async def test_a_very_long_line_is_cut_and_says_so(project):
-    (project / "a.json").write_text("a" * 50000 + "\nend\n")
-    out = await read(project, "a.json")
-    assert out["content"].endswith("2: end")
-    assert "cut" in out["content"] and len(out["content"]) < 5000
+async def test_all_of_a_very_long_line_can_be_read(project):
+    body = "".join(f"<{i}>" for i in range(12000))
+    (project / "a.json").write_text("first\n" + body + "\nend\n")
+    got, args, pages = "", {}, 0
+    while args is not None:
+        out = await read(project, "a.json", **args)
+        assert len(out["content"]) <= 20000
+        for piece in out["content"].split("\n"):
+            label, text = piece.split(": ", 1)
+            got += text if label.startswith("2") else ""
+        args = ({"start_line": out["next_line"], "start_char": out.get("next_char")}
+                if "next_line" in out else None)
+        pages += 1
+        assert pages < 20
+    assert got == body
+    assert out["content"].endswith("3: end")
+
+
+async def test_the_page_size_follows_the_context_window(project):
+    (project / "a.log").write_text(numbered(5000, "x" * 40))
+    small = await read(project, "a.log", window=32768)
+    assert 5000 < len(small["content"]) < 10000
+    tiny = await read(project, "a.log", window=1)
+    assert tiny["content"] and tiny["next_line"] > 1
 
 
 async def test_bad_ranges_are_errors(project):
@@ -183,12 +228,19 @@ async def test_bad_ranges_are_errors(project):
     refused(await read(project, "a.log", start_line=9), "past the end")
 
 
-@pytest.mark.parametrize("none", [None, "", "None", "null"])
+@pytest.mark.parametrize("none", [None, "", "None"])
 async def test_empty_options_count_as_not_given(project, none):
     """Models send "None" for options they do not want."""
     (project / "a.log").write_text("x\n")
     out = await read(project, "a.log", start_line=none, end_line=none, search=none)
     assert out["content"] == "1: x" and "matches" not in out
+    assert ("note" in out) == (none == "None")
+
+
+async def test_null_is_a_real_search(project):
+    """A likely word to look for in a crash log."""
+    (project / "a.log").write_text("x\nnull pointer\n")
+    assert (await read(project, "a.log", search="null"))["matches"] == 1
 
 
 # --- search ----------------------------------------------------------------
@@ -231,10 +283,46 @@ async def test_many_matches_can_all_be_reached(project):
     assert seen == set(range(1, 3001))
 
 
-async def test_search_shows_the_match_in_a_very_long_line(project):
-    (project / "a.json").write_text("a" * 30000 + "NEEDLE" + "b" * 30000)
-    out = await read(project, "a.json", search="needle")
-    assert "NEEDLE" in out["content"] and len(out["content"]) < 5000
+async def test_search_reaches_every_match_in_a_very_long_line(project):
+    body = "".join(f"<hit {i}>" + "." * (i % 7) * 60 for i in range(600))
+    (project / "a.json").write_text("before\n" + body + "\nafter\n")
+    seen, args, pages = "", {}, 0
+    while args is not None:
+        out = await read(project, "a.json", window=32768, search="<HIT", **args)
+        assert len(out["content"]) <= 10000
+        if not args:
+            assert out["matches"] == 600
+        seen += out["content"]
+        args = ({"start_line": out["next_line"], "start_char": out.get("next_char")}
+                if "next_line" in out else None)
+        pages += 1
+        assert pages < 60
+    assert all(f"<hit {i}>" in seen for i in range(600))
+
+
+async def test_search_advances_even_on_the_smallest_page(project):
+    (project / "a.json").write_text(("x" * 50 + "hit") * 400)
+    args, pages, last = {}, 0, 0
+    while args is not None:
+        out = await read(project, "a.json", window=1, search="hit", **args)
+        args = ({"start_line": out["next_line"], "start_char": out.get("next_char")}
+                if "next_line" in out else None)
+        if args:
+            assert args["start_char"] > last
+            last = args["start_char"]
+        pages += 1
+    assert 1 < pages < 30 and out["matches"] > 0
+
+
+async def test_no_next_line_when_only_surrounding_lines_are_left(project):
+    (project / "a.log").write_text("hit " + "x" * 900 + "\n" + "y" * 900 + "\n")
+    out = await read(project, "a.log", window=1, search="hit")
+    assert out["matches"] == 1 and "next_line" not in out
+
+
+async def test_a_search_term_has_a_length_limit(project):
+    (project / "a.log").write_text("x\n")
+    refused(await read(project, "a.log", search="x" * 5000), "search")
 
 
 # --- messy logs ------------------------------------------------------------
@@ -259,6 +347,49 @@ async def test_a_clean_file_reports_nothing_removed(project):
     (project / "a.log").write_bytes("caf\u00e9 \u2713\r\n".encode())
     out = await read(project, "a.log")
     assert out["content"] == "1: caf\u00e9 \u2713" and "removed" not in out
+
+
+async def test_carriage_returns_do_not_take_quadratic_time(project):
+    """The pattern engine holds the interpreter lock, so this would stall the daemon."""
+    import time
+    (project / "a.log").write_bytes(b"start" + b"\r" * 20000 + b"x\n")
+    began = time.perf_counter()
+    out = await read(project, "a.log")
+    assert time.perf_counter() - began < 0.5
+    assert out["content"] == "1: start x"
+
+
+async def test_a_match_on_every_short_line_stays_small_in_memory(project):
+    import tracemalloc
+    (project / "a.log").write_bytes(b"a\n" * 200000)
+    tracemalloc.start()
+    out = await read(project, "a.log", search="a")
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert out["matches"] == 200000
+    assert peak < 8_000_000
+
+
+async def test_carriage_returns_alone_can_end_lines(project):
+    (project / "a.log").write_bytes(b"one\rtwo\rthree\r")
+    assert (await read(project, "a.log"))["content"] == "1: one\n2: two\n3: three"
+
+
+async def test_an_idle_line_before_a_log_is_not_binary(project):
+    (project / "a.log").write_bytes(b"\x00" * 300 + b"U-Boot 2013\n")
+    assert (await read(project, "a.log"))["content"] == "1: U-Boot 2013"
+
+
+@pytest.mark.parametrize("head", [b"\x7fELF", b"PK\x03\x04", b"SQLite format 3\x00", b"\x1f\x8b"])
+async def test_known_binary_formats_are_refused(project, head):
+    (project / "f").write_bytes(head + b"mostly readable text " * 50)
+    refused(await read(project, "f"), "not a text file")
+
+
+async def test_removes_whole_terminal_sequences_and_hidden_characters(project):
+    (project / "a.log").write_bytes(
+        "\x1b7\x1b8\x1b=\x1bPq#0\x1b\\# ls\u200b\U000e0041\n".encode())
+    assert (await read(project, "a.log"))["content"] == "1: # ls"
 
 
 # --- wiring ----------------------------------------------------------------
