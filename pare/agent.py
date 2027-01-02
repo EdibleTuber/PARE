@@ -43,6 +43,7 @@ from agent_core.workers.risk import RiskGate
 from agent_core.workers.risk_pool import RiskAwareToolPool
 from agent_core.workers.audit import AuditLog
 
+from pare.commands.exit import Exit
 from pare.commands.hello import Hello
 from pare.commands.health import Health
 from pare.commands.snapshot import Snapshot
@@ -168,7 +169,7 @@ class PareAgent(Agent):
     # StaticAnalyze (apk_re_agents) and PublishFinding (ArcticBase) are appended
     # in register_tools() only when their backend is configured — see setup().
     commands = [
-        Hello, Health, Snapshot,
+        Hello, Health, Snapshot, Exit,
         Devices, Ps, Apps, Sessions,   # operator fast-path views
         Select, Attach, Detach,        # operator fast-path actions
         Mitm,                          # HTTPS-traffic daemon control
